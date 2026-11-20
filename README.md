@@ -52,3 +52,7 @@ cd server && node --env-file=.env --test --test-concurrency=2 test/*.test.js   #
 
 功能缺口：蓝牙标签打印、收银小票与收款码打印、邀请海报成图、正式小程序码。
 
+
+## 版权
+
+版权所有 © 2026 Li Zexuan，保留所有权利。本仓库公开仅供浏览，不授予任何使用许可；未经书面许可，不得复制、修改、分发或用于任何用途（含非商业用途）。详见 [`LICENSE`](LICENSE)。
