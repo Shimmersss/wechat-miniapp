@@ -19,7 +19,7 @@
    - 云函数版：`node scripts/configure-cloud-preview.js <网关域名>` 生成 `cloud.local.js`，请求经 HTTPS 网关 POST 到 `/xiamu-<函数名>`。
    - VPS 版：`node scripts/configure-vps.js <HTTPS 域名>` 生成 `vps.local.js`，请求按原 HTTP 方法直连 `<域名>/api/v1`，上传、报表下载只接受同一域名。
    - 两个脚本互斥，运行一个会删除另一个的配置；两份同时存在或都不存在时请求明确报错，不回退默认云环境。上传体验版或正式版前核对当前生成的是哪一份。
-   - 两种后端的登录令牌、访客 ID 用不同存储键（VPS 版为 `xm_vps_*`），切换后需重新登录。
+   - 两种后端的登录令牌、访客 ID 用不同存储键（云函数版为 `xm_*`，VPS 版为 `vps_*`），切换后需重新登录。
    - 员工统一用预先绑定的微信登录，须由管理员预先绑定在职员工；小程序已不含短信登录入口。开发者工具尚未放行 request 合法域名时，需设置 `urlCheck: false`；体验版和正式版须在微信公众平台放行当前后端的 request 与 downloadFile 域名。服务端需配置 `WX_APP_ID` 和 `WX_APP_SECRET` 验证微信登录凭证。
    - 新增接口要两边都能用：前端路径第一段须登记在 `utils/request.js` 的 `CLOUD_FUNCTIONS`；VPS 版按云函数里的路由表自动注册，新增业务云函数时还要加进 `vps/src/modules.js`。
 4. 本机需要 `project.config.json` 的 `watchOptions.ignore` 排除 `.local/`、`server/node_modules/`、`vps/`、`.git/`：桌面程序占满了 inotify 额度，不排除会卡在初始化文件监听。
