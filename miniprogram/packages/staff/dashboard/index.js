@@ -32,7 +32,7 @@ createPage({
   onLoad() {
     const { user } = this.data;
     const now = new Date();
-    this.tools = tools.allowedTools((perm) => can(user, perm));
+    this.tools = tools.allowedTools((perm) => can(user, perm), user.role);
     this.storageKey = `${config.storageKeys.workbenchTools}:${user.id}`;
     this.setData({
       roleLabel: ROLE_LABELS[user.role],

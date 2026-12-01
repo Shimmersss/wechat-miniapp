@@ -18,7 +18,7 @@
     <view wx:if="{{canLabel}}" class="action" bindtap="onStartLabel"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/label.svg" /></view><text>打印标签</text></view>
     <view wx:if="{{canStocktake}}" class="action stocktake-entry" bindtap="onStocktake"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/list.svg" /></view><text>库存盘点</text></view>
   </view>
-  <view wx:else class="notice row"><text class="flex-1">{{pickMode === 'label' ? '勾选要打印标签的设备（一次最多 ' + labelLimit + ' 台），按勾选顺序导出到同一个 PDF。' : pickMode === 'agent' ? '勾选在库可售设备，批量开启或关闭“允许代理转发”。' : pickFor === 'loan' ? '勾选要出借的在库自有设备（可多选），确认后带回出借单。' : '勾选要出库的在库设备（可多选），确认后进入收银登记实收并扣库。'}}</text><button wx:if="{{pickMode === 'label' && canEditTemplate}}" class="btn btn-line btn-sm" bindtap="onEditTemplate">编辑样式</button><button class="btn btn-line btn-sm" bindtap="onSelectAll">全选本页</button></view>
+  <view wx:else class="notice row"><text class="flex-1">{{pickMode === 'label' ? '勾选要打印标签的设备（一次最多 ' + labelLimit + ' 台），按勾选顺序导出到同一个 PDF。' : pickMode === 'agent' ? '勾选在库可售设备，批量开启或关闭“允许代理转发”。' : pickFor === 'loan' ? '勾选要出借的在库自有设备（可多选），确认后带回出借单。' : pickFor === 'pin' ? '勾选要在商城置顶的在库设备，确认后按勾选顺序加到置顶列表末尾。' : '勾选要出库的在库设备（可多选），确认后进入收银登记实收并扣库。'}}</text><button wx:if="{{pickMode === 'label' && canEditTemplate}}" class="btn btn-line btn-sm" bindtap="onEditTemplate">编辑样式</button><button class="btn btn-line btn-sm" bindtap="onSelectAll">全选本页</button></view>
   <view class="row gap-sm mb"><input class="search-bar flex-1" placeholder="型号 / 完整 IMEI / 设备编号" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" /><button class="btn btn-line btn-sm" bindtap="onScan">扫码</button><button class="btn btn-line btn-sm" bindtap="onToggleFilter">筛选</button></view>
   <view wx:if="{{filterOpen}}" class="card">
     <button class="btn btn-soft btn-block mb" bindtap="onChooseModel">{{model ? model.name : '按型号筛选'}}</button>
@@ -50,7 +50,7 @@
 </view>
 <view wx:elif="{{picking}}" class="footer-bar">
   <button class="btn btn-soft" bindtap="onCancelPick">取消</button>
-  <button class="btn btn-primary" bindtap="onConfirmPick" disabled="{{!selectedCount}}">{{pickFor === 'loan' ? '加入出借单' : '去收银'}}（{{selectedCount}} 台）</button>
+  <button class="btn btn-primary" bindtap="onConfirmPick" disabled="{{!selectedCount}}">{{pickFor === 'loan' ? '加入出借单' : pickFor === 'pin' ? '加入置顶' : '去收银'}}（{{selectedCount}} 台）</button>
 </view>
 <staff-tabbar wx:else active="inventory" />
 </theme-shell>

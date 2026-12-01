@@ -14,7 +14,8 @@ createPage({
     canInbound: false, canStocktake: false, canSell: false, canShare: false, canLabel: false, exporting: false, labelLimit: BATCH_LIMIT, summary: null, picking: false, pickMode: '', pickFor: '', saving: false, selected: {}, selectedCount: 0, filterOpen: false, model: null, lotId: '', ageingOver: '', minPrice: '', maxPrice: '',
     filters: [{ value: '', label: '全部' }, ...['in_stock','recheck','locked','repairing','loaned_out','borrowed_in','sold','returned'].map(value => ({ value, label: UNIT_STATUS[value].label }))], activeFilter: '' },
   onLoad(query) {
-    const pickFor = (query.pick === 'pos' && can(this.data.user, PERM.SALES_CREATE)) || (query.pick === 'loan' && can(this.data.user, PERM.LOAN_MANAGE)) ? query.pick : '';
+    const pickFor = (query.pick === 'pos' && can(this.data.user, PERM.SALES_CREATE)) || (query.pick === 'loan' && can(this.data.user, PERM.LOAN_MANAGE))
+      || (query.pick === 'pin' && this.data.user?.role === 'boss') ? query.pick : '';
     this.setData({ statusMap: UNIT_STATUS, activeFilter: pickFor ? 'in_stock' : query.status || '', ageingOver: query.ageingOver || '', lotId: query.lotId || '', canInbound: can(this.data.user, PERM.INBOUND), canStocktake: can(this.data.user, PERM.STOCKTAKE), canSell: can(this.data.user, PERM.SALES_CREATE), canShare: can(this.data.user, PERM.SHARE), canLabel: can(this.data.user, PERM.LABEL_PRINT), canEditTemplate: this.data.user?.role === 'boss', picking: !!pickFor, pickMode: pickFor ? 'sell' : '', pickFor });
     this.offModel = events.on('inventory:model-selected', model => {
       const pages = getCurrentPages(); if (pages[pages.length - 2] === this) { this.setData({ model }); this.load(true); }

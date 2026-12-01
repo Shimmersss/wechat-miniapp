@@ -60,6 +60,7 @@
         "loans/detail",
         "loans/edit",
         "share/index",
+        "shop-sort/index",
         "agents/review",
         "agents/settlement",
         "agents/orders",

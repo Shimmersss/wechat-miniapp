@@ -27,6 +27,12 @@ module.exports = {
   labelTemplate: () => http.get('/label-template'),
   /** 保存标签样式（仅老板） { config, version } → { config, version } */
   saveLabelTemplate: (data) => http.put('/label-template', data, { loading: true }),
+  /** 商城综合排序设置（仅老板） → { config, version, brands: [{ value, label }], pins: [{ unitId, name, storage, color, status, imeiMasked }] } */
+  shopSort: () => http.get('/shop-sort'),
+  /** 保存排序规则 { config: { rules, brandOrder, viewDays }, version } → { config, version } */
+  saveShopSort: (data) => http.put('/shop-sort', data),
+  /** 替换置顶设备列表（按先后，最多 20 台） { unitIds } → { pinned } */
+  saveShopPins: (unitIds) => http.put('/shop-sort/pins', { unitIds }),
   /** 复检用入库时模板快照 → { fields, values, hiddenKeys, templateVersion, inspectionVersion }；不返回原始模板/供应商 */
   recheckForm: (id) => http.get(`/units/${id}/recheck-form`),
   /** { result:'pass'|'fail', reason, inspectionVersion, attributes:仅改动字段 } → 最新员工单机视图；型号/串码/货源不可修改 */
