@@ -20,7 +20,7 @@ createPage({
   permission: PERM.SHARE,
   data: {
     ruleMeta: RULE_META, viewDayOptions: VIEW_DAY_OPTIONS, pinLimit: PIN_LIMIT, statusMap: UNIT_STATUS,
-    config: null, version: 0, brands: [], availableBrands: [], brandLabels: {}, pins: [], preview: [],
+    config: null, version: 0, brands: [], availableBrands: [], shadowed: [], brandLabels: {}, pins: [], preview: [],
     loading: true, saving: false, pinning: false, dirty: false, error: ''
   },
 
@@ -74,10 +74,16 @@ createPage({
     this.setData({ config: { ...this.data.config, ...patch }, dirty: true });
     this.refreshBrands();
   },
-  /** 可添加的品牌 = 全部品牌去掉已排序的。 */
+  /**
+   * 可添加的品牌 = 全部品牌去掉已排序的。
+   * 上架时间几乎每台都不同，排在已启用的“上架时间”之后的规则基本比较不到，标出来提醒。
+   */
   refreshBrands() {
-    const order = this.data.config ? this.data.config.brandOrder : [];
-    this.setData({ availableBrands: this.data.brands.filter(brand => !order.includes(brand.value)) });
+    const { config, brands } = this.data;
+    const order = config ? config.brandOrder : [];
+    const rules = config ? config.rules : [];
+    const shadowed = rules.map((rule, i) => rule.enabled && rules.slice(0, i).some(prev => prev.enabled && prev.key === 'newest'));
+    this.setData({ availableBrands: brands.filter(brand => !order.includes(brand.value)), shadowed });
   },
 
   onToggleRule(e) {
@@ -87,7 +93,8 @@ createPage({
   },
   onRuleDir(e) {
     const { index, value } = e.currentTarget.dataset;
-    const rules = this.data.config.rules.map((rule, i) => (i === Number(index) ? { ...rule, dir: value } : rule));
+    // 选了方向就是要用这条规则，顺带启用。
+    const rules = this.data.config.rules.map((rule, i) => (i === Number(index) ? { ...rule, dir: value, enabled: true } : rule));
     this.setConfig({ rules });
   },
   onMoveRule(e) {

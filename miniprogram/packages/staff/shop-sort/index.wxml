@@ -9,20 +9,21 @@
   <block wx:elif="{{config}}">
     <view class="card">
       <view class="h3">综合排序规则</view>
-      <view class="tiny muted mt-sm mb">从上到下依次比较：先比第一条，相同再比下一条；全部相同时新上架在前。顾客和同行共用这套规则，只影响“综合排序”。</view>
+      <view class="tiny muted mt-sm mb">从上到下依次比较：先比第一条，相同再比下一条；全部相同时新上架在前。只有“已启用”的规则参与排序。顾客和同行共用这套规则，只影响“综合排序”。</view>
       <view wx:for="{{config.rules}}" wx:key="key" class="rule {{item.enabled ? '' : 'off'}}">
         <view class="row">
-          <view class="order">{{index + 1}}</view>
+          <view class="order">{{index * 1 + 1}}</view>
           <text class="h3 flex-1">{{ruleMeta[item.key].label}}</text>
           <view class="chip {{item.enabled ? 'active' : ''}}" data-index="{{index}}" bindtap="onToggleRule">{{item.enabled ? '已启用' : '未启用'}}</view>
         </view>
         <view wx:if="{{ruleMeta[item.key].hint}}" class="tiny muted mt-sm">{{ruleMeta[item.key].hint}}</view>
+        <view wx:if="{{shadowed[index]}}" class="tiny warn mt-sm">排在“上架时间”之后：每台上架时间几乎都不同，这条基本不起作用，请上移到“上架时间”前面。</view>
         <view wx:if="{{ruleMeta[item.key].dirs}}" class="chips mt-sm">
-          <view wx:for="{{ruleMeta[item.key].dirs}}" wx:for-item="dir" wx:key="value" class="chip {{item.dir === dir.value ? 'active' : ''}}" data-index="{{index}}" data-value="{{dir.value}}" bindtap="onRuleDir">{{dir.label}}</view>
+          <view wx:for="{{ruleMeta[item.key].dirs}}" wx:for-item="dir" wx:key="value" class="chip {{item.enabled && item.dir === dir.value ? 'active' : ''}}" data-index="{{index}}" data-value="{{dir.value}}" bindtap="onRuleDir">{{dir.label}}</view>
         </view>
         <view class="moves mt-sm">
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMoveRule" disabled="{{index === 0}}">上移</button>
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMoveRule" disabled="{{index === config.rules.length - 1}}">下移</button>
+          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMoveRule" disabled="{{index * 1 === 0}}">上移</button>
+          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMoveRule" disabled="{{index * 1 === config.rules.length - 1}}">下移</button>
         </view>
       </view>
     </view>
@@ -31,10 +32,10 @@
       <view class="h3">品牌顺序</view>
       <view class="tiny muted mt-sm mb">启用“品牌顺序”规则后生效；未列出的品牌排在列出的品牌之后。</view>
       <view wx:for="{{config.brandOrder}}" wx:key="*this" class="list-item">
-        <text class="flex-1">{{index + 1}}. {{brandLabels[item] || item}}</text>
+        <text class="flex-1">{{index * 1 + 1}}. {{brandLabels[item] || item}}</text>
         <view class="moves">
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMoveBrand" disabled="{{index === 0}}">上移</button>
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMoveBrand" disabled="{{index === config.brandOrder.length - 1}}">下移</button>
+          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMoveBrand" disabled="{{index * 1 === 0}}">上移</button>
+          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMoveBrand" disabled="{{index * 1 === config.brandOrder.length - 1}}">下移</button>
           <button class="btn btn-line btn-sm" data-index="{{index}}" bindtap="onRemoveBrand">移除</button>
         </view>
       </view>
@@ -57,12 +58,12 @@
       <view class="tiny muted mt-sm mb">启用“手动置顶”规则后生效；按列表先后排在最前。添加、调整、移除立即生效。</view>
       <view wx:for="{{pins}}" wx:key="unitId" class="list-item pin">
         <view class="flex-1 min-w">
-          <view class="ellipsis">{{index + 1}}. {{item.name}} {{item.storage || ''}} {{item.color || ''}}</view>
+          <view class="ellipsis">{{index * 1 + 1}}. {{item.name}} {{item.storage || ''}} {{item.color || ''}}</view>
           <view class="tiny muted">{{item.imeiMasked || ''}}<text wx:if="{{item.status !== 'in_stock'}}"> · {{f.label(statusMap, item.status)}}，不在商城展示</text></view>
         </view>
         <view class="moves">
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMovePin" disabled="{{pinning || index === 0}}">上移</button>
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMovePin" disabled="{{pinning || index === pins.length - 1}}">下移</button>
+          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMovePin" disabled="{{pinning || index * 1 === 0}}">上移</button>
+          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMovePin" disabled="{{pinning || index * 1 === pins.length - 1}}">下移</button>
           <button class="btn btn-line btn-sm" data-index="{{index}}" bindtap="onRemovePin" disabled="{{pinning}}">移除</button>
         </view>
       </view>
@@ -74,7 +75,7 @@
       <view class="h3">顾客端前 10 台</view>
       <view class="tiny muted mt-sm mb">按已保存的规则排列；修改规则后保存即可刷新。</view>
       <view wx:for="{{preview}}" wx:key="id" class="list-item">
-        <text class="flex-1 ellipsis">{{index + 1}}. {{item.name}} {{item.storage || ''}}</text>
+        <text class="flex-1 ellipsis">{{index * 1 + 1}}. {{item.name}} {{item.storage || ''}}</text>
         <text class="small">¥{{f.money(item.price)}}</text>
       </view>
       <empty-state wx:if="{{!preview.length}}" text="商城暂无在售设备" />
