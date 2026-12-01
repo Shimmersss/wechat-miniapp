@@ -2,121 +2,268 @@ const patterns = require('./vendor/jsbarcode-code128');
 const { encodeDeviceLabel } = require('../../../utils/device-label-code');
 const { money } = require('../../../utils/format');
 
-const WIDTH = 720;
-const HEIGHT = 480;
-const LABEL_MM = [60, 40];
-const PAPERS = { '60x40': LABEL_MM, '80x40': [80, 40], A4: [210, 297] };
+// 60 × 40 毫米标签，按 203 DPI 热敏标签机出图：文字为 12 像素/毫米位图，条形码为对齐打印点的矢量。
+const W = 60;
+const H = 40;
+const PX = 12;
+const WIDTH = W * PX;
+const HEIGHT = H * PX;
+const DOT = 25.4 / 203;
+const MARGIN = 2.5;
+const BATCH_LIMIT = 50;
+const FONT_SCALE = { small: 0.9, standard: 1, large: 1.12 };
 
-function deviceBarcode(label) {
-  const code = String(label?.qrcodeText || '');
-  if (!/^[A-Za-z0-9_-]{1,40}$/.test(code) || code !== String(label.unitId)) {
-    throw new Error('设备标签缺少有效的扫码编号');
+/** Code 128：纯数字用 C 集（奇数位最后一位切 B 集），其余用 B 集。 */
+function code128(value) {
+  const text = String(value);
+  if (!/^[\x20-\x7e]{1,48}$/.test(text)) throw new Error('条形码内容无效');
+  let symbols;
+  if (/^\d{2,}$/.test(text)) {
+    const even = text.length - text.length % 2;
+    symbols = [105, ...text.slice(0, even).match(/\d{2}/g).map(Number)];
+    if (even < text.length) symbols.push(100, text.charCodeAt(even) - 32);
+  } else {
+    symbols = [104, ...Array.from(text, char => char.charCodeAt(0) - 32)];
   }
-  const value = encodeDeviceLabel(code);
-  const pairs = /^(?:\d{2})+$/.test(value);
-  const words = pairs
-    ? value.match(/\d{2}/g).map(Number)
-    : Array.from(value, char => char.charCodeAt(0) - 32);
-  const start = pairs ? 105 : 104;
-  const checksum = words.reduce((sum, word, i) => sum + word * (i + 1), start) % 103;
-  const bits = [start, ...words, checksum, 106].map(word => patterns[word]).join('');
+  const checksum = symbols.reduce((sum, symbol, i) => sum + symbol * (i || 1), 0) % 103;
+  const bits = [...symbols, checksum, 106].map(symbol => String(patterns[symbol])).join('');
   const bars = Array.from(bits.matchAll(/1+/g), match => [match.index, match[0].length]);
   return { bars, modules: bits.length };
 }
 
-function barcodePreview(label) {
-  const { bars, modules } = deviceBarcode(label);
-  const width = (modules + 24) * 3;
-  const height = 96;
-  const canvas = wx.createOffscreenCanvas({ type: '2d', width, height });
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = '#000';
-  for (const [x, w] of bars) ctx.fillRect((x + 12) * 3, 0, w * 3, height);
-  return canvas.toDataURL('image/png');
-}
-
-function fitText(ctx, text, x, y, maxWidth, size, bold = false) {
-  const chars = Array.from(String(text));
-  ctx.font = `${bold ? 'bold ' : ''}${size}px sans-serif`;
-  let line = chars.join('');
-  while (chars.length && ctx.measureText(line).width > maxWidth) {
-    chars.pop();
-    line = chars.join('') + '…';
+/** 条码优先编码完整 IMEI；没有 IMEI 或无权查看完整串码时编码内部设备编号，收银和盘点都能识别。 */
+function labelBarcode(label) {
+  const imei = String(label?.imei1 || '');
+  if (/^\d{15}$/.test(imei)) return { value: imei, text: imei };
+  const id = String(label?.qrcodeText || '');
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || id !== String(label.unitId)) {
+    throw new Error('设备标签缺少有效的扫码编号');
   }
-  ctx.fillText(line, x, y);
+  return { value: encodeDeviceLabel(id), text: label.imeiMasked || label.serialMasked || '' };
 }
 
-function drawLabel(ctx, label, brandName) {
+/** 每个模块取整数个打印点（最多 4 点），两侧至少留 10 个模块空白，起点对齐点阵。 */
+function placeBarcode(code, top, height) {
+  let dots = 4;
+  while (dots > 0 && (code.modules + 20) * dots * DOT > W) dots--;
+  if (!dots) throw new Error('条形码超出标签宽度');
+  const left = Math.round((W - code.modules * dots * DOT) / 2 / DOT) * DOT;
+  return { ...code, dots, x: left, y: top, h: height };
+}
+
+function plainText(value) {
+  return value === undefined || value === null ? '' : String(value).trim();
+}
+
+/** 在 720 × 480 画布上按样式排版文字与分隔线，返回条形码位置（毫米，左上为原点）。 */
+function layoutLabel(ctx, label, config, brandName) {
+  const k = FONT_SCALE[config.fontSize] || 1;
+  const right = W - MARGIN;
+  const width = W - MARGIN * 2;
+  const ops = [];
+  let y = 2;
+  const font = (size, bold) => `${bold ? 'bold ' : ''}${Math.round(size * PX)}px sans-serif`;
+  const measure = (text, size, bold) => {
+    ctx.font = font(size, bold);
+    return ctx.measureText(text).width / PX;
+  };
+  const fit = (text, size, bold, max) => {
+    const chars = Array.from(text);
+    let line = text;
+    while (chars.length && measure(line, size, bold) > max) {
+      chars.pop();
+      line = chars.join('') + '…';
+    }
+    return line;
+  };
+  // 一行左、中、右三段，按同一基线对齐。三段都有时各占三分之一；只有左右时左段用右段剩余宽度。
+  const row = (height, cells) => {
+    const baseline = y + height * 0.82;
+    const has = cell => cell && cell.text;
+    const third = width / 3 - 0.6;
+    const center = has(cells.center) ? cells.center : null;
+    const sides = has(cells.left) || has(cells.right);
+    let rightWidth = 0;
+    if (has(cells.right)) {
+      const max = center ? third : width / 2;
+      rightWidth = Math.min(measure(cells.right.text, cells.right.size, cells.right.bold), max);
+      ops.push({ ...cells.right, x: right, baseline, align: 'right', max });
+    }
+    if (center) ops.push({ ...center, x: W / 2, baseline, align: 'center', max: sides ? third : width });
+    if (has(cells.left)) {
+      const max = center ? third : width - (rightWidth ? rightWidth + 1.2 : 0);
+      ops.push({ ...cells.left, x: MARGIN, baseline, align: 'left', max });
+    }
+    y += height;
+  };
+
+  if (config.showBrand && brandName) row(3.2 * k, { left: { text: brandName, size: 2.6 * k, bold: true } });
+  const warranty = config.showWarranty && plainText(label.shopWarranty) ? `店保:${plainText(label.shopWarranty)}天` : '';
+  if ((config.showModel && label.name) || warranty) {
+    row(5 * k, {
+      left: { text: config.showModel ? plainText(label.name) : '', size: 4.1 * k, bold: true },
+      right: { text: warranty, size: 3 * k, bold: true }
+    });
+  }
+  const capacity = config.showCapacity ? [plainText(label.ram), plainText(label.storage)].filter(Boolean).join('+') : '';
+  const specs = [capacity, config.showColor ? plainText(label.color) : '', config.showGrade ? plainText(label.grade) : '']
+    .filter(Boolean).join('  ');
+  const batteryValue = plainText(label.battery).replace(/%$/, '');
+  const battery = config.showBattery && batteryValue ? `电池:${batteryValue}%` : '';
+  if (specs || battery) row(4.4 * k, { left: { text: specs, size: 3.2 * k, bold: true }, right: { text: battery, size: 3 * k, bold: true } });
+  const lines = [];
+  if (config.showDivider && y > 2) {
+    y += 0.5;
+    lines.push({ y, height: 0.35 });
+    y += 0.8;
+  }
+
+  const barcodeInfo = config.showBarcode ? labelBarcode(label) : null;
+  const codeTextHeight = barcodeInfo && config.showCodeText && barcodeInfo.text ? 3 : 0;
+  let priceText = '';
+  if (config.price !== 'none') {
+    const amount = config.price === 'wholesale' ? label.wholesale : label.retail;
+    if (amount === undefined && config.price === 'wholesale') throw new Error('当前账号无权查看批发价，不能按此样式打印');
+    priceText = `${config.priceLabel}: ¥${amount === null || amount === undefined ? '—' : money(amount).replace(/,/g, '')}`;
+  }
+  const priceHeight = priceText ? 6.6 * k : 0;
+  const system = config.showSystem && plainText(label.system) ? `${config.systemLabel}:${plainText(label.system)}` : '';
+  const version = config.showVersion ? plainText(label.version) : '';
+  const bottomHeight = system || version || config.customText ? 4 * k : 0;
+  const rest = H - 1.4 - y - codeTextHeight - priceHeight - bottomHeight;
+  let barcode = null;
+  if (barcodeInfo) {
+    const height = Math.min(9, rest - 0.6);
+    if (height < 5) throw new Error('标签内容太多，请减少显示项或调小字号');
+    barcode = placeBarcode(code128(barcodeInfo.value), y + 0.3, height);
+    y += height + 0.6;
+    if (codeTextHeight) row(codeTextHeight, { center: { text: barcodeInfo.text, size: 2.5, bold: false } });
+  } else if (rest < 0) {
+    throw new Error('标签内容太多，请减少显示项或调小字号');
+  } else {
+    y += Math.min(rest, 3);
+  }
+  if (priceText) row(priceHeight, { center: { text: priceText, size: 5.4 * k, bold: true } });
+  if (bottomHeight) {
+    row(bottomHeight, {
+      left: { text: version, size: 3 * k, bold: true },
+      center: { text: config.customText, size: 3 * k, bold: true },
+      right: { text: system, size: 3 * k, bold: true }
+    });
+  }
+
+  // 剩余空间上下均分，内容整体垂直居中。
+  const shift = Math.max(0, (H - 1.4 - y) / 2);
+  ops.forEach(op => { op.baseline += shift; });
+  lines.forEach(line => { line.y += shift; });
+  if (barcode) barcode.y += shift;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.fillStyle = '#000';
-  ctx.textBaseline = 'top';
-  fitText(ctx, brandName, 32, 24, 656, 28, true);
-  fitText(ctx, label.name || '设备标签', 32, 66, 656, 44, true);
-  const details = [label.storage, label.ram && '内存 ' + label.ram, label.grade].filter(Boolean).join(' · ');
-  fitText(ctx, details, 32, 130, 656, 30);
-  const price = label.retail == null ? '—' : '¥' + money(label.retail);
-  fitText(ctx, '零售 ' + price, 32, 180, 656, 39, true);
-  const masked = [label.serialMasked && 'SN ' + label.serialMasked,
-    label.imeiMasked && 'IMEI ' + label.imeiMasked].filter(Boolean).join('   ');
-  fitText(ctx, masked, 32, 236, 656, 25);
-  fitText(ctx, '编号 ' + label.unitId, 32, 432, 656, 22);
+  ctx.textBaseline = 'alphabetic';
+  for (const op of ops) {
+    const text = fit(op.text, op.size, op.bold, op.max);
+    ctx.font = font(op.size, op.bold);
+    ctx.textAlign = op.align;
+    ctx.fillText(text, op.x * PX, op.baseline * PX);
+  }
+  ctx.textAlign = 'left';
+  for (const line of lines) ctx.fillRect(MARGIN * PX, line.y * PX, width * PX, line.height * PX);
+  return barcode;
 }
 
-// JPEG 的 ASCIIHex 表示使 PDF 内容全为 ASCII，字符串偏移等于写入后的字节偏移。
-function makePdf(jpeg, barcode, paper) {
-  if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error('标签图像导出失败');
+/** 预览：同一排版加位图条形码，返回 PNG 数据地址。 */
+function renderLabelPreview(label, config, brandName) {
+  if (!wx.createOffscreenCanvas) throw new Error('请更新微信后预览标签');
+  const canvas = wx.createOffscreenCanvas({ type: '2d', width: WIDTH, height: HEIGHT });
+  const ctx = canvas.getContext('2d');
+  const barcode = layoutLabel(ctx, label, config, brandName);
+  if (barcode) {
+    const module = barcode.dots * DOT;
+    ctx.fillStyle = '#000';
+    for (const [x, w] of barcode.bars) {
+      ctx.fillRect((barcode.x + x * module) * PX, barcode.y * PX, w * module * PX, barcode.h * PX);
+    }
+  }
+  return canvas.toDataURL('image/png');
+}
+
+function ascii(text) {
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code > 127) throw new Error('PDF 内容编码无效');
+    bytes[i] = code;
+  }
+  return bytes;
+}
+
+/** items: [{ jpeg: Uint8Array, barcode }] → 每张标签一页的二进制 PDF；JPEG 原样嵌入，条形码为矢量。 */
+function makePdf(items) {
+  if (!items.length) throw new Error('请先选择设备');
   const pt = mm => (mm * 72 / 25.4).toFixed(3);
-  const [w, h] = LABEL_MM;
-  const [pw, ph] = PAPERS[paper];
-  const image = Array.from(jpeg, byte => byte.toString(16).padStart(2, '0')).join('') + '>';
-  const left = (pw - w) / 2;
-  const bottom = (ph - h) / 2;
-  const wide = paper === '80x40';
-  // 80 毫米版为 203 DPI 打印机留出每个窄条两个点的宽度。
-  const moduleWidth = Math.min(wide ? 2 * 25.4 / 203 : 0.4,
-    ((wide ? pw : w) - 2) / (barcode.modules + 24));
-  const barLeft = (pw - moduleWidth * barcode.modules) / 2;
-  const bars = barcode.bars.map(([x, width]) =>
-    `${pt(barLeft + x * moduleWidth)} ${pt(bottom + 5.2)} ${pt(width * moduleWidth)} ${pt(11)} re`
-  ).join('\n');
-  // 把条形码写为矢量，打印时不受 JPEG 压缩影响，左右各保留至少 12 个模块的留白。
-  const content = `q ${pt(w)} 0 0 ${pt(h)} ${pt(left)} ${pt(bottom)} cm /Label Do Q\n0 g\n${bars}\nf\n`;
   const objects = [
-    '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(pw)} ${pt(ph)}] /Resources << /XObject << /Label 4 0 R >> >> /Contents 5 0 R >>`,
-    `<< /Type /XObject /Subtype /Image /Width ${WIDTH} /Height ${HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${image.length} >>\nstream\n${image}\nendstream`,
-    `<< /Length ${content.length} >>\nstream\n${content}endstream`
+    ascii('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>'),
+    ascii(`<< /Type /Pages /Kids [${items.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${items.length} >>`)
   ];
-  let pdf = '%PDF-1.4\n';
+  items.forEach(({ jpeg, barcode }, i) => {
+    if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error('标签图像导出失败');
+    let content = `q ${pt(W)} 0 0 ${pt(H)} 0 0 cm /L Do Q\n`;
+    if (barcode) {
+      const module = barcode.dots * DOT;
+      const bottom = H - barcode.y - barcode.h;
+      content += '0 g\n' + barcode.bars.map(([x, w]) =>
+        `${pt(barcode.x + x * module)} ${pt(bottom)} ${pt(w * module)} ${pt(barcode.h)} re`).join('\n') + '\nf\n';
+    }
+    const id = 3 + i * 3;
+    objects.push(ascii(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(W)} ${pt(H)}] /Resources << /XObject << /L ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`));
+    objects.push(ascii(`<< /Length ${content.length} >>\nstream\n${content}endstream`));
+    objects.push([
+      ascii(`<< /Type /XObject /Subtype /Image /Width ${WIDTH} /Height ${HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`),
+      jpeg,
+      ascii('\nendstream')
+    ]);
+  });
+  const parts = [ascii('%PDF-1.4\n'), new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a])];
+  let size = parts[0].length + parts[1].length;
+  const push = part => { parts.push(part); size += part.length; };
   const offsets = [];
   objects.forEach((body, index) => {
-    offsets.push(pdf.length);
-    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
+    offsets.push(size);
+    push(ascii(`${index + 1} 0 obj\n`));
+    (Array.isArray(body) ? body : [body]).forEach(push);
+    push(ascii('\nendobj\n'));
   });
-  const startxref = pdf.length;
-  pdf += 'xref\n0 6\n0000000000 65535 f \n';
-  for (const offset of offsets) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
-  return pdf + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${startxref}\n%%EOF\n`;
+  const startxref = size;
+  let tail = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) tail += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  push(ascii(tail + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${startxref}\n%%EOF\n`));
+  const pdf = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) { pdf.set(part, at); at += part.length; }
+  return pdf;
 }
 
-async function writeLabelPdf(label, brandName, paper) {
+/** 按全店标签样式把多台设备合成一个 PDF；onProgress(done, total) 用于显示进度。 */
+async function writeLabelsPdf(labels, brandName, config, { fileName = '设备标签', onProgress } = {}) {
   if (!wx.createOffscreenCanvas) throw new Error('请更新微信后导出 PDF');
-  if (!Object.prototype.hasOwnProperty.call(PAPERS, paper)) throw new Error('请选择标签纸型');
+  if (!labels.length) throw new Error('请先选择设备');
+  if (labels.length > BATCH_LIMIT) throw new Error(`一次最多导出 ${BATCH_LIMIT} 张标签`);
   const canvas = wx.createOffscreenCanvas({ type: '2d', width: WIDTH, height: HEIGHT });
-  const barcode = deviceBarcode(label);
-  drawLabel(canvas.getContext('2d'), label, brandName);
-  const jpeg = canvas.toDataURL('image/jpeg', 0.95).match(/^data:image\/jpeg;base64,(.+)$/)?.[1];
-  if (!jpeg) throw new Error('标签图像导出失败');
-  const pdf = makePdf(new Uint8Array(wx.base64ToArrayBuffer(jpeg)), barcode, paper);
-  const filePath = wx.env.USER_DATA_PATH + '/设备标签-' + paper + '.pdf';
+  const ctx = canvas.getContext('2d');
+  const items = [];
+  for (let i = 0; i < labels.length; i++) {
+    const barcode = layoutLabel(ctx, labels[i], config, brandName);
+    const jpeg = canvas.toDataURL('image/jpeg', 0.92).match(/^data:image\/jpeg;base64,(.+)$/)?.[1];
+    if (!jpeg) throw new Error('标签图像导出失败');
+    items.push({ jpeg: new Uint8Array(wx.base64ToArrayBuffer(jpeg)), barcode });
+    if (onProgress) onProgress(i + 1, labels.length);
+  }
+  const filePath = wx.env.USER_DATA_PATH + '/' + fileName + '-60x40.pdf';
   await new Promise((resolve, reject) => wx.getFileSystemManager().writeFile({
-    filePath, data: pdf, encoding: 'utf8', success: resolve, fail: reject
+    filePath, data: makePdf(items).buffer, success: resolve, fail: reject
   }));
   return filePath;
 }
 
-module.exports = { deviceBarcode, barcodePreview, writeLabelPdf };
+module.exports = { BATCH_LIMIT, code128, labelBarcode, layoutLabel, renderLabelPreview, makePdf, writeLabelsPdf };

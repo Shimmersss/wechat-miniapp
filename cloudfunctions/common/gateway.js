@@ -6,9 +6,16 @@
  * 返回与旧 HTTP 后端相同的信封 { code: 0, data, message }，code 为 HTTP 状态码语义。
  */
 const crypto = require("node:crypto");
-const cloud = require("wx-server-sdk");
 
-cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+// wx-server-sdk 体积大，只有 wx.cloud.callFunction 通道需要；HTTPS 网关请求不加载，缩短冷启动。
+let wxCloud;
+function wechatContext() {
+  if (!wxCloud) {
+    wxCloud = require("wx-server-sdk");
+    wxCloud.init({ env: wxCloud.DYNAMIC_CURRENT_ENV });
+  }
+  return wxCloud.getWXContext();
+}
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -141,7 +148,7 @@ function createHandler(routes) {
 
   return async (event, context) => {
     if (!event?.httpMethod)
-      return dispatch(event, context, cloud.getWXContext().OPENID || "");
+      return dispatch(event, context, wechatContext().OPENID || "");
     if (process.env.XIAMU_HTTP_API !== "1" || event.httpMethod !== "POST")
       return httpResponse({ code: 405, data: null, message: "请求方式不受支持" });
 
