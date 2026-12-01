@@ -59,3 +59,4 @@ HANDOFF-*.md
 vps/.runtime/
 vps/.runtime-*/
 miniprogram/config/vps.local.js
+miniprogram/config/brand.local.js

@@ -56,7 +56,7 @@ module.exports = async function (app, { pool, route }) {
   function metadata(row) {
     return {
       id: row.id,
-      filename: "夏目数码_销售退款_" + row.id + ".csv",
+      filename: [process.env.BRAND_NAME, "销售退款", row.id].filter(Boolean).join("_") + ".csv",
       expiresAt: row.expires_at,
       rows: json(row.payload).rows.length,
     };

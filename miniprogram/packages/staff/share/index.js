@@ -1,4 +1,5 @@
 const {createPage}=require('../../../utils/page');
+const { brand } = require('../../../config/index');
 const api=require('../../../api/index');
 const {PERM}=require('../../../constants/roles');
 const {ROUTES}=require('../../../utils/router');
@@ -34,5 +35,5 @@ createPage({
  onPreview(){const s=this.data.share;if(s)this.$go(s.units.length===1?ROUTES.PRODUCT:ROUTES.COLLECTION,{s:s.shareId});},
  onPoster(){if(this.data.share)this.$go(ROUTES.POSTER,{s:this.data.share.shareId});},
  async onRevoke(){const s=this.data.share;if(!s)return;const c=await confirmSensitive({title:'撤销分享',content:'撤销后此分享链接将不可访问。',needReason:true});if(!c.confirmed)return;try{await api.share.revoke(s.shareId,{reason:c.reason});if(this.data.share?.shareId===s.shareId)this.invalidate();this.$toast('分享已撤销');}catch(e){this.$toast(e.message);}},
- onShareAppMessage(){const s=this.data.share;return{title:'夏目数码',path:ROUTES.SHOP,...(s?{promise:api.share.resolve(s.shareId).then(r=>({title:r.title,path:r.path,imageUrl:r.imageUrl}))}:{})};}
+ onShareAppMessage(){const s=this.data.share;return{title:brand.name,path:ROUTES.SHOP,...(s?{promise:api.share.resolve(s.shareId).then(r=>({title:r.title,path:r.path,imageUrl:r.imageUrl}))}:{})};}
 });

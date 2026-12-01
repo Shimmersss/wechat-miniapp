@@ -3,7 +3,7 @@
   <view class="hero">
     <image lazy-load="{{true}}" class="hero-deco" src="/packages/staff/dashboard/tools/hero-deco.svg" mode="aspectFill" />
     <view class="hero-top">
-      <view class="hero-brand"><view class="hero-logo">夏</view><text class="hero-name">{{brand.name}}</text></view>
+      <view class="hero-brand"><view class="hero-logo">{{brand.logoText}}</view><text class="hero-name">{{brand.name}}</text></view>
       <view class="hero-actions">
         <text class="hero-role">{{roleLabel}}</text>
         <view class="eye" bindtap="togglePrivacy"><image lazy-load="{{true}}" class="eye-icon" src="/assets/icons/{{privacy ? 'eye-off-white' : 'eye-white'}}.svg" /></view>

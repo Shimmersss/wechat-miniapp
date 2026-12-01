@@ -4,6 +4,7 @@ const { createHandler, rpc, fail, hash } = require("./shared/gateway");
 const { currentUser } = require("./shared/identity");
 const { prepare } = require("./shared/agent-input");
 const { view } = require("./shared/agent-view");
+const { withBrand } = require("./shared/brand");
 const { resolveFiles, resolveThumbnails } = require("./shared/stock-files");
 const routes = [
   ["POST", "/agent/applications", "apply"],
@@ -140,7 +141,7 @@ exports.main = require("./shared/startup-timing")(
                     "\n" +
                     x.desc,
                 )
-                .join("\n\n") + "\n夏目数码 · 实拍一机一检",
+                .join("\n\n") + "\n" + withBrand("实拍一机一检"),
           };
         if (a === "share.poster") {
           if (!code.configured())

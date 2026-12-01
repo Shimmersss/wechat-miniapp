@@ -1,4 +1,5 @@
 const { createPage } = require('../../../utils/page');
+const { brand } = require('../../../config/index');
 const api = require('../../../api/index');
 const { ROUTES } = require('../../../utils/router');
 const { AGENT_STATUS } = require('../../../constants/status');
@@ -26,7 +27,7 @@ createPage({
 
   onShareAppMessage() {
     return {
-      title: '一起做夏目数码代理：无需囤货，一键转发',
+      title: '一起做' + brand.name + '代理：无需囤货，一键转发',
       path: `${ROUTES.AGENT_APPLY}?inviteCode=${this.data.inviteCode}`
     };
   }

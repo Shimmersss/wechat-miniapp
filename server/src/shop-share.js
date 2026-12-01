@@ -1,4 +1,7 @@
 const crypto = require("node:crypto");
+
+/** 品牌取环境变量 BRAND_NAME，未配置时不带品牌。 */
+const withBrand = (text) => (process.env.BRAND_NAME ? process.env.BRAND_NAME + " · " + text : text);
 const { transaction, one } = require("./db");
 const { PERM, fail, text, json, page, list, audit } = require("./core");
 const { unitSelect } = require("./stock");
@@ -20,7 +23,7 @@ module.exports = async function (app, { pool, config, route, providers }) {
         link.id,
       title: one
         ? first.name + " " + first.storage + " ¥" + first.price
-        : "夏目数码 · " + units.length + "台精选设备",
+        : withBrand(units.length + "台精选设备"),
       price: one ? first.price : undefined,
       imageUrl: first.cover,
       expireAt: link.expires_at,
@@ -175,7 +178,7 @@ module.exports = async function (app, { pool, config, route, providers }) {
               "\n" +
               u.desc,
           )
-          .join("\n\n") + "\n夏目数码 · 实拍一机一检",
+          .join("\n\n") + "\n" + withBrand("实拍一机一检"),
       shareId: link.id,
     };
   });

@@ -159,6 +159,8 @@ try {
     const vars = { CLOUDBASE_DATA_ENV_ID: dataEnvId };
     if (env.XIAMU_HTTP_API === "1" && !["agent-expiry", "cloud-maintenance"].includes(name))
       vars.XIAMU_HTTP_API = "1";
+    // 品牌名只放本机私有配置，未填时分享标题与报表文件名不带品牌。
+    if (env.BRAND_NAME) vars.BRAND_NAME = env.BRAND_NAME;
     for (const key of FUNCTION_ENV[name]) {
       if (name === "auth" && env.STAFF_WECHAT_ONLY === "1" &&
         ["OTP_DEV_CODE", "OTP_HASH_KEY", "SMS_PROVIDER", "SMS_DAILY_LIMIT"].includes(key))

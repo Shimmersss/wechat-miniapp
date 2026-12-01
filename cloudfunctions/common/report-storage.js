@@ -1,9 +1,10 @@
 const { fail, hash } = require("./gateway");
 const storage = require("./pg-storage");
 const { render } = require("./report-csv");
+const { brandName } = require("./brand");
 const metadata = (r) => ({
   id: r.id,
-  filename: "夏目数码_销售退款_" + r.id + ".csv",
+  filename: [brandName(), "销售退款", r.id].filter(Boolean).join("_") + ".csv",
   expiresAt: r.expiresAt,
   rows: Number(r.rows),
 });

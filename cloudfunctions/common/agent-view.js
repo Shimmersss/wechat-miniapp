@@ -1,4 +1,5 @@
 const { publicView } = require("./public-unit");
+const { withBrand } = require("./brand");
 const finance = (u) =>
   u?.permissions?.some((p) => ["agent:review", "agent:settle"].includes(p));
 const maskName = (n) =>
@@ -117,7 +118,7 @@ function share(r) {
       r.link.id,
     title: one
       ? [first.name, first.storage, first.ram && "运行内存 " + first.ram, "¥" + first.price].filter(Boolean).join(" ")
-      : "夏目数码 · " + units.length + "台精选设备",
+      : withBrand(units.length + "台精选设备"),
     ...(one ? { price: first.price } : {}),
     imageUrl: first.cover,
     expireAt: r.link.expires_at,

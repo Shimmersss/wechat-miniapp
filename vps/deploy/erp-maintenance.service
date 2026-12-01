@@ -1,14 +1,14 @@
 [Unit]
-Description=Xiamu backups, agent expiry and file retention
+Description=ERP backups, agent expiry and file retention
 After=network-online.target postgresql.service
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=xiamu-vps
-Group=xiamu-vps
-WorkingDirectory=/srv/xiamu-vps/vps
-EnvironmentFile=/etc/xiamu-vps/api.env
+User=erp
+Group=erp
+WorkingDirectory=/srv/erp/vps
+EnvironmentFile=/etc/erp/api.env
 ExecStart=/usr/bin/node src/maintenance.js
 TimeoutStartSec=120
 NoNewPrivileges=true

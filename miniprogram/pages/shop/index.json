@@ -1,6 +1,6 @@
 {
   "navigationStyle": "default",
-  "navigationBarTitleText": "夏目数码",
+  "navigationBarTitleText": "",
   "enablePullDownRefresh": true,
   "onReachBottomDistance": 100,
   "usingComponents": {

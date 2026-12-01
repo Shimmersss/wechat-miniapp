@@ -265,7 +265,7 @@ miniprogram/
 常用命令：
 
 ```sh
-W=~/.local/opt/wechat-devtools/current/bin/wechatide; P=/home/smxvjv/Desktop/weixinapp
+W=~/.local/opt/wechat-devtools/current/bin/wechatide; P=<项目目录>
 $W -c ClaudeCode simulator_open_page --project $P --page packages/demo/home/index
 $W -c ClaudeCode simulator_screenshot --project $P --path /tmp/shot.png --wait 3
 $W -c ClaudeCode get_simulator_console --project $P --command 'grep -i error'

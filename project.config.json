@@ -1,6 +1,6 @@
 {
-  "description": "夏目数码 · 让价格透明 · 让产品放心",
-  "projectname": "xiamu-digital",
+  "description": "二手数码零售小程序与 ERP",
+  "projectname": "erp-miniprogram",
   "appid": "touristappid",
   "miniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",

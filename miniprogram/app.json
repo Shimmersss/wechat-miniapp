@@ -95,7 +95,7 @@
   "window": {
     "navigationBarBackgroundColor": "#F5F5F7",
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "夏目数码",
+    "navigationBarTitleText": "",
     "backgroundColor": "#F5F5F7",
     "backgroundTextStyle": "dark"
   },

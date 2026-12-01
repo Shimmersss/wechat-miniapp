@@ -39,8 +39,23 @@ function isBackendFileUrl(url) {
   return /^https:\/\//.test(url);
 }
 
+// 品牌信息不写进版本库：scripts/configure-brand.js 生成已忽略的 brand.local.js，未配置时用中性名称。
+let brandLocal = {};
+try {
+  brandLocal = require('./brand.local') || {};
+} catch (error) {}
+const brandText = (value, fallback) => (typeof value === 'string' && value.trim() ? value.trim() : fallback);
+const brandName = brandText(brandLocal.name, '数码门店');
+const brand = {
+  name: brandName,
+  nameEn: brandText(brandLocal.nameEn, ''),
+  slogan: brandText(brandLocal.slogan, ''),
+  logoText: brandText(brandLocal.logoText, Array.from(brandName)[0]),
+  warrantyDays: 90
+};
+
 // 两种后端的会话互不通用，存储键分开，切换后端时不会带着另一边的令牌请求。
-const sessionPrefix = backend === 'vps' ? 'xm_vps_' : 'xm_';
+const sessionPrefix = backend === 'vps' ? 'vps_' : 'xm_';
 
 module.exports = {
   env: ENV,
@@ -51,12 +66,9 @@ module.exports = {
   brandAssetsBaseUrl: backend === 'vps' ? gatewayBaseUrl + '/brand-assets/v1' : (cloud?.brandAssetsBaseUrl || ''),
   isBackendFileUrl,
   timeout: 15000,
-  brand: {
-    name: '夏目数码',
-    nameEn: 'XIAMU DIGITAL',
-    slogan: '让价格透明 · 让产品放心',
-    warrantyDays: 90
-  },
+  brand,
+  /** 分享与标题用：有口号时为「名称 · 口号」 */
+  brandTitle: brand.slogan ? brand.name + ' · ' + brand.slogan : brand.name,
   storageKeys: {
     token: sessionPrefix + 'token',
     user: sessionPrefix + 'user',

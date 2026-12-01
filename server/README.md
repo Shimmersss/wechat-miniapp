@@ -1,4 +1,4 @@
-# 夏目数码 API
+# 数码门店 API
 
 真实 Fastify HTTP API + MySQL 持久化。服务端位于 `server/`，与微信上传目录 `miniprogram/` 分开；任何服务端密钥都不进入小程序包。
 

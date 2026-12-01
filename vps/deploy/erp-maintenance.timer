@@ -1,5 +1,5 @@
 [Unit]
-Description=Run Xiamu maintenance every ten minutes
+Description=Run ERP maintenance every ten minutes
 
 [Timer]
 OnCalendar=*:0/10

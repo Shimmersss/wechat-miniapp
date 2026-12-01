@@ -10,7 +10,7 @@ const migrations = path.join(root, "cloudbase/migrations");
 async function migrate(pool) {
   const client = await pool.connect();
   try {
-    await client.query("SELECT pg_advisory_lock(hashtext('xiamu-vps-schema'))");
+    await client.query("SELECT pg_advisory_lock(hashtext('erp-vps-schema'))");
     await client.query("CREATE SCHEMA IF NOT EXISTS vps_meta");
     await client.query(`
       CREATE TABLE IF NOT EXISTS vps_meta.schema_migrations (

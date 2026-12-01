@@ -1,4 +1,4 @@
-# 夏目数码 · UI 设计稿交接文档
+# 数码门店 · UI 设计稿交接文档
 
 更新日期：2026-11-04（北京时间）
 
@@ -176,7 +176,7 @@ page {
 改了 HTML 之后，用脚本重新出图：
 
 ```bash
-cd /home/smxvjv/Desktop/weixinapp/design-demos
+cd <项目目录>/design-demos
 
 # 默认 1800x1180 画布
 ./shoot.sh 01-retail-tool
@@ -202,7 +202,7 @@ for d in 01-retail-tool 02-candy 03-enamel; do ./shoot.sh $d; done
 保留它是为了不丢失历史版本，但**后续维护请只看 `design-demos/`**。确认不需要回溯之后，可以直接删掉 `ui-demos/`：
 
 ```bash
-rm -rf /home/smxvjv/Desktop/weixinapp/ui-demos
+rm -rf <项目目录>/ui-demos
 ```
 
 删之前建议先 `git status` 确认没有未提交的东西依赖它。

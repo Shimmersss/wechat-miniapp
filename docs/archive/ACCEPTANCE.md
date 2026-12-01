@@ -1,10 +1,10 @@
-# 夏目数码 · 本轮验收说明
+# 数码门店 · 本轮验收说明
 
 更新时间：2026-11-04（原 2026-11-03 版）。按当前源码及本机验证结果整理，整项目尚未完成。本轮结束后暂停新增开发，等待本次验收反馈。
 
 ## 先确认验收环境
 
-- 微信开发者工具导入仓库根目录 `/home/smxvjv/Desktop/weixinapp`，根目录已配置 `miniprogramRoot`，**不要只导入里面的 `miniprogram` 文件夹**。
+- 微信开发者工具导入仓库根目录 `<项目目录>`，根目录已配置 `miniprogramRoot`，**不要只导入里面的 `miniprogram` 文件夹**。
 - 本机服务由 `scripts/local-dev.sh` 管理（systemd + Docker MySQL）：`./scripts/local-dev.sh start` 启动，`./scripts/local-dev.sh open` 打开工具。
 - **小程序默认 `useMock: true`**。可以通过员工登录页或“我的 → 开发调试 / 切换模拟身份”走交互。mock 数据在内存中，重新编译会重置本轮新增业务；不要据此判断 MySQL 是否保存成功。
 - **真实后端与 MySQL 已另行验证**，当前 API 运行在 `http://127.0.0.1:3000/api/v1`，项目数据库为本机 3307；本轮未重置数据库和上传目录。

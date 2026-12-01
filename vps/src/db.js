@@ -4,7 +4,7 @@ function createPool(connectionString, runtime = false) {
   if (!connectionString) throw new Error("未配置 PostgreSQL 连接");
   return new Pool({
     connectionString,
-    application_name: runtime ? "xiamu-vps" : "xiamu-migration",
+    application_name: runtime ? "erp-api" : "erp-migration",
     options: runtime
       ? "-c role=service_role -c search_path=public -c timezone=UTC -c statement_timeout=20000"
       : "-c search_path=public -c timezone=UTC",

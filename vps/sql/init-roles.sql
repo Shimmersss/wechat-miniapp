@@ -3,9 +3,9 @@
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN BYPASSRLS;
-CREATE ROLE xiamu_migration LOGIN;
-CREATE ROLE xiamu_vps LOGIN;
-GRANT service_role TO xiamu_vps;
-CREATE DATABASE xiamu_vps OWNER xiamu_migration;
-REVOKE CONNECT, TEMPORARY ON DATABASE xiamu_vps FROM PUBLIC;
-GRANT CONNECT ON DATABASE xiamu_vps TO xiamu_vps;
+CREATE ROLE erp_migration LOGIN;
+CREATE ROLE erp_app LOGIN;
+GRANT service_role TO erp_app;
+CREATE DATABASE erp OWNER erp_migration;
+REVOKE CONNECT, TEMPORARY ON DATABASE erp FROM PUBLIC;
+GRANT CONNECT ON DATABASE erp TO erp_app;

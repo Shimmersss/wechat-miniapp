@@ -369,7 +369,7 @@ WP1 和 WP2 可以并行，二者不改同一批文件（都会碰 `miniprogram/
 - `docs/test-cases/`：`05-inbound.md`、`06-inventory.md`、`11-shop-share.md`、`03-catalog-template.md` 追加用例，编号往后排，不复用旧编号；`README.md` 的用例数合计同步。
 - `docs/WECHAT-CLOUDBASE-MIGRATION.md`：在实施记录里追加本次迁移和清理的结果（不写环境 ID）。
 - `miniprogram/constants/shop-brands.js` 注释。
-- 框架文档 `夏目数码_小程序与ERP整体框架_V0.3.md` 是需求来源，不要改；与它不一致的分类口径以本文第二节的用户定案为准。
+- 框架文档 `小程序与ERP整体框架_V0.3.md` 是需求来源，不要改；与它不一致的分类口径以本文第二节的用户定案为准。
 
 ---
 

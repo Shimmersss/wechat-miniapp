@@ -1,4 +1,5 @@
 const {createPage}=require('../../../utils/page');
+const { brand } = require('../../../config/index');
 const api=require('../../../api/index');
 const track=require('../../../utils/track');
 const channel=require('../../../utils/channel');
@@ -13,5 +14,5 @@ createPage({
  async onSave(){if(this.data.drawing)return;const filePath=await this.drawPoster();if(!filePath)return;try{await new Promise((resolve,reject)=>wx.saveImageToPhotosAlbum({filePath,success:resolve,fail:reject}));this.setData({albumDenied:false});track.event('poster_save',{unitId:this.data.unitId||undefined});this.$toast('已保存到相册','success');}catch(e){const denied=/auth|deny|denied/.test(e.errMsg||'');this.setData({albumDenied:denied,error:denied?'未获得相册权限，请在设置中开启后重试。':e.errMsg||'海报保存未完成'});}},
  onOpenSettings(){wx.openSetting({});},
  async onCopy(){if(!this.data.share)return;try{const r=await api.share.copywriting(this.data.shareId);wx.setClipboardData({data:r.text});}catch(e){this.$toast(e.message);}},
- onShareAppMessage(){const s=this.data.share;return{title:'夏目数码',path:ROUTES.SHOP,...(s?{promise:api.share.resolve(s.shareId).then(r=>({title:r.title,path:r.path,imageUrl:r.imageUrl}))}:{})};}
+ onShareAppMessage(){const s=this.data.share;return{title:brand.name,path:ROUTES.SHOP,...(s?{promise:api.share.resolve(s.shareId).then(r=>({title:r.title,path:r.path,imageUrl:r.imageUrl}))}:{})};}
 });

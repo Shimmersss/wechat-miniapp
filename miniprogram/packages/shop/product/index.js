@@ -1,4 +1,5 @@
 const { createPage } = require('../../../utils/page');
+const { brand } = require('../../../config/index');
 const api = require('../../../api/index');
 const track = require('../../../utils/track');
 const channel = require('../../../utils/channel');
@@ -48,10 +49,10 @@ createPage({
   onPoster(){if(this.data.unit)this.$go(ROUTES.POSTER,this.data.share?{s:this.data.share.shareId}:{unitId:this.data.id,channel:this.data.unit.priceType==='wholesale'?'peer':'customer'});},
   onBrowseShop(){channel.clear();this.$go(ROUTES.SHOP);},
   onShareAppMessage(){
-    if(!this.data.unit)return{title:'夏目数码',path:ROUTES.SHOP};
+    if(!this.data.unit)return{title:brand.name,path:ROUTES.SHOP};
     const existing=this.data.share;
     const promise=(existing?api.share.resolve(existing.shareId):api.share.createLink({unitId:this.data.id,channel:this.data.unit.priceType==='wholesale'?'peer':'customer'})).then(s=>({title:s.title,path:s.path,imageUrl:s.imageUrl}));
     track.event('share',{unitId:this.data.id});
-    return{title:'夏目数码',path:ROUTES.SHOP,promise};
+    return{title:brand.name,path:ROUTES.SHOP,promise};
   }
 });
