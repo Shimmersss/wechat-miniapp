@@ -1,0 +1,3 @@
+.preview-paper { border-radius: var(--radius-sm); box-shadow: inset 0 0 0 2rpx var(--c-line); overflow: hidden; }
+.preview-image { width: 100%; display: block; }
+.preview-empty { aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center; padding: 24rpx; text-align: center; background: var(--c-surface-soft); }

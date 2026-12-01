@@ -21,7 +21,18 @@ module.exports = {
   /** 库存流水 */
   ledger: (id, params) => http.get(`/units/${id}/ledger`, params),
   /** 标签数据（打印用） */
+  /** 单台标签数据 → { unitId, qrcodeText, name, storage, ram, grade, color, battery, shopWarranty, system, version, retail, wholesale?, imei1?, imeiMasked, serialMasked }；批发价与完整 IMEI 按权限返回 */
   label: (id) => http.get(`/units/${id}/label`),
+  /** 全店标签样式 → { config, version }；未保存过时 config 为 {}、version 为 0 */
+  labelTemplate: () => http.get('/label-template'),
+  /** 保存标签样式（仅老板） { config, version } → { config, version } */
+  saveLabelTemplate: (data) => http.put('/label-template', data, { loading: true }),
+  /** 商城综合排序设置（仅老板） → { config, version, brands: [{ value, label }], pins: [{ unitId, name, storage, color, status, imeiMasked }] } */
+  shopSort: () => http.get('/shop-sort'),
+  /** 保存排序规则 { config: { rules, brandOrder, viewDays }, version } → { config, version } */
+  saveShopSort: (data) => http.put('/shop-sort', data),
+  /** 替换置顶设备列表（按先后，最多 20 台） { unitIds } → { pinned } */
+  saveShopPins: (unitIds) => http.put('/shop-sort/pins', { unitIds }),
   /** 复检用入库时模板快照 → { fields, values, hiddenKeys, templateVersion, inspectionVersion }；不返回原始模板/供应商 */
   recheckForm: (id) => http.get(`/units/${id}/recheck-form`),
   /** { result:'pass'|'fail', reason, inspectionVersion, attributes:仅改动字段 } → 最新员工单机视图；型号/串码/货源不可修改 */

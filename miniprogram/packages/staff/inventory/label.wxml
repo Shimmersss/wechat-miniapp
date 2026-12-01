@@ -1,4 +1,3 @@
-<wxs src="../../../utils/filters.wxs" module="f" />
 <theme-shell>
 <view class="container">
   <view wx:if="{{loading}}" class="notice">正在加载设备标签…</view>
@@ -6,17 +5,18 @@
     <view class="small">{{error}}</view>
     <button wx:if="{{!label}}" class="btn btn-soft btn-sm mt" bindtap="loadLabel">重试</button>
   </view>
-  <view wx:elif="{{label}}" class="card label">
-    <view class="h3">{{brand.name}}</view>
-    <view class="h3">{{label.name}} {{label.storage}}<text wx:if="{{label.ram}}"> · 内存 {{label.ram}}</text></view>
-    <view class="tiny muted">{{label.grade}} · 零售 {{f.maskMoney(label.retail, privacy)}} · {{f.code(label)}}</view>
-    <image class="barcode" src="{{barcodeSrc}}" mode="aspectFit" />
-    <view class="tiny muted">编号 {{label.unitId}}</view>
+  <view wx:elif="{{label}}" class="card">
+    <view class="row mb"><text class="h3 flex-1">标签预览</text><text class="tiny muted">60 × 40 毫米 · 203 DPI</text></view>
+    <view class="preview-paper">
+      <image wx:if="{{previewSrc}}" class="preview-image" src="{{previewSrc}}" mode="widthFix" />
+      <view wx:else class="preview-empty small">{{previewError}}</view>
+    </view>
+    <button wx:if="{{canEditTemplate}}" class="btn btn-soft btn-block mt" bindtap="onEditTemplate">编辑标签样式</button>
   </view>
-  <view wx:if="{{label}}" class="notice mt">打开 PDF 后，可在右上角保存或分享。打印时选择实际大小或 100% 缩放。</view>
+  <view wx:if="{{label}}" class="notice mt">打开 PDF 后，可在右上角保存或分享。打印时纸张选 60 × 40 毫米，缩放选实际大小或 100%。</view>
   <view class="footer-space"></view>
   <view class="footer-bar">
-    <button class="btn btn-primary" bindtap="onPrint" loading="{{exporting}}" disabled="{{!label || exporting}}">导出打印 PDF</button>
+    <button class="btn btn-primary" bindtap="onPrint" loading="{{exporting}}" disabled="{{!previewSrc || exporting}}">导出打印 PDF</button>
   </view>
 </view>
 </theme-shell>

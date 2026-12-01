@@ -16,6 +16,7 @@ const TOOLS = [
   { key: 'repair', text: '维修开单', url: ROUTES.REPAIR_BOARD, perm: [PERM.REPAIR_HANDLE, PERM.REPAIR_QUOTE, PERM.REPAIR_CASH] },
   { key: 'loans', text: '出借借入', url: ROUTES.LOANS, perm: PERM.LOAN_MANAGE },
   { key: 'share', text: '分渠道分享', url: ROUTES.SHARE, perm: PERM.SHARE },
+  { key: 'shopSort', text: '商城排序', url: ROUTES.SHOP_SORT, perm: PERM.SHARE, roles: ['boss'] },
   { key: 'template', text: '型号模板', url: ROUTES.TEMPLATES, perm: PERM.TEMPLATE_MANAGE },
   { key: 'agentReview', text: '代理审核', url: ROUTES.AGENT_REVIEW, perm: PERM.AGENT_REVIEW },
   { key: 'agentOrders', text: '代理订单', url: ROUTES.AGENT_ORDERS_ADMIN, perm: [PERM.AGENT_REVIEW, PERM.SALES_CREATE] },
@@ -43,9 +44,12 @@ const TODO_TOOL = {
 const ROW_SIZE = 4;
 const DEFAULT_ROWS = 2;
 
-/** @param {(perm: string|string[]) => boolean} allow 当前账号是否有该权限 */
-function allowedTools(allow) {
-  return TOOLS.filter((t) => allow(t.perm));
+/**
+ * @param {(perm: string|string[]) => boolean} allow 当前账号是否有该权限
+ * @param {string} [role] 当前角色；带 roles 的工具只对这些角色显示
+ */
+function allowedTools(allow, role) {
+  return TOOLS.filter((t) => allow(t.perm) && (!t.roles || t.roles.includes(role)));
 }
 
 /**

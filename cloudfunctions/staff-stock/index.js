@@ -5,6 +5,8 @@ const { PERM } = require('./shared/roles');
 const { prepare, money, text } = require('./input');
 const { view, canSee } = require('./view');
 const { resolveFiles } = require('./files');
+const { normalizeLabelTemplate } = require('./shared/label-template');
+const { normalizeShopSort, normalizePins } = require('./shared/shop-sort');
 // 每个内层数组表示一组可替代权限；外层数组中的每组都必须满足。
 const readModels=[PERM.TEMPLATE_MANAGE,PERM.INBOUND,PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE,PERM.INVENTORY_VIEW];
 const readTemplate=readModels.filter(p=>p!==PERM.INVENTORY_VIEW);
@@ -22,6 +24,22 @@ function add(method,path,action,permissions) {
     }
     const {d,p}=prepare(action,ctx.data,ctx.params,user);
     if (action === 'models.identify') return rpc('api_imei_model_lookup', { p_imei: d.imei });
+    if (action === 'units.label') return rpc('api_stock_label', { p_id: p.id, p_user: user });
+    if (action.startsWith('shopSort.')) {
+      if (user.role !== 'boss') fail(403, '仅老板账号可以设置商城排序');
+      const op = action.split('.')[1];
+      const data = op === 'save'
+        ? { config: normalizeShopSort(d.config), version: Number.isSafeInteger(d.version) && d.version >= 0 ? d.version : fail(400, '排序设置版本无效') }
+        : op === 'pins' ? { unitIds: normalizePins(d.unitIds) } : null;
+      return rpc('api_shop_sort', { p_action: op, p_data: data, p_user: user, p_request_id: ctx.requestId });
+    }
+    if (action === 'labelTemplate.get' || action === 'labelTemplate.save') {
+      if (action === 'labelTemplate.save' && user.role !== 'boss') fail(403, '仅老板账号可以修改标签样式');
+      const data = action === 'labelTemplate.save'
+        ? { config: normalizeLabelTemplate(d.config), version: Number.isSafeInteger(d.version) && d.version >= 0 ? d.version : fail(400, '标签样式版本无效') }
+        : null;
+      return rpc('api_label_template', { p_action: action.split('.')[1], p_data: data, p_user: user, p_request_id: ctx.requestId });
+    }
     if (action === 'units.editForm' || action === 'units.edit') {
       return rpc('api_stock_unit_edit', { p_id: p.id, p_data: action === 'units.edit' ? d : null, p_user: user, p_request_id: ctx.requestId });
     }
@@ -82,6 +100,11 @@ add('PATCH','/units/:id/price','units.price',[PERM.PRICE_EDIT,...inv]);
 add('PATCH','/units/:id/share-flags','units.flags',[PERM.SHARE,...inv]);
 add('GET','/units/:id/ledger','units.ledger',inv);
 add('GET','/units/:id/label','units.label',[PERM.LABEL_PRINT,...inv]);
+add('GET','/label-template','labelTemplate.get',[PERM.LABEL_PRINT]);
+add('PUT','/label-template','labelTemplate.save',[PERM.LABEL_PRINT]);
+add('GET','/shop-sort','shopSort.get',[PERM.SHARE]);
+add('PUT','/shop-sort','shopSort.save',[PERM.SHARE]);
+add('PUT','/shop-sort/pins','shopSort.pins',[PERM.SHARE]);
 add('GET','/units/:id/recheck-form','units.recheckForm',[PERM.ACCEPTANCE,...inv]);
 add('POST','/units/:id/recheck','units.recheck',[PERM.ACCEPTANCE,...inv]);
 add('POST','/units/:id/restock','units.restock',[PERM.INBOUND,...inv]);
