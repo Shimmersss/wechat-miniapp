@@ -3,9 +3,7 @@ const { isStaff, can } = require("./permission");
 const { PERM } = require("../constants/roles");
 function keyFor(user, batch) {
   if (!user?.id || !isStaff(user) || !can(user, PERM.INBOUND)) return "";
-  const backend = config.useCloud
-      ? config.cloudHttpBaseUrl || "gateway-unconfigured"
-      : config.baseUrl;
+  const backend = config.gatewayBaseUrl || "gateway-unconfigured";
   return [
     "xm_inbound_draft_v1",
     config.env,

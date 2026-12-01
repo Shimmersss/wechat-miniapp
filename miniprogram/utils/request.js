@@ -64,30 +64,7 @@ function request(options) {
       })
       .finally(() => loading && wx.hideLoading());
 
-  function send(headers) {
-    if (config.useCloud) return callCloud({ url, method, data, headers });
-
-    return new Promise((resolve, reject) => {
-      wx.request({
-        url: config.baseUrl + url,
-        method,
-        data,
-        timeout: config.timeout,
-        header: headers,
-        success: (res) => {
-          if (res.statusCode >= 400) {
-            return reject(responseError(res));
-          }
-          try {
-            resolve(unwrap(res.data));
-          } catch (e) {
-            reject(e);
-          }
-        },
-        fail: reject
-      });
-    });
-  }
+  const send = (headers) => callGateway({ url, method, data, headers });
 
   return done((async () => {
     if (requireSession) await require('./auth').ensureWechatSession();
@@ -111,7 +88,7 @@ function request(options) {
   })());
 }
 
-// 已迁移到云开发的接口：路径第一段 → 云函数名。未登记的路径直接报错，不回退旧服务器
+// 云函数版：路径第一段 → 云函数名。未登记的路径直接报错，不回退旧服务器
 const CLOUD_FUNCTIONS = {
   auth: 'auth', shop: 'shop', staff: 'staff-admin', roles: 'staff-admin', stats: 'staff-reports', 'audit-logs': 'staff-reports', 'staff/dashboard': 'staff-reports', agent: 'agent', share: 'agent', 'customer-requests': 'customer', visits: 'customer',
   'shop/shares': 'agent', 'shop/orders': 'customer', 'shop/requests': 'customer',
@@ -123,6 +100,7 @@ const CLOUD_FUNCTIONS = {
   units: 'staff-stock', stocktakes: 'staff-stock', 'stocktake-sessions': 'staff-stock',
   sales: 'staff-sales', 'sales-orders': 'staff-sales', files: 'files', loans: 'staff-loans', 'repair-orders': 'staff-repair', 'repair-parts': 'staff-repair'
 };
+
 function httpErrorMessage(status) {
   if (status === 401) return '登录已失效，请重新登录';
   if (status === 404) return '后端接口未部署';
@@ -142,7 +120,7 @@ async function transportError(err) {
   const detail = String(err?.errMsg || err?.message || err || '');
   console.warn('[request]', detail);
   if (/-505005|FUNCTIONS_NOT_FOUND/i.test(detail)) return new ApiError(-1, '后端接口未部署');
-  if (/domain list|合法域名/i.test(detail)) return new ApiError(-1, '云开发网关未加入小程序的 request 合法域名');
+  if (/domain list|合法域名/i.test(detail)) return new ApiError(-1, config.backendLabel + '未加入小程序的 request 合法域名');
   if (err?.statusCode >= 500) return new ApiError(err.statusCode, httpErrorMessage(err.statusCode));
   const network = await new Promise(resolve => {
     if (typeof wx.getNetworkType !== 'function') return resolve();
@@ -153,39 +131,44 @@ async function transportError(err) {
   return new ApiError(-1, '网络不稳定，请检查网络后重试');
 }
 
-/** HTTPS 网关传输；身份依靠会话及 wx.login code 换取，禁止回退默认云环境。 */
-function callCloud({ url, method, data, headers }) {
+/**
+ * HTTPS 网关传输；身份依靠会话及 wx.login code 换取，禁止回退默认云环境。
+ * 云函数版：POST <网关>/xiamu-<函数名>，正文 { path, method, data }。
+ * VPS 版：按原 HTTP 方法请求 <域名>/api/v1<path>。
+ */
+function callGateway({ url, method, data, headers }) {
+  if (!config.backend) return Promise.reject(new ApiError(503, config.configError));
+  const base = config.gatewayBaseUrl;
+  if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base))
+    return Promise.reject(new ApiError(503, config.backendLabel + ' HTTPS 地址配置无效'));
   const [path, query] = url.split('?');
-  const segments = path.split('/').filter(Boolean);
-  const name = CLOUD_FUNCTIONS[segments.slice(0, 2).join('/')] || CLOUD_FUNCTIONS[segments[0]];
-  if (!name) return Promise.reject(new ApiError(501, '请求的服务暂不可用'));
-  if (!config.cloudHttpBaseUrl)
-    return Promise.reject(new ApiError(503, '未配置云开发网关，请运行 node scripts/configure-cloud-preview.js <网关域名>'));
   const params = { ...(query ? parseQuery(query) : {}), ...(data || {}) };
-  if (config.cloudHttpBaseUrl) {
-    const base = config.cloudHttpBaseUrl.replace(/\/+$/, '');
-    if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base))
-      return Promise.reject(new ApiError(503, '云开发 HTTPS 地址配置无效'));
-    return new Promise((resolve, reject) => {
-      wx.request({
-        url: base + '/xiamu-' + name,
-        method: 'POST',
-        data: { path, method, data: params },
-        header: headers,
-        timeout: config.timeout,
-        success: (res) => {
-          if (res.statusCode >= 400 && res.data?.code === undefined)
-            return reject(responseError(res));
-          try {
-            resolve(unwrap(res.data));
-          } catch (e) {
-            reject(e);
-          }
-        },
-        fail: reject
-      });
-    });
+  let target;
+  if (config.backend === 'vps') {
+    target = { url: base + '/api/v1' + path, method, data: params };
+  } else {
+    const segments = path.split('/').filter(Boolean);
+    const name = CLOUD_FUNCTIONS[segments.slice(0, 2).join('/')] || CLOUD_FUNCTIONS[segments[0]];
+    if (!name) return Promise.reject(new ApiError(501, '请求的服务暂不可用'));
+    target = { url: base + '/xiamu-' + name, method: 'POST', data: { path, method, data: params } };
   }
+  return new Promise((resolve, reject) => {
+    wx.request({
+      ...target,
+      header: headers,
+      timeout: config.timeout,
+      success: (res) => {
+        if (res.statusCode >= 400 && res.data?.code === undefined)
+          return reject(responseError(res));
+        try {
+          resolve(unwrap(res.data));
+        } catch (e) {
+          reject(e);
+        }
+      },
+      fail: reject
+    });
+  });
 }
 
 function parseQuery(query) {
@@ -224,7 +207,7 @@ function unwrap(body) {
  */
 async function upload(options) {
   try {
-    return await sendUpload(options);
+    return await uploadToGateway(options);
   } catch (err) {
     if (err.code === 401) throw err;
     console.warn('[upload]', err.errMsg || err.message);
@@ -232,31 +215,8 @@ async function upload(options) {
   }
 }
 
-function sendUpload({ filePath, scope = 'public', bizType = '', mediaType, posterId, size }) {
-  if (config.useCloud) {
-    return uploadCloud({ filePath, scope, bizType, mediaType, posterId, size });
-  }
-  return new Promise((resolve, reject) => {
-    wx.uploadFile({
-      url: `${config.baseUrl}/files`,
-      filePath,
-      name: 'file',
-      formData: { scope, bizType },
-      header: buildHeaders(),
-      success: (res) => {
-        try {
-          resolve(unwrap(JSON.parse(res.data)));
-        } catch (e) {
-          reject(e);
-        }
-      },
-      fail: reject
-    });
-  });
-}
-
 /** 暂存签名只允许写本次对象；正式登记成功后才向页面返回文件。 */
-async function uploadCloud({ filePath, scope, bizType, mediaType, posterId, size }) {
+async function uploadToGateway({ filePath, scope = 'public', bizType = '', mediaType, posterId, size }) {
   const fs = wx.getFileSystemManager();
   const readBytes = () => new Promise((resolve, reject) => fs.readFile({ filePath, success: r => resolve(r.data), fail: reject }));
   const isValidBytes = (data) => !!data && Object.prototype.toString.call(data) === '[object ArrayBuffer]' && data.byteLength && data.byteLength <= 32 * 1024 * 1024;
@@ -301,7 +261,8 @@ async function uploadCloud({ filePath, scope, bizType, mediaType, posterId, size
     if (intent.file) return intent.file;
   }
 
-  // signed PUT 不携带员工令牌，更不携带存储密钥。上传失败不会继续登记。
+  if (!config.isBackendFileUrl(intent.uploadUrl)) throw new ApiError(503, '上传地址无效');
+  // 签名 PUT 不携带员工令牌，更不携带存储密钥；VPS 版只允许同一域名。上传失败不会继续登记。
   await new Promise((resolve, reject) => wx.request({
     url: intent.uploadUrl, method: 'PUT', data: bytes,
     header: { 'Content-Type': 'application/octet-stream' }, timeout: 120000,

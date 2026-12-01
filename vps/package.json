@@ -1,0 +1,25 @@
+{
+  "name": "xiamu-vps",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node src/build.js",
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "migrate": "node --env-file-if-exists=.env.migration src/migrate.js",
+    "bootstrap": "node --env-file-if-exists=.env.migration src/bootstrap.js",
+    "maintenance": "node --env-file-if-exists=.env src/maintenance.js",
+    "test": "node --env-file-if-exists=.env --env-file-if-exists=.env.migration --test test/*.test.js",
+    "import:tac": "node --env-file-if-exists=.env.migration src/import-tac.js"
+  },
+  "dependencies": {
+    "@fastify/rate-limit": "^11.3.0",
+    "fastify": "^5.12.8",
+    "file-type": "^22.3.0",
+    "hash-wasm": "^4.13.0",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6"
+  }
+}

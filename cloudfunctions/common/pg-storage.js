@@ -1,25 +1,19 @@
 /** 只在服务端使用的 PG Storage API；路径来自数据库，不接收客户端 URL。 */
-const { fail, secret, dataEnvironment } = require('./gateway');
+const { fail } = require('./gateway');
+const provider = require('./storage-provider');
 
 const MAX_BYTES = 32 * 1024 * 1024;
 const SINGLE_VERIFY_MAX = 5 * 1024 * 1024;
 const CHUNK_BYTES = 4 * 1024 * 1024;
 
-function origin() {
-  return `https://${dataEnvironment()}.api.tcloudbasegateway.com`;
-}
+const { origin, thumbnailUrl } = provider;
 
 function objectPath(bucket, key) {
   return `${encodeURIComponent(bucket)}/${key.split('/').map(encodeURIComponent).join('/')}`;
 }
 
-async function request(path, { method = 'GET', body, headers = {} } = {}) {
-  return fetch(origin() + '/v1/storages/' + path, {
-    method,
-    body,
-    headers: { Authorization: `Bearer ${secret('CLOUDBASE_API_KEY')}`, ...headers },
-    signal: AbortSignal.timeout(Number(process.env.STORAGE_TIMEOUT_MS) || 12000),
-  });
+function request(path, { method = 'GET', body, headers = {} } = {}) {
+  return provider.request(path, { method, body, headers });
 }
 
 async function json(path, { method = 'POST', body = {}, headers = {} } = {}) {
@@ -31,7 +25,7 @@ async function json(path, { method = 'POST', body = {}, headers = {} } = {}) {
   const data = await r.json();
   if (!r.ok) {
     console.error('[storage]', r.status, data.code);
-    fail(503, '云存储暂不可用，请重试');
+    fail(503, '文件存储暂不可用，请重试');
   }
   return data;
 }
@@ -44,7 +38,7 @@ async function info(bucket, key) {
   }
   if (!r.ok) {
     await r.body?.cancel();
-    fail(503, '读取云存储元信息失败');
+    fail(503, '读取文件元信息失败');
   }
   return r.json();
 }
@@ -86,7 +80,7 @@ async function copy(
     fail(missingSourceStatus, '文件尚未上传，请重试');
   }
   console.error('[storage]', r.status, data.code);
-  fail(503, '云存储暂不可用，请重试');
+  fail(503, '文件存储暂不可用，请重试');
 }
 
 async function readChunk(bucket, key, offset, total, maxBytes = CHUNK_BYTES) {
@@ -126,17 +120,10 @@ async function readChunk(bucket, key, offset, total, maxBytes = CHUNK_BYTES) {
 
 async function signRead(storedName) {
   const m = /^([A-Za-z0-9_-]+)\/(.+)$/.exec(storedName || '');
-  if (!m) fail(503, '该文件尚未迁移到云存储');
+  if (!m) fail(503, '文件存储路径无效');
   const result = await json('object/sign/' + objectPath(m[1], m[2]), { body: { expiresIn: 300 } });
   if (!result.fullSignedURL && !result.signedURL) fail(503, '文件链接获取失败');
   return result.fullSignedURL || new URL(result.signedURL, origin()).href;
-}
-
-function thumbnailUrl(signedUrl) {
-  const url = new URL(signedUrl);
-  const rule = 'imageMogr2/thumbnail/360x360/format/webp/quality/60';
-  url.search += (url.search ? '&' : '?') + rule;
-  return url.href;
 }
 
 async function signUpload(id) {
@@ -145,6 +132,14 @@ async function signUpload(id) {
   });
   if (!result.fullURL && !result.url) fail(503, '上传链接获取失败');
   return result.fullURL || new URL(result.url, origin()).href;
+}
+
+// 备份和报表在 VPS 内部直接写入，云端仍走存储签名。
+function put(bucket, key, bytes, mime, { upsert = false, timeout = 12000 } = {}) {
+  return provider.put(bucket, key, bytes, mime, { upsert, timeout }, () => json(
+    'object/upload/sign/' + objectPath(bucket, key),
+    { headers: { 'x-upsert': String(upsert) } }
+  ));
 }
 
 async function removeTemporary(bucket, key) {
@@ -168,4 +163,5 @@ module.exports = {
   thumbnailUrl,
   signUpload,
   removeTemporary,
+  put,
 };

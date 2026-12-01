@@ -33,7 +33,7 @@ function prepare(d, headers) {
       unitId: e.unitId ? text(e.unitId, "设备编号", 60) : null,
     });
   }
-  const key = secret("OTP_HASH_KEY");
+  const key = process.env.ANALYTICS_HASH_KEY || secret("OTP_HASH_KEY");
   return {
     events,
     total: d.events.length,

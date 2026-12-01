@@ -1,3 +1,5 @@
+const { isBackendFileUrl } = require("../config/index");
+
 /** 将授权报表写入小程序私有目录，再由用户选择保存/分享；不包含令牌。 */
 function writeReport(report) {
   return new Promise((resolve, reject) => {
@@ -5,7 +7,7 @@ function writeReport(report) {
       !report ||
       !/^[A-Za-z0-9_-]{1,100}$/.test(report.id) ||
       (typeof report.csv !== "string" &&
-        !(typeof report.url === "string" && /^https:\/\//.test(report.url)))
+        !isBackendFileUrl(report.url))
     )
       return reject(new Error("报表内容无效"));
     const fs = wx.getFileSystemManager(),

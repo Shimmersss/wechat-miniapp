@@ -1,5 +1,4 @@
 const { createPage } = require('../../../utils/page');
-const config = require('../../../config/index');
 const api = require('../../../api/index');
 const { PERM, STAFF_ROLES, ROLE_LABELS } = require('../../../constants/roles');
 const { confirmSensitive } = require('../../../utils/confirm');
@@ -16,7 +15,7 @@ createPage({
   data: {
     list: [], page: 1, total: 0, hasMore: true, loading: false, saving: false, error: '', keyword: '', status: 'active',
     filters: [{ value: 'active', label: '在职' }, { value: 'disabled', label: '已停用' }, { value: '', label: '全部' }],
-    roles: [], editor: null, isBoss: false, staffWechatLogin: config.staffWechatLogin
+    roles: [], editor: null, isBoss: false
   },
   onLoad() {
     const isBoss = this.data.user.role === 'boss';
@@ -71,7 +70,7 @@ createPage({
     if (!ed) return;
     if (showFieldError(this, firstError([
       ['name', value => !value.trim() && '请填写姓名'],
-      ['phone', value => ed.mode === 'create' && (value.trim() || !this.data.staffWechatLogin) && !isPhone(value) && '请填写 11 位手机号'],
+      ['phone', value => ed.mode === 'create' && value.trim() && !isPhone(value) && '请填写 11 位手机号'],
     ], ed))) return;
     const roleKey = this.data.roles[ed.roleIndex].key;
     if (ed.mode === 'create') {
@@ -88,7 +87,7 @@ createPage({
   onUnbind(e) {
     const s = this.data.list.find((x) => x.id === e.currentTarget.dataset.id);
     return this.run((reason) => api.staff.unbind(s.id, { reason, version: s.version }), {
-      title: `解绑 ${s.name} 的微信`, content: this.data.staffWechatLogin ? '解绑后需由管理员重新绑定，填写原因' : '解绑后需用手机号重新登录绑定，填写原因'
+      title: `解绑 ${s.name} 的微信`, content: '解绑后需由管理员重新绑定，填写原因'
     });
   },
   onBind(e) {

@@ -12,21 +12,9 @@ async function content(r, u) {
     key = "reports/" + r.id + "/" + hash(csv) + ".csv",
     bucket = "xiamu-reports";
   if (!(await storage.info(bucket, key))) {
-    const signed = await storage.json(
-        "object/upload/sign/" + storage.objectPath(bucket, key),
-        { headers: { "x-upsert": "true" } },
-      ),
-      url =
-        signed.fullURL ||
-        (signed.url ? new URL(signed.url, storage.origin()).href : null);
-    if (!url) fail(503, "报表上传地址获取失败");
-    const sent = await fetch(url, {
-      method: "PUT",
-      headers: { "Content-Type": "text/csv;charset=utf-8" },
-      body: Buffer.from(csv, "utf8"),
-      signal: AbortSignal.timeout(
-        Number(process.env.STORAGE_TIMEOUT_MS) || 12000,
-      ),
+    const sent = await storage.put(bucket, key, Buffer.from(csv, "utf8"), "text/csv;charset=utf-8", {
+      upsert: true,
+      timeout: Number(process.env.STORAGE_TIMEOUT_MS) || 12000,
     });
     if (!sent.ok) fail(503, "报表写入云存储失败，请重试");
   }

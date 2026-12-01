@@ -1,0 +1,49 @@
+# 夏目数码 VPS 部署
+
+小程序同一套代码同时支持云函数版和 VPS 版，由本机生成的配置决定连哪一个（见根目录 README）。本文只讲 VPS 版；切回云函数版运行 `node scripts/configure-cloud-preview.js <网关域名>` 即可，两个配置脚本互斥。
+
+VPS 项目以云函数版 `ab18904` 为基线。小程序通过自有 HTTPS 域名请求 Fastify 的 `/api/v1` REST 接口。服务端直连 VPS 自建 PostgreSQL，沿用最新版业务事务。媒体、报表、备份内容和元数据统一存入本机 PostgreSQL。小程序的 55 页、权限与库存事务共用同一业务实现。Git 里的旧 VPS 实现见 `0ef4456`，仍可在 `server/` 查看 Fastify + MySQL 的历史代码。
+
+## 首次部署
+
+准备 Linux VPS、Node.js 22 或以上、PostgreSQL 17、Python 3、Caddy 和可用的域名。仓库应完整检出，构建会读取小程序、云函数业务源码和品牌插画。
+
+1. 建立独立 PostgreSQL 实例或选用专属于本项目的实例。监听本机，数据库用户用 SCRAM 密码。用 PostgreSQL 管理员执行 `psql -v ON_ERROR_STOP=1 -f vps/sql/init-roles.sql`。在 `psql` 中用 `\password xiamu_migration` 和 `\password xiamu_vps` 设置不同口令。
+2. 复制 [迁移模板](.env.migration.example) 到 `vps/.env.migration`，填写迁移连接并设为仅管理员可读。执行 `npm --prefix vps ci --omit=dev`、`npm --prefix vps run build`、`npm --prefix vps run migrate`。迁移由独立用户执行，记录脚本摘要，补齐默认员工角色且保留已经调整过的权限。
+3. 按下文导入公开 TAC 目录。员工绑定、供应商、库存等按新库初始化流程建立。
+4. 从 [API 配置模板](.env.example) 创建 `vps/.env`，填写运行账号、自有 HTTPS 域名、微信 AppID 和 AppSecret。分别生成媒体签名、维护与访客去标识化密钥。直接运行可用 `npm --prefix vps start`。使用 systemd 时参考 [服务配置](deploy/xiamu-vps.service)，将相同配置保存到权限为 `0600` 的 `/etc/xiamu-vps/api.env`。按实际仓库和 Node 路径修改 unit 文件。
+5. 用 [Caddyfile](deploy/Caddyfile) 配置 HTTPS 反向代理。将域名指向 VPS，开放 80/443，API 和数据库继续监听本机。确认 `curl -fsS https://你的域名/api/v1/health` 返回 `code: 0`。
+6. 在小程序项目目录执行 `node scripts/configure-vps.js https://你的域名`，通过 `./scripts/appid.sh` 设置本机 AppID。在微信公众平台核对 [request 与 downloadFile 合法域名](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)，开发者工具导入仓库根目录。小程序包里的 VPS 配置只包含公开地址。
+7. 员工登录页先使用微信登录，取得本人绑定编号。管理员执行 `npm --prefix vps run bootstrap -- <本人绑定编号> <姓名>` 初始化首位老板。再次登录即可进入工作台。后续员工走「员工管理」绑定。
+
+小程序的业务请求、品牌图、附件传输与报表下载统一使用 `PUBLIC_ORIGIN`。VPS 生成包由 Fastify、PostgreSQL 和本地存储实现提供服务。员工使用预绑定微信登录，微信身份校验和小程序码由 VPS 调用微信官方接口。腾讯云短信入口已移出 VPS 版。
+
+未配置正式域名时，可使用本机 HTTPS 地址 `https://127.0.0.1:3443` 联调。VPS 的 `PUBLIC_ORIGIN` 和 `scripts/configure-vps.js` 的地址保持一致。开发者工具可以使用开发证书，体验版和正式版使用已登记的自有域名。
+
+## 公开 TAC 目录
+
+使用云函数版相同的 [MoazEb TAC Database](https://github.com/MoazEb/tac-database) 数据源及匹配算法。首次部署从固定版本下载 `tac_full.csv` 后，以迁移账号导入。仅导入公开八位 TAC，店内已有核验映射保留。
+
+```sh
+mkdir -p .local/tac
+curl -fL https://raw.githubusercontent.com/MoazEb/tac-database/495795d7937d9a14c23fb1677c71f75baecb4e2f/tac_full.csv -o .local/tac/tac_full.csv
+npm --prefix vps run import:tac -- "$PWD/.local/tac/tac_full.csv"
+```
+
+原始公开目录的来源、许可、数值限制与人工映射流程见 [IMEI TAC 文档](../docs/IMEI-TAC-LOOKUP.md)。
+
+## 备份与升级
+
+- 启用 [维护 timer](deploy/xiamu-vps-maintenance.timer) 和 [对应 unit](deploy/xiamu-vps-maintenance.service)。每十分钟推进原有增量备份、过期附件清理与代理订单解锁。手动运行 `npm --prefix vps run maintenance`。维护脚本仅由本机执行。
+- 每日业务备份的分片、清单和媒体与业务库位于同一个 PostgreSQL。使用 PostgreSQL 管理员执行 [备份账号授权](sql/grant-backup.sql)，设置 `xiamu_backup` 的独立密码。用该只读账号通过 `pg_dump -Fc` 产生完整备份，并把副本保存到独立存储。用数据库管理员运行 `pg_restore --single-transaction --exit-on-error`，在独立空库演练恢复并保留对象所有者和授权。完整实例灾难恢复时先建立同名数据库角色，恢复后核对数据库权限、附件摘要和员工登录。
+- 更新代码后执行 `npm --prefix vps ci --omit=dev`、`npm --prefix vps run build`、`npm --prefix vps run migrate`，再重启 API。发布包必须配置真实 HTTPS 网关。生产库导入已有业务资料以及切换小程序入口需另行安排时间点与恢复验证。
+
+## 验证
+
+```sh
+node scripts/audit-cloud-coverage.js --backend vps
+npm --prefix vps run build
+TEST_DATABASE_URL=... TEST_MIGRATION_DATABASE_URL=... npm --prefix vps test
+```
+
+验证库由管理员单独建立，库名必须以 `_test` 结尾，所有者使用迁移账号并允许应用账号连接。集成测试会写入该库。可令 `TEST_MP4` 指向 5～25 MiB MP4，附加分段校验回归。开发者工具的本机联调使用可选 TLS 证书配置。不要将生产证书或数据库凭据写进小程序目录。

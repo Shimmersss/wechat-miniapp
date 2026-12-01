@@ -47,20 +47,7 @@ async function put(key, bytes, mime = "application/json") {
       fail(409, "已有备份对象内容不一致，拒绝覆盖");
     return;
   }
-  const upload = await storage.json(
-      "object/upload/sign/" + storage.objectPath(bucket, key),
-      { headers: { "x-upsert": "false" } },
-    ),
-    url =
-      upload.fullURL ||
-      (upload.url ? new URL(upload.url, storage.origin()).href : null);
-  if (!url) fail(503, "备份上传签名无效");
-  const r = await fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": mime },
-    body: bytes,
-    signal: AbortSignal.timeout(4000),
-  });
+  const r = await storage.put(bucket, key, bytes, mime, { timeout: 4000 });
   if (!r.ok) {
     if (r.status === 409) {
       const b = await bytesFrom(bucket, key);

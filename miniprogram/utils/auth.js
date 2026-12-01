@@ -56,14 +56,12 @@ function silentLogin() {
   return loginPromise;
 }
 
-/** 云开发使用员工微信身份登录，旧后端使用短信登录。 */
-async function staffLogin(payload) {
+/** 员工凭已绑定的微信身份登录。 */
+async function staffLogin() {
   const revision = ++sessionRevision;
   const api = require('../api/index');
   const code = await wxCode();
-  const session = config.staffWechatLogin
-    ? await api.auth.staffWechatLogin({ code })
-    : await api.auth.staffLogin({ ...payload, code });
+  const session = await api.auth.staffWechatLogin({ code });
   if (revision !== sessionRevision) throw new Error('登录操作已失效，请重试');
   return saveSession(session);
 }

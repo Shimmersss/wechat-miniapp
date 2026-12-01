@@ -1,0 +1,125 @@
+const Fastify = require("fastify");
+const rateLimit = require("@fastify/rate-limit");
+const fs = require("node:fs/promises");
+const { randomUUID } = require("node:crypto");
+const path = require("node:path");
+const { SHOP_BRANDS } = require("../../miniprogram/constants/shop-brands");
+const { MAX_BYTES } = require("./storage");
+
+const modules = require("./modules");
+const assetNames = new Set(SHOP_BRANDS.map(({ key }) => key + ".png"));
+const assets = path.resolve(__dirname, "../../design-demos/brand-icons/images");
+const envelope = (code, message) => ({ code, data: null, message });
+
+async function createApp({ pool, storage, https, logger = false }) {
+  const app = Fastify({
+    https, logger, logController: new Fastify.LogController({ disableRequestLogging: true }),
+    genReqId: () => randomUUID(),
+    routerOptions: { maxParamLength: 1000 },
+    trustProxy: process.env.TRUST_LOOPBACK_PROXY === "1" ? "loopback" : false,
+  });
+  await app.register(rateLimit, { global: false });
+  app.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_, bytes, done) => done(null, bytes));
+  app.decorateRequest("media", null);
+  const { HttpError, fail, tokenHash, rpc } = require("../.runtime/shared/gateway");
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof HttpError)
+      return reply.code(error.statusCode).send(envelope(error.statusCode, error.message));
+    const status = error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
+    if (status === 500) request.log.error({ code: error.code, name: error.name }, "request failed");
+    return reply.code(status).send(envelope(status, status === 500 ? "服务异常" : "请求未完成"));
+  });
+  app.setNotFoundHandler((_, reply) => reply.code(404).send(envelope(404, "接口不存在")));
+
+  async function health(_, reply) {
+    try {
+      const initialized = await pool.query("SELECT role_key FROM roles WHERE role_key = 'boss'");
+      if (!initialized.rowCount) return reply.code(503).send(envelope(503, "数据库尚未初始化"));
+      return { code: 0, data: { status: "ready" }, message: "ok" };
+    } catch {
+      return reply.code(503).send(envelope(503, "数据库暂不可用"));
+    }
+  }
+  app.get("/health", health);
+  app.get("/api/v1/health", health);
+
+  const registered = new Set();
+  for (const name of modules) {
+    const { main: routes } = require("../.runtime/" + name);
+    for (const [method, endpoint, handler] of routes) {
+      const key = method + " " + endpoint;
+      if (registered.has(key)) continue;
+      registered.add(key);
+      const freshLogin = method === "POST" && ["/auth/wx-login", "/auth/staff-wechat-login"].includes(endpoint);
+      app.route({
+        method,
+        url: "/api/v1" + endpoint,
+        exposeHeadRoute: false,
+        config: { rateLimit: { max: name === "auth" ? 60 : 360, timeWindow: "1 minute" } },
+        async handler(request, reply) {
+          reply.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff");
+          let sessionRow = null;
+          if (!freshLogin && request.headers.authorization) {
+            const digest = tokenHash(request.headers);
+            if (!digest) fail(401, "请先登录");
+            try {
+              sessionRow = await rpc("api_http_session_user", { p_token_hash: digest });
+            } catch {
+              fail(503, "会话服务暂不可用");
+            }
+            if (!sessionRow?.user?.openid) fail(401, "请先登录");
+          }
+          const data = method === "GET" ? request.query : request.body ?? {};
+          if (!data || typeof data !== "object" || Array.isArray(data)) fail(400, "请求参数无效");
+          const result = await handler({
+            openid: sessionRow?.user?.openid || "",
+            transport: "https",
+            sessionRow,
+            params: request.params,
+            data,
+            headers: request.headers,
+            requestId: request.id,
+          });
+          return { code: 0, data: result ?? null, message: "ok" };
+        },
+      });
+    }
+  }
+
+  for (const method of ["PUT", "GET", "HEAD"]) {
+    app.route({
+      method,
+      url: "/media/:token",
+      exposeHeadRoute: false,
+      bodyLimit: MAX_BYTES,
+      config: { rateLimit: { max: method === "PUT" ? 120 : 600, timeWindow: "1 minute" } },
+      onRequest(request, reply, done) {
+        request.media = storage.authorize(request.params.token, method === "HEAD" ? "GET" : method);
+        if (!request.media) return reply.code(403).send(envelope(403, "文件链接无效或已过期"));
+        done();
+      },
+      async handler(request, reply) {
+        const result = method === "PUT" ? await storage.putStaged(request.media.key, request.body) :
+          await storage.download(request.media, { range: request.headers.range, thumbnail: request.query.thumb === "1" });
+        reply.code(result.status).headers(Object.fromEntries(result.headers)).headers({
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        });
+        if (method === "HEAD") {
+          await result.body?.cancel();
+          return reply.send();
+        }
+        return reply.send(Buffer.from(await result.arrayBuffer()));
+      },
+    });
+  }
+
+  app.get("/brand-assets/v1/:file", async (request, reply) => {
+    const { file } = request.params;
+    if (!assetNames.has(file)) return reply.code(404).send(envelope(404, "图片不存在"));
+    return reply.type("image/png").header("Cache-Control", "public, max-age=86400")
+      .send(await fs.readFile(path.join(assets, file)));
+  });
+  return app;
+}
+module.exports = { createApp };

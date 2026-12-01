@@ -1,0 +1,21 @@
+[Unit]
+Description=Xiamu Mini Program API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=xiamu-vps
+Group=xiamu-vps
+WorkingDirectory=/srv/xiamu-vps/vps
+EnvironmentFile=/etc/xiamu-vps/api.env
+ExecStart=/usr/bin/node src/index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

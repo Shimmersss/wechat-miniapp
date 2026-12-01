@@ -5,6 +5,7 @@ import argparse
 import csv
 import json
 import re
+import sys
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -80,10 +81,19 @@ def read_catalog(csv_path, models):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
-    parser.add_argument("--env-id", required=True)
-    parser.add_argument("--env-file", required=True, type=Path)
+    parser.add_argument("--env-id")
+    parser.add_argument("--env-file", type=Path)
+    parser.add_argument("--models-stdin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    if args.models_stdin:
+        rows, skipped = read_catalog(args.csv, json.load(sys.stdin))
+        for row in rows:
+            print(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
+        print("略过记录：" + json.dumps(skipped, ensure_ascii=False), file=sys.stderr)
+        return
+    if not args.env_id or not args.env_file:
+        parser.error("云端导入需要 --env-id 和 --env-file")
     env = dict(line.strip().split("=", 1) for line in args.env_file.read_text().splitlines()
                if re.match(r"^[A-Z_]+=", line))
     if not re.fullmatch("[a-z0-9-]+", args.env_id) or (env.get("CLOUDBASE_DATA_ENV_ID") or env.get("CLOUDBASE_ENV_ID")) != args.env_id:

@@ -4,7 +4,7 @@ const fs = require("fs"),
   path = require("path"),
   vm = require("vm");
 const root = path.resolve(__dirname, "..");
-function discover() {
+function discover(backend = "cloud") {
   process.chdir(root);
   const methods = ["get", "post", "put", "patch", "delete"];
   const http = Object.fromEntries(
@@ -47,6 +47,12 @@ function discover() {
       }
     }
   }
+  // 小程序同时支持两种后端：默认核对云函数路由，--backend vps 核对 VPS 直连路由。
+  if (!["cloud", "vps"].includes(backend)) throw new Error("--backend 只能是 cloud 或 vps");
+  const direct = backend === "vps";
+  const text = fs.readFileSync("miniprogram/utils/request.js", "utf8");
+  const mapSource = text.match(/const CLOUD_FUNCTIONS = (\{[\s\S]*?\});/);
+  if (!mapSource || !text.includes("'/api/v1'")) throw new Error("无法识别小程序接口入口");
   const routes = [];
   const noop = new Proxy(
     function () {
@@ -54,12 +60,13 @@ function discover() {
     },
     { get: () => noop },
   );
-  for (const f of fs
+  const modules = direct ? require("../vps/src/modules") : fs
     .readdirSync("cloudfunctions")
-    .filter((f) => fs.existsSync("cloudfunctions/" + f + "/index.js"))) {
+    .filter((f) => fs.existsSync("cloudfunctions/" + f + "/index.js"));
+  for (const f of modules) {
     const ex = {};
     vm.runInNewContext(
-      fs.readFileSync("cloudfunctions/" + f + "/index.js", "utf8"),
+      fs.readFileSync(direct && f === "auth" ? "vps/src/platform/auth.js" : "cloudfunctions/" + f + "/index.js", "utf8"),
       {
         exports: ex,
         process,
@@ -84,10 +91,19 @@ function discover() {
       },
     );
   }
-  const text = fs.readFileSync("miniprogram/utils/request.js", "utf8");
-  const map = vm.runInNewContext(
-    "(" + text.match(/const CLOUD_FUNCTIONS = (\{[\s\S]*?\});/)[1] + ")",
-  );
+  const map = direct ? {} : vm.runInNewContext("(" + mapSource[1] + ")");
+  if (direct) {
+    const registered = new Set();
+    for (let index = 0; index < routes.length;) {
+      const { method, path } = routes[index];
+      const key = method + " " + path;
+      if (registered.has(key)) routes.splice(index, 1);
+      else {
+        registered.add(key);
+        index++;
+      }
+    }
+  }
   function matches(pattern, p) {
     return (
       pattern.split("/").length === p.split("/").length &&
@@ -111,10 +127,12 @@ function discover() {
   }));
   for (const a of [...apis, ...utilityRoutes]) {
     const bits = a.path?.split("/").filter(Boolean) || [];
-    a.fn = map[bits.slice(0, 2).join("/")] || map[bits[0]];
-    a.covered = routes.some(
-      (r) => r.fn === a.fn && r.method === a.method && matches(r.path, a.path),
+    const selected = map[bits.slice(0, 2).join("/")] || map[bits[0]];
+    const route = routes.find(
+      (r) => (direct || r.fn === selected) && r.method === a.method && matches(r.path, a.path),
     );
+    a.fn = route?.fn || selected;
+    a.covered = !!route;
   }
 
   const manifest = JSON.parse(fs.readFileSync("miniprogram/app.json"));
@@ -134,6 +152,7 @@ function discover() {
       if (
         next.endsWith("/api/index.js") ||
         next.endsWith("/config/cloud.local.js") ||
+        next.endsWith("/config/vps.local.js") ||
         next.endsWith("/utils/request.js") ||
         !next.startsWith(path.join(root, "miniprogram"))
       )
@@ -192,7 +211,7 @@ function discover() {
       demoPages: pages.filter((p) => p.demo).length,
       apiMethods: apis.length,
       utilityRoutes: utilityRoutes.length,
-      cloudRoutes: routes.length,
+      [direct ? "vpsRoutes" : "cloudRoutes"]: routes.length,
       missing: missing.length,
       unknownPages: unknownPages.length,
     },
@@ -205,8 +224,11 @@ function discover() {
   return result;
 }
 if (require.main === module) {
-  const result = discover();
-  const target = process.argv[2];
+  const args = process.argv.slice(2);
+  const at = args.indexOf("--backend");
+  const backend = at >= 0 ? args.splice(at, 2)[1] : "cloud";
+  const result = discover(backend);
+  const target = args[0];
   if (target) fs.writeFileSync(target, JSON.stringify(result, null, 2) + "\n");
   console.log(JSON.stringify(result.summary));
   if (result.missing.length) console.log(JSON.stringify(result.missing));

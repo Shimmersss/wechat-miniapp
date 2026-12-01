@@ -32,17 +32,24 @@ const analyticsRoutes = appConfig.pages
       .filter((s) => s.name !== "staff")
       .flatMap((s) => s.pages.map((p) => s.root + "/" + p)),
   );
-for (const name of fs.readdirSync(fnRoot)) {
-  const dir = path.join(fnRoot, name);
-  if (name === "common" || !fs.existsSync(path.join(dir, "index.js"))) continue;
-  const shared = path.join(dir, "shared");
+function syncShared(shared, { exclude = [] } = {}) {
   fs.rmSync(shared, { recursive: true, force: true });
-  fs.mkdirSync(shared);
-  for (const src of sources)
-    fs.copyFileSync(src, path.join(shared, path.basename(src)));
+  fs.mkdirSync(shared, { recursive: true });
+  for (const src of sources) {
+    const name = path.basename(src);
+    if (!exclude.includes(name)) fs.copyFileSync(src, path.join(shared, name));
+  }
   fs.writeFileSync(
     path.join(shared, "analytics-routes.json"),
     JSON.stringify(analyticsRoutes),
   );
-  console.log(`${name}/shared ← ${sources.length + 1} 个文件`);
 }
+if (require.main === module) {
+  for (const name of fs.readdirSync(fnRoot)) {
+    const dir = path.join(fnRoot, name);
+    if (name === "common" || !fs.existsSync(path.join(dir, "index.js"))) continue;
+    syncShared(path.join(dir, "shared"));
+    console.log(`${name}/shared ← ${sources.length + 1} 个文件`);
+  }
+}
+module.exports = { syncShared };

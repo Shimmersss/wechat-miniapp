@@ -15,8 +15,14 @@
 2. **AppID 不进版本库**：`project.config.json` 固定为占位 `touristappid`，真实 AppID 写在已忽略的 `project.private.config.json`（开发者工具优先读它）。
    本机设置：`./scripts/appid.sh wx…`（用自己微信有开发者权限的那个），`./scripts/appid.sh` 查看，`./scripts/appid.sh clear` 去掉。
    不要把真实 AppID 写进任何被跟踪的文件，上传前核对本机配置和构建目标。
-3. **开发版、体验版和正式版统一走 HTTPS 网关**（`miniprogram/config/index.js` 的 `useCloud: true`）。新 AppID 的个人版环境启用员工微信登录，须由管理员预先绑定在职员工。旧测试服务器仍保留短信登录。新机器先运行 `node scripts/configure-cloud-preview.js <网关域名>` 生成忽略的 `cloud.local.js`，未配置会明确报错，不再回退默认云环境。开发者工具尚未放行 request 合法域名时，需设置 `urlCheck: false`；体验版和正式版须在微信公众平台正式放行。云函数需配置 `WX_APP_ID` 和 `WX_APP_SECRET` 验证微信登录凭证。
-4. 本机需要 `project.config.json` 的 `watchOptions.ignore` 排除 `.local/`、`server/node_modules/`、`.git/`：桌面程序占满了 inotify 额度，不排除会卡在初始化文件监听。
+3. **双后端，按本机配置切换**：同一套小程序代码可连云函数版或 VPS 版，`miniprogram/config/index.js` 按已忽略的本机配置文件决定 `backend`：
+   - 云函数版：`node scripts/configure-cloud-preview.js <网关域名>` 生成 `cloud.local.js`，请求经 HTTPS 网关 POST 到 `/xiamu-<函数名>`。
+   - VPS 版：`node scripts/configure-vps.js <HTTPS 域名>` 生成 `vps.local.js`，请求按原 HTTP 方法直连 `<域名>/api/v1`，上传、报表下载只接受同一域名。
+   - 两个脚本互斥，运行一个会删除另一个的配置；两份同时存在或都不存在时请求明确报错，不回退默认云环境。上传体验版或正式版前核对当前生成的是哪一份。
+   - 两种后端的登录令牌、访客 ID 用不同存储键（VPS 版为 `xm_vps_*`），切换后需重新登录。
+   - 员工统一用预先绑定的微信登录，须由管理员预先绑定在职员工；小程序已不含短信登录入口。开发者工具尚未放行 request 合法域名时，需设置 `urlCheck: false`；体验版和正式版须在微信公众平台放行当前后端的 request 与 downloadFile 域名。服务端需配置 `WX_APP_ID` 和 `WX_APP_SECRET` 验证微信登录凭证。
+   - 新增接口要两边都能用：前端路径第一段须登记在 `utils/request.js` 的 `CLOUD_FUNCTIONS`；VPS 版按云函数里的路由表自动注册，新增业务云函数时还要加进 `vps/src/modules.js`。
+4. 本机需要 `project.config.json` 的 `watchOptions.ignore` 排除 `.local/`、`server/node_modules/`、`vps/`、`.git/`：桌面程序占满了 inotify 额度，不排除会卡在初始化文件监听。
 
 ## 真实后端（独立于微信上传目录）
 
@@ -36,6 +42,13 @@
 - 云托管（容器）方案已放弃，不要再加 Dockerfile 或容器部署。迁移完成前现有 `server/` 继续服务旧测试服务器。
 - 正式环境验收使用只读请求或经确认的实际业务操作。已留下的历史验证数据用 `scripts/cleanup-verification-data.js` 清理：先预览、核对后再 `--apply`，不可恢复。
 
+## VPS 后端（与云函数版并存）
+
+- 入口在 `vps/`，部署与运维见 `vps/README.md`。运行凭据写入本机忽略的 `vps/.env`，管理员迁移凭据写入 `vps/.env.migration`，二者禁止进入 `miniprogram/` 或版本库。
+- VPS 不复制业务代码：构建时复用 `cloudfunctions/<名称>/`、`cloudfunctions/common/` 和 `cloudbase/migrations/`，只替换 `gateway.js`、`storage-provider.js` 和登录模块（`vps/src/platform/`）。改了云函数业务后，VPS 版执行 `npm --prefix vps run build`、应用迁移并重启 API；云函数版照常部署。`vps/.runtime/` 是生成目录。
+- 共享代码里与平台相关的存储操作走 `storage-provider.js`（云函数版为 CloudBase 存储签名，VPS 版为本机 PostgreSQL），不要在业务代码里直接拼 CloudBase 存储地址。
+- 应用账号、迁移账号和备份账号分开。HTTPS 反向代理是公开入口，PostgreSQL 与 Fastify 只监听本机。正式业务数据导入与切换须经过相应验证。
+
 ## 测试服务器
 
 - 部署信息与凭据只写在本机的 `docs/HANDOFF-*.md`（已被 `.gitignore` 排除），不要把服务器密码、COS 密钥、固定验证码、员工手机号写进被跟踪的文件。
@@ -49,7 +62,7 @@
 ```
 miniprogram/
   app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 55 页）、全局样式
-  config/index.js                环境配置（网关地址、品牌文案、storage key）
+  config/index.js                环境配置（后端选择与网关地址、品牌文案、storage key）
   constants/
     roles.js                     角色、权限点 PERM、默认角色权限、敏感字段可见角色
     status.js                    单机状态 + 状态流转表、采购/维修/出借/销售/代理/结算状态、渠道、四套价格
@@ -124,7 +137,7 @@ miniprogram/
 
 ### 阶段 A：营业与库存可信
 - [x] 库存手动删除：老板可在详情作废无业务单据的自有设备，保留流水和审计，释放原串码后可重新入库。
-- [x] 员工登录：短信验证码、微信绑定、登录失败提示（`pages/login`，`utils/auth.js`）；正式短信/微信交换待外部配置
+- [x] 员工登录：预绑定微信、登录失败提示（`pages/login`，`utils/auth.js`），两种后端相同；正式环境使用对应 AppID 的官方凭据
 - [x] 型号模板：每个分类一套模板（字段编辑、版本发布），型号单独配置容量/颜色，作为入库型号选择器回传 `modelId`（`staff/templates/*`）；入库/采购/验收统一读 `GET /models/:id/form`
 - [x] 采购单：供应商选择、明细行增删、运单绑定与扫码（首期不查轨迹），老板可删除采购单（保留审计）（`staff/purchase/*`、`staff/suppliers`）
 - [x] 到货验收：逐台验收表单、异常分支、数量比对（`staff/acceptance`）
@@ -155,11 +168,11 @@ miniprogram/
 ### 还需要的外部条件（非前端可完成）
 - ~~后端服务~~ 已实现：`server/` 为真实 Fastify + MySQL，有集成测试；测试服务器已部署并有数据库定时备份。正式环境改走微信云开发（见“CloudBase 迁移入口”），生产部署、备份与恢复演练随迁移完成。
 - 正式微信凭据：`WX_APP_ID`、`WX_APP_SECRET`（`server/.env`），缺配置时静默登录与小程序码返回明确错误，不伪造。
-- 腾讯云短信：`SMS_APP_ID`、`SMS_SIGN`、`SMS_TEMPLATE_ID`，缺配置时发送验证码返回 503（设置 `OTP_DEV_CODE` 的非生产环境除外）。
-- 正式发布前核对微信公众平台的 request 和 uploadFile 合法域名与当前 HTTPS 网关配置一致。
+- VPS 版正式环境：部署 `vps/`，核对同源 API、媒体、备份与恢复；VPS 版的微信凭据写在 `vps/.env`。
+- 正式发布前核对微信公众平台的 request、uploadFile 和 downloadFile 合法域名与当前后端的 HTTPS 地址一致。
 - `getwxacodeunlimit` 小程序码（服务端 `server/src/wechat-code.js` 已实现，需正式凭据 + 已发布页面）。
 
 ## 完成标准
 
-- 通过 `node scripts/audit-cloud-coverage.js` 核对接口与真实角色权限，验收记录写入 WORKLOG。
+- 两种后端都要核对路由覆盖：`node scripts/audit-cloud-coverage.js`（云函数版）和 `node scripts/audit-cloud-coverage.js --backend vps`；VPS 版用独立 `_test` PostgreSQL 运行 `npm --prefix vps test` 核对接口与角色权限。验收记录写入 WORKLOG。
 - 微信开发者工具编译无报错、无 WXML 警告。
