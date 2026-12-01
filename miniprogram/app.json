@@ -49,6 +49,7 @@
         "inventory/list",
         "inventory/detail",
         "inventory/label",
+        "inventory/label-template",
         "pos/index",
         "sales/list",
         "sales/detail",

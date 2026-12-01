@@ -43,6 +43,7 @@ module.exports = {
   STOCKTAKE_RUN: '/packages/staff/inventory/stocktake-run',
   STOCKTAKE_RESULT: '/packages/staff/inventory/stocktake-result',
   INVENTORY_LABEL: '/packages/staff/inventory/label',
+  LABEL_TEMPLATE: '/packages/staff/inventory/label-template',
   POS: '/packages/staff/pos/index',
   SALES_LIST: '/packages/staff/sales/list',
   SALES_DETAIL: '/packages/staff/sales/detail',

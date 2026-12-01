@@ -120,7 +120,7 @@ const CLOUD_FUNCTIONS = {
   catalog: 'staff-stock', models: 'staff-stock', templates: 'staff-stock',
   suppliers: 'staff-stock', 'purchase-orders': 'staff-stock', shipments: 'staff-stock',
   acceptances: 'staff-stock', inbound: 'staff-stock', pricing: 'staff-stock',
-  units: 'staff-stock', stocktakes: 'staff-stock', 'stocktake-sessions': 'staff-stock',
+  units: 'staff-stock', 'label-template': 'staff-stock', stocktakes: 'staff-stock', 'stocktake-sessions': 'staff-stock',
   sales: 'staff-sales', 'sales-orders': 'staff-sales', files: 'files', loans: 'staff-loans', 'repair-orders': 'staff-repair', 'repair-parts': 'staff-repair'
 };
 function httpErrorMessage(status) {

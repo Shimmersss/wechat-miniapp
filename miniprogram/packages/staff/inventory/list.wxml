@@ -15,9 +15,10 @@
     <view wx:if="{{canSell}}" class="action" bindtap="onStartPick"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/outbound.svg" /></view><text>手动出库</text></view>
     <view wx:if="{{canSell}}" class="action" bindtap="onScanOut"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/scan.svg" /></view><text>扫码出库</text></view>
     <view wx:if="{{canShare}}" class="action" bindtap="onStartAgent"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/forward.svg" /></view><text>代理转发</text></view>
+    <view wx:if="{{canLabel}}" class="action" bindtap="onStartLabel"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/label.svg" /></view><text>打印标签</text></view>
     <view wx:if="{{canStocktake}}" class="action stocktake-entry" bindtap="onStocktake"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/list.svg" /></view><text>库存盘点</text></view>
   </view>
-  <view wx:else class="notice row"><text class="flex-1">{{pickMode === 'agent' ? '勾选在库可售设备，批量开启或关闭“允许代理转发”。' : pickFor === 'loan' ? '勾选要出借的在库自有设备（可多选），确认后带回出借单。' : '勾选要出库的在库设备（可多选），确认后进入收银登记实收并扣库。'}}</text><button class="btn btn-line btn-sm" bindtap="onSelectAll">全选本页</button></view>
+  <view wx:else class="notice row"><text class="flex-1">{{pickMode === 'label' ? '勾选要打印标签的设备（一次最多 ' + labelLimit + ' 台），按勾选顺序导出到同一个 PDF。' : pickMode === 'agent' ? '勾选在库可售设备，批量开启或关闭“允许代理转发”。' : pickFor === 'loan' ? '勾选要出借的在库自有设备（可多选），确认后带回出借单。' : '勾选要出库的在库设备（可多选），确认后进入收银登记实收并扣库。'}}</text><button wx:if="{{pickMode === 'label' && canEditTemplate}}" class="btn btn-line btn-sm" bindtap="onEditTemplate">编辑样式</button><button class="btn btn-line btn-sm" bindtap="onSelectAll">全选本页</button></view>
   <view class="row gap-sm mb"><input class="search-bar flex-1" placeholder="型号 / 完整 IMEI / 设备编号" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" /><button class="btn btn-line btn-sm" bindtap="onScan">扫码</button><button class="btn btn-line btn-sm" bindtap="onToggleFilter">筛选</button></view>
   <view wx:if="{{filterOpen}}" class="card">
     <button class="btn btn-soft btn-block mb" bindtap="onChooseModel">{{model ? model.name : '按型号筛选'}}</button>
@@ -28,7 +29,7 @@
   <scroll-view scroll-x class="mb"><view class="chips nowrap"><view wx:for="{{filters}}" wx:key="value" class="chip {{activeFilter === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilterTap">{{item.label}} {{counts[item.value || 'all'] || 0}}</view></view></scroll-view>
   <view class="small muted mb">符合筛选 {{total}} 台；状态标签为全库数量。{{model ? '型号：' + model.name : ''}}</view>
   <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm mt-sm" bindtap="onSearch">重试</button></view>
-  <view wx:for="{{list}}" wx:key="id" class="card unit {{item.ageDays > 30 ? 'age-warning' : ''}} {{picking && selected[item.id] ? 'picked' : ''}} {{picking && item.status !== 'in_stock' ? 'unpickable' : ''}}" bindtap="onItemTap" data-id="{{item.id}}" data-status="{{item.status}}">
+  <view wx:for="{{list}}" wx:key="id" class="card unit {{item.ageDays > 30 ? 'age-warning' : ''}} {{picking && selected[item.id] ? 'picked' : ''}} {{picking && pickMode !== 'label' && item.status !== 'in_stock' ? 'unpickable' : ''}}" bindtap="onItemTap" data-id="{{item.id}}" data-status="{{item.status}}">
     <view class="row"><view wx:if="{{picking}}" class="check {{selected[item.id] ? 'on' : ''}}">{{selected[item.id] ? '✓' : ''}}</view><text class="h3 ellipsis flex-1">{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></text><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
     <view class="small muted mt-sm">{{f.code(item)}} · {{item.color}} · {{item.grade}}{{item.lotId ? ' · 同批入库' : ''}}</view>
     <view class="row mt-sm"><text class="small {{item.ageDays > 30 ? 'price' : 'muted'}}">库龄 {{item.ageDays}} 天{{item.ageDays > 30 ? ' · 超 30 天' : ''}}</text><text class="small">零 ¥{{f.maskMoney(item.retail, privacy)}}</text></view>
@@ -42,6 +43,10 @@
   <button class="btn btn-soft" bindtap="onCancelPick" disabled="{{saving}}">取消</button>
   <button class="btn btn-line" data-on="0" bindtap="onAgentShare" disabled="{{!selectedCount || saving}}">关闭转发</button>
   <button class="btn btn-primary" data-on="1" bindtap="onAgentShare" disabled="{{!selectedCount || saving}}">开启（{{selectedCount}}）</button>
+</view>
+<view wx:elif="{{pickMode === 'label'}}" class="footer-bar">
+  <button class="btn btn-soft" bindtap="onCancelPick" disabled="{{exporting}}">取消</button>
+  <button class="btn btn-primary" bindtap="onExportLabels" loading="{{exporting}}" disabled="{{!selectedCount || exporting}}">导出标签 PDF（{{selectedCount}} 张）</button>
 </view>
 <view wx:elif="{{picking}}" class="footer-bar">
   <button class="btn btn-soft" bindtap="onCancelPick">取消</button>

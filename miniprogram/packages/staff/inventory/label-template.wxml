@@ -1,0 +1,64 @@
+<theme-shell>
+<view class="container">
+  <view wx:if="{{loading}}" class="notice">正在加载标签样式…</view>
+  <view wx:elif="{{error}}" class="card">
+    <view class="small">{{error}}</view>
+    <button class="btn btn-soft btn-sm mt" bindtap="load">重试</button>
+  </view>
+  <block wx:elif="{{config}}">
+    <view class="card preview-card">
+      <view class="row mb"><text class="h3 flex-1">标签预览</text><text class="tiny muted">60 × 40 毫米 · 203 DPI</text></view>
+      <view class="preview-paper">
+        <image wx:if="{{previewSrc}}" class="preview-image" src="{{previewSrc}}" mode="widthFix" />
+        <view wx:elif="{{previewError}}" class="preview-empty small">{{previewError}}</view>
+        <view wx:else class="preview-empty small muted">暂无在库设备，保存后导出时按此样式生成</view>
+      </view>
+    </view>
+    <view wx:if="{{!canEdit}}" class="notice mb">标签样式由老板统一设置，当前只能查看。</view>
+    <view class="chips mb"><view wx:for="{{tabs}}" wx:key="value" class="chip {{tab === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onTab">{{item.label}}</view></view>
+
+    <view wx:if="{{tab === 'content'}}" class="card">
+      <view class="field-label">选择标签上显示的内容</view>
+      <view class="chips">
+        <view wx:for="{{toggles}}" wx:key="key" class="chip {{config[item.key] ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onToggle">{{item.label}}</view>
+      </view>
+      <view class="field-label mt">价格</view>
+      <view class="chips">
+        <view wx:for="{{priceOptions}}" wx:key="value" class="chip {{config.price === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onPrice">{{item.label}}</view>
+      </view>
+      <view class="tiny muted mt-sm">条形码编码完整 IMEI；没有 IMEI 或账号无权查看完整串码时改用设备编号，收银和盘点都能扫。</view>
+    </view>
+
+    <view wx:if="{{tab === 'style'}}" class="card">
+      <view class="field-label">字号</view>
+      <view class="chips mb">
+        <view wx:for="{{fontOptions}}" wx:key="value" class="chip {{config.fontSize === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFont">{{item.label}}</view>
+      </view>
+      <view class="field-label">分隔线</view>
+      <view class="chips mb"><view class="chip {{config.showDivider ? 'active' : ''}}" data-key="showDivider" bindtap="onToggle">型号下方显示分隔线</view></view>
+      <view class="field" wx:if="{{config.price !== 'none'}}">
+        <view class="field-label">价格标题（最多 {{limits.priceLabel}} 字）</view>
+        <input class="input" value="{{config.priceLabel}}" maxlength="{{limits.priceLabel}}" data-key="priceLabel" bindinput="onText" disabled="{{!canEdit}}" />
+      </view>
+      <view class="field" wx:if="{{config.showSystem}}">
+        <view class="field-label">系统版本标题（最多 {{limits.systemLabel}} 字）</view>
+        <input class="input" value="{{config.systemLabel}}" maxlength="{{limits.systemLabel}}" data-key="systemLabel" bindinput="onText" disabled="{{!canEdit}}" />
+      </view>
+    </view>
+
+    <view wx:if="{{tab === 'extra'}}" class="card">
+      <view class="field">
+        <view class="field-label">自定义文字（印在底行中间，最多 {{limits.customText}} 字）</view>
+        <input class="input" value="{{config.customText}}" maxlength="{{limits.customText}}" placeholder="例如：店员名、柜台号" data-key="customText" bindinput="onText" disabled="{{!canEdit}}" />
+      </view>
+      <view class="field-label">店铺名称</view>
+      <view class="chips"><view class="chip {{config.showBrand ? 'active' : ''}}" data-key="showBrand" bindtap="onToggle">在顶部显示「{{brand.name}}」</view></view>
+    </view>
+    <view class="footer-space"></view>
+  </block>
+</view>
+<view wx:if="{{config && canEdit}}" class="footer-bar">
+  <button class="btn btn-line" bindtap="onReset" disabled="{{saving}}">恢复默认</button>
+  <button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{saving || !dirty}}">保存样式</button>
+</view>
+</theme-shell>
