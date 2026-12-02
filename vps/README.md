@@ -19,7 +19,7 @@ VPS 项目以云函数版 `ab18904` 为基线。小程序通过自有 HTTPS 域�
 
 小程序的业务请求、品牌图、附件传输与报表下载统一使用 `PUBLIC_ORIGIN`。VPS 生成包由 Fastify、PostgreSQL 和本地存储实现提供服务。员工使用预绑定微信登录，微信身份校验和小程序码由 VPS 调用微信官方接口。腾讯云短信入口已移出 VPS 版。
 
-未配置正式域名时，可使用本机 HTTPS 地址 `https://127.0.0.1:3443` 联调。VPS 的 `PUBLIC_ORIGIN` 和 `scripts/configure-vps.js` 的地址保持一致。开发者工具可以使用开发证书，体验版和正式版使用已登记的自有域名。
+未配置正式域名时，在开发者工具里用本机 HTTP 地址联调：`PUBLIC_ORIGIN="http://127.0.0.1:3080"`、`PORT="3080"`，不配置 `TLS_CERT_FILE`/`TLS_KEY_FILE`，再执行 `node scripts/configure-vps.js http://127.0.0.1:3080`。开发者工具的 image 组件不接受自签证书，用 HTTPS 自签证书时接口能通但图片全部加载失败。HTTP 只允许回环地址、非 `production` 环境和小程序开发版；VPS 的 `PUBLIC_ORIGIN` 和 `scripts/configure-vps.js` 的地址保持一致，真机预览、体验版和正式版使用已登记的 HTTPS 域名。改了 `vps.local.js` 后开发者工具可能沿用旧编译结果，需要清除编译缓存再编译。
 
 ## 公开 TAC 目录
 

@@ -29,7 +29,13 @@ if (cloud && vps) configError = '同时存在云函数与 VPS 两份网关配置
 else if (vps?.httpBaseUrl) [backend, configError] = ['vps', ''];
 else if (cloud?.httpBaseUrl) [backend, configError] = ['cloud', ''];
 
-const gatewayBaseUrl = backend ? (backend === 'vps' ? vps : cloud).httpBaseUrl.replace(/\/+$/, '') : '';
+let gatewayBaseUrl = backend ? (backend === 'vps' ? vps : cloud).httpBaseUrl.replace(/\/+$/, '') : '';
+// 本机 VPS 调试地址（http://127.0.0.1 或 localhost）：开发者工具不接受自签证书加载图片，只在开发版放行。
+const localHttp = backend === 'vps' && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(gatewayBaseUrl);
+if (localHttp && ENV !== 'develop') {
+  [backend, gatewayBaseUrl] = ['', ''];
+  configError = '本机 HTTP 网关只能在开发者工具调试，体验版和正式版请配置 HTTPS 域名';
+}
 const backendLabel = backend === 'vps' ? 'VPS 网关' : '云开发网关';
 
 /** 后端下发的上传、下载地址是否可信：VPS 只认同一域名，云函数版为 HTTPS 存储签名地址。 */
@@ -63,6 +69,7 @@ module.exports = {
   backendLabel,
   configError,
   gatewayBaseUrl,
+  localHttp,
   brandAssetsBaseUrl: backend === 'vps' ? gatewayBaseUrl + '/brand-assets/v1' : (cloud?.brandAssetsBaseUrl || ''),
   isBackendFileUrl,
   timeout: 15000,

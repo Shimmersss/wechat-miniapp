@@ -5,6 +5,7 @@ const { createApp } = require("./app");
 (async () => {
   const { TLS_CERT_FILE, TLS_KEY_FILE } = process.env;
   if (!!TLS_CERT_FILE !== !!TLS_KEY_FILE) throw new Error("需同时配置 TLS 证书和私钥");
+  if (TLS_CERT_FILE && /^http:/.test(process.env.PUBLIC_ORIGIN || "")) throw new Error("PUBLIC_ORIGIN 为 HTTP 时不要配置 TLS 证书");
   const https = TLS_CERT_FILE ? { cert: fs.readFileSync(TLS_CERT_FILE), key: fs.readFileSync(TLS_KEY_FILE) } : undefined;
   const system = runtime();
   system.pool.on("error", (error) => console.error("[pg] idle connection", error.code));

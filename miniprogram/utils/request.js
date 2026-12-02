@@ -139,7 +139,7 @@ async function transportError(err) {
 function callGateway({ url, method, data, headers }) {
   if (!config.backend) return Promise.reject(new ApiError(503, config.configError));
   const base = config.gatewayBaseUrl;
-  if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base))
+  if (!config.localHttp && !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base))
     return Promise.reject(new ApiError(503, config.backendLabel + ' HTTPS 地址配置无效'));
   const [path, query] = url.split('?');
   const params = { ...(query ? parseQuery(query) : {}), ...(data || {}) };
