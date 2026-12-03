@@ -2,6 +2,8 @@
 
 给后续实现功能的编码代理（Codex 等）的工作说明。先读完本文件再动手。
 
+其他文档的位置见 `docs/README.md`，开发与验收流水账在 `docs/WORKLOG.md`。
+
 ## 需求来源（唯一事实依据）
 
 - `小程序与ERP整体框架_V0.3.md`：角色、价格体系、库存状态机、接口安全底线、实施顺序。**有冲突时以它为准。**
@@ -24,44 +26,48 @@
    - 新增接口要两边都能用：前端路径第一段须登记在 `utils/request.js` 的 `CLOUD_FUNCTIONS`；VPS 版按云函数里的路由表自动注册，新增业务云函数时还要加进 `vps/src/modules.js`。
 4. 本机需要 `project.config.json` 的 `watchOptions.ignore` 排除 `.local/`、`server/node_modules/`、`vps/`、`.git/`：桌面程序占满了 inotify 额度，不排除会卡在初始化文件监听。
 
-## 真实后端（独立于微信上传目录）
+## 云函数版后端（CloudBase，正式环境）
 
-- `server/`：Fastify + MySQL，运行与凭据说明见 `server/README.md`。本机项目专属数据库使用 `127.0.0.1:3307`，不要重置现有 3306 服务。
-- **Mac**：`npm --prefix server run db:start` 启动 Homebrew MySQL，`npm --prefix server start` 启动 API。
-- **Ubuntu**：用 `scripts/local-dev.sh`（`start` / `stop` / `restart` / `status` / `logs` / `open`），服务由 systemd 用户服务 `xiamu-api.service`、`xiamu-mysql.service` 管理，MySQL 跑在 Docker 容器 `xiamu-wechat-mysql` 里。这台机器上不要再手动 `npm --prefix server start`，会和 systemd 实例抢 3000 端口；`db:start` 依赖 Homebrew，在 Ubuntu 上不可用。
-- API 没有热重载：改 `server/src` 或 `server/.env` 后要重启 API。
-- 迁移执行 `npm --prefix server run migrate`；API 只加载 `server/.env`，迁移专用凭据放 `server/.env.migration`，二者都禁止进入 `miniprogram/` 或版本库。
-- 本机新增表的迁移完成后执行 `npm --prefix server run db:grants`，为项目应用/报表/备份账号补充表级权限；此命令仅用于项目专属本机实例，不用于生产部署。
-- `.local/mysql/` 和 `.local/files/` 是持久数据，不是构建缓存。真实业务切换必须以对应接口、事务和权限验证为依据，不得让未实现接口回退假成功。
-
-## CloudBase 迁移入口
-
-- 2026-11-09 定案：后端迁到 CloudBase 国内站，路线为“云函数 + PostgreSQL 共享实例”，方案见 `docs/WECHAT-CLOUDBASE-MIGRATION.md`。环境 ID、AppID、API Key 仅放本机忽略的 `docs/HANDOFF-*.md`。
+- 2026-11-09 定案迁到 CloudBase 国内站，路线为“云函数 + PostgreSQL 共享实例”，架构与迁移记录见 `docs/WECHAT-CLOUDBASE-MIGRATION.md`。环境 ID、AppID、API Key 仅放本机忽略的 `docs/HANDOFF-*.md`。
 - 共享 PG 不能 TCP 直连，只能经网关；小程序不直连 PG，所有读写经云函数，多表事务写成 PG 存储过程。
-- PG 迁移放 `cloudbase/migrations/<14位版本>_<名称>.sql`；云函数放 `cloudfunctions/<名称>/`，共享代码改 `cloudfunctions/common/`（`shared/` 是生成产物，不要手改）；部署用 `node scripts/deploy-cloudfunctions.js --env-id <环境ID> [函数名...]`。目标环境必须与本机私有函数配置中的 `CLOUDBASE_ENV_ID` 一致。开发版、体验版和正式版 `useCloud: true` 均经 HTTPS 网关调用云函数。部署目标还必须与本机 `.local/cloudbase/single-env-gateway.json` 的 `envId` 一致；不要往小程序默认关联环境部署。未迁移的路径会明确报错。
-- 云托管（容器）方案已放弃，不要再加 Dockerfile 或容器部署。迁移完成前现有 `server/` 继续服务旧测试服务器。
+- PG 迁移放 `cloudbase/migrations/<14位版本>_<名称>.sql`，只新增，不改已执行的旧迁移。云函数放 `cloudfunctions/<名称>/`，共享代码改 `cloudfunctions/common/`（`shared/` 是生成产物，不要手改）。
+- 部署用 `node scripts/deploy-cloudfunctions.js --env-id <环境ID> [函数名...]`。目标环境必须同时与本机私有函数配置的 `CLOUDBASE_ENV_ID` 和 `.local/cloudbase/single-env-gateway.json` 的 `envId` 一致；不要往小程序默认关联环境部署。
+- 开发版、体验版和正式版 `useCloud: true` 均经 HTTPS 网关调用云函数，未迁移的路径会明确报错。
+- 云托管（容器）方案已放弃，不要再加 Dockerfile 或容器部署。
 - 正式环境验收使用只读请求或经确认的实际业务操作。已留下的历史验证数据用 `scripts/cleanup-verification-data.js` 清理：先预览、核对后再 `--apply`，不可恢复。
 
-## VPS 后端（与云函数版并存）
+## VPS 版后端（与云函数版并存）
 
 - 入口在 `vps/`，部署与运维见 `vps/README.md`。运行凭据写入本机忽略的 `vps/.env`，管理员迁移凭据写入 `vps/.env.migration`，二者禁止进入 `miniprogram/` 或版本库。
 - VPS 不复制业务代码：构建时复用 `cloudfunctions/<名称>/`、`cloudfunctions/common/` 和 `cloudbase/migrations/`，只替换 `gateway.js`、`storage-provider.js` 和登录模块（`vps/src/platform/`）。改了云函数业务后，VPS 版执行 `npm --prefix vps run build`、应用迁移并重启 API；云函数版照常部署。`vps/.runtime/` 是生成目录。
 - 共享代码里与平台相关的存储操作走 `storage-provider.js`（云函数版为 CloudBase 存储签名，VPS 版为本机 PostgreSQL），不要在业务代码里直接拼 CloudBase 存储地址。
 - 应用账号、迁移账号和备份账号分开。HTTPS 反向代理是公开入口，PostgreSQL 与 Fastify 只监听本机。正式业务数据导入与切换须经过相应验证。
 
-## 测试服务器
+## 旧版 MySQL 后端（`server/`）与测试服务器
+
+`server/` 是迁移前的 Fastify + MySQL 后端，独立于微信上传目录，现在只服务旧测试服务器，正式环境不使用。运行与凭据说明见 `server/README.md`。
+
+- 本机项目专属数据库使用 `127.0.0.1:3307`，不要重置现有 3306 服务。
+- **Mac**：`npm --prefix server run db:start` 启动 Homebrew MySQL，`npm --prefix server start` 启动 API。
+- **Ubuntu**：用 `scripts/local-dev.sh`（`start` / `stop` / `restart` / `status` / `logs` / `open`），服务由 systemd 用户服务 `xiamu-api.service`、`xiamu-mysql.service` 管理，MySQL 跑在 Docker 容器 `xiamu-wechat-mysql` 里。这台机器上不要再手动 `npm --prefix server start`，会和 systemd 实例抢 3000 端口；`db:start` 依赖 Homebrew，在 Ubuntu 上不可用。
+- API 没有热重载：改 `server/src` 或 `server/.env` 后要重启 API。
+- 迁移执行 `npm --prefix server run migrate`；API 只加载 `server/.env`，迁移专用凭据放 `server/.env.migration`，二者都禁止进入 `miniprogram/` 或版本库。
+- 本机新增表的迁移完成后执行 `npm --prefix server run db:grants`，为项目应用/报表/备份账号补充表级权限；此命令仅用于项目专属本机实例，不用于生产部署。
+- `.local/mysql/` 和 `.local/files/` 是持久数据，不是构建缓存。
+- 文件存储由 `server/src/file-store.js` 切换：`COS_BUCKET`、`COS_REGION`、`COS_SECRET_ID`、`COS_SECRET_KEY` 四项全填才走腾讯云 COS，否则用本地磁盘。存储桶保持私有，读取由后端判权后跳转到临时签名地址。
+
+测试服务器：
 
 - 部署信息与凭据只写在本机的 `docs/HANDOFF-*.md`（已被 `.gitignore` 排除），不要把服务器密码、COS 密钥、固定验证码、员工手机号写进被跟踪的文件。
 - 服务器配置了 `OTP_DEV_CODE`：非 `production` 环境下用固定验证码登录，跳过短信校验和微信 openid 换取，验证码接口还会返回该固定码。知道在职员工手机号即可登录，**这台服务器只放测试数据**。
-- 上线前必须把 `NODE_ENV` 改为 `production` 并删除 `OTP_DEV_CODE`，同时关闭公网 3000 端口，改由 HTTPS 反向代理访问。
-- 改 `server/src` 后要重新部署并重启服务器上的 API；部署步骤见交接文档，目前没有自动化。
-- 文件存储由 `server/src/file-store.js` 切换：`COS_BUCKET`、`COS_REGION`、`COS_SECRET_ID`、`COS_SECRET_KEY` 四项全填才走腾讯云 COS，否则用本地磁盘。存储桶保持私有，读取由后端判权后跳转到临时签名地址。
+- 若改作正式用途，必须先把 `NODE_ENV` 改为 `production` 并删除 `OTP_DEV_CODE`，同时关闭公网 3000 端口，改由 HTTPS 反向代理访问。
+- 改 `server/src` 后要重新部署并重启服务器上的 API；部署步骤见交接文档，目前没有自动化。下线前保留最终备份（迁移第 7 步）。
 
 ## 目录结构
 
 ```
 miniprogram/
-  app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 55 页）、全局样式
+  app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 57 页）、全局样式
   config/index.js                环境配置（后端选择与网关地址、品牌文案、storage key）
   constants/
     roles.js                     角色、权限点 PERM、默认角色权限、敏感字段可见角色
@@ -81,13 +87,12 @@ miniprogram/
     validate.js / scan.js / router.js / events.js
   api/index.js + api/modules/*   按业务域划分的接口函数（每个函数都有接口注释）
   components/                    brand-header, section-card, status-pill, price-tag, metric-item,
-                                 empty-state, product-card, staff-tabbar,
-                                 template-fields, theme-shell
+                                 empty-state, product-card, staff-tabbar, template-fields,
+                                 theme-shell, shop-filter（首页排序筛选栏：下拉面板、型号弹层、筛选抽屉）
   custom-tab-bar/                顾客端自定义 tabBar（图标 + 较大字号）
   assets/icons/                  多彩 SVG 图标（深色 / -gray / -white / -light 等变体）
+  assets/images/                 商品及首页入口占位图，16 张品牌插画发布到 xiamu-brand-assets
   pages/                         主包：顾客端 tabBar 四页 + 员工登录
-  components/shop-filter         首页排序筛选栏（下拉面板、型号弹层、筛选抽屉）
-  assets/images/                商品及首页入口占位图，16 张品牌插画发布到 xiamu-brand-assets
   packages/shop                  顾客端分包：搜索、单机详情、咨询预约、分享海报
   packages/agent                 代理端分包：申请、代理中心、加价、订单、收益明细、邀请
   packages/staff                 员工经营端分包：工作台、采购/验收、入库、模板、库存、收银、销售、
@@ -110,6 +115,7 @@ miniprogram/
 - 新增接口：①在 `api/modules/<域>.js` 加函数并写注释（参数、返回）；②实现和验证对应的服务端路由及权限；③页面只通过 `api.<域>.<fn>()` 调用。
 - 后端响应信封固定为 `{ code: 0, data, message }`；列表统一 `{ list, total, page, pageSize }`。
 - 金额单位前端统一为“元”。
+- 真实业务切换必须以对应接口、事务和权限验证为依据，不得让未实现接口回退假成功。
 
 ### 安全底线（框架文档 二、十一）
 - **价格由服务端计算**：前端不计算零售价/同行价/代理分享价，提交的金额只是意图；代理加价只提交 `markup`，由服务端校验范围并返回 `sharePrice`。
@@ -167,13 +173,13 @@ miniprogram/
 - [x] 代理审核通过/拒绝（设固定金额加价上限）、代理订单、收益逐单标记已转账（`staff/agents/*`）
 
 ### 还需要的外部条件（非前端可完成）
-- ~~后端服务~~ 已实现：`server/` 为真实 Fastify + MySQL，有集成测试；测试服务器已部署并有数据库定时备份。正式环境改走微信云开发（见“CloudBase 迁移入口”），生产部署、备份与恢复演练随迁移完成。
-- 正式微信凭据：`WX_APP_ID`、`WX_APP_SECRET`（`server/.env`），缺配置时静默登录与小程序码返回明确错误，不伪造。
+- 正式微信凭据：`WX_APP_ID`、`WX_APP_SECRET`（云函数版写入本机私有函数配置，VPS 版写入 `vps/.env`，旧版写入 `server/.env`），缺配置时静默登录与小程序码返回明确错误，不伪造。
 - VPS 版正式环境：部署 `vps/`，核对同源 API、媒体、备份与恢复；VPS 版的微信凭据写在 `vps/.env`。
 - 正式发布前核对微信公众平台的 request、uploadFile 和 downloadFile 合法域名与当前后端的 HTTPS 地址一致。
-- `getwxacodeunlimit` 小程序码（服务端 `server/src/wechat-code.js` 已实现，需正式凭据 + 已发布页面）。
+- `getwxacodeunlimit` 小程序码（`cloudfunctions/common/wechat-code.js` 已实现，需正式凭据 + 已发布页面）。
+- 旧测试服务器下线（迁移第 7 步）：保留最终备份后停用，并更新 `server/README.md`。
 
 ## 完成标准
 
-- 两种后端都要核对路由覆盖：`node scripts/audit-cloud-coverage.js`（云函数版）和 `node scripts/audit-cloud-coverage.js --backend vps`；VPS 版用独立 `_test` PostgreSQL 运行 `npm --prefix vps test` 核对接口与角色权限。验收记录写入 WORKLOG。
+- 两种后端都要核对路由覆盖：`node scripts/audit-cloud-coverage.js`（云函数版）和 `node scripts/audit-cloud-coverage.js --backend vps`；VPS 版用独立 `_test` PostgreSQL 运行 `npm --prefix vps test` 核对接口与角色权限。验收记录追加到 `docs/WORKLOG.md`。
 - 微信开发者工具编译无报错、无 WXML 警告。

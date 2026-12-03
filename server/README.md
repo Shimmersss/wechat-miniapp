@@ -1,5 +1,7 @@
 # 数码门店 API
 
+> **旧版后端**：正式环境已改用云函数版（CloudBase）与可选的 VPS 版，本服务只支撑旧测试服务器，计划在保留最终备份后下线。下文为原有说明，部分描述（如短信登录、mock 默认值）已不适用于当前小程序。
+
 真实 Fastify HTTP API + MySQL 持久化。服务端位于 `server/`，与微信上传目录 `miniprogram/` 分开；任何服务端密钥都不进入小程序包。
 
 ## 当前已接通
@@ -67,7 +69,7 @@ npm --prefix server start
 
 一次性引导老板手机号：在安全终端通过环境变量设置 `BOOTSTRAP_BOSS_PHONE`（可选 `BOOTSTRAP_BOSS_NAME`），执行 `npm --prefix server run bootstrap`。不产生默认密码；首次登录仍需真实短信和微信验证。已有有效老板时拒绝重复引导。
 
-小程序开发版、体验版和正式版均使用 CloudBase HTTPS 网关。此目录记录保留的 MySQL 服务配置，最后一轮验收结果见 [WORKLOG](../docs/archive/WORKLOG.md)。
+小程序开发版、体验版和正式版均使用 CloudBase HTTPS 网关。此目录记录保留的 MySQL 服务配置，最后一轮验收结果见 [WORKLOG](../docs/WORKLOG.md)。
 
 ## 部署注意
 

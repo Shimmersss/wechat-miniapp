@@ -21,26 +21,25 @@
 
 | 路径 | 内容 |
 |---|---|
-| `miniprogram/` | 小程序源码（55 页，主包 + shop/agent/staff 三个分包） |
+| `miniprogram/` | 小程序源码（57 页，主包 + shop/agent/staff 三个分包） |
 | `cloudfunctions/`、`cloudbase/migrations/` | 业务处理器与 PostgreSQL 迁移，云函数版与 VPS 版共用 |
 | `vps/` | VPS 版：Fastify、自建 PostgreSQL、私有附件和 Linux 服务配置 |
-| `server/` | Fastify + MySQL 后端（旧版后端） |
-| `docs/` | 云开发迁移方案、验收和历史证据；旧文档在 `docs/archive/` |
-| `scripts/` | `appid.sh` 设置本机 AppID；`local-dev.sh` 管理 Ubuntu 本机服务 |
-| `.local/` | 持久数据（MySQL 文件、上传文件），**不是缓存，不要删** |
+| `server/` | Fastify + MySQL 后端（旧版，仅旧测试服务器使用） |
+| `docs/` | 开发流水账、云开发迁移方案、验收证据；索引见 [文档地图](docs/README.md) |
+| `scripts/` | 本机配置（`appid.sh`、`configure-*.js`）、云函数部署与路由核对、Ubuntu 本机服务管理 |
+| `.local/` | 本机私有配置与持久数据（数据库文件、上传文件、验证证据），**不是缓存，不要删** |
 
 ## 文档指引
 
-- **需求权威依据**：[`小程序与ERP整体框架_V0.3.md`](小程序与ERP整体框架_V0.3.md)
+- **需求权威依据**：[`小程序与ERP整体框架_V0.3.md`](小程序与ERP整体框架_V0.3.md)；交互与文案见 [`高保真交互原型_V0.3.html`](高保真交互原型_V0.3.html)
 - **开发约定与功能清单**：[`AGENTS.md`](AGENTS.md)（先读这个）
-- **云开发迁移方案（云函数 + PostgreSQL）**：[`docs/WECHAT-CLOUDBASE-MIGRATION.md`](docs/WECHAT-CLOUDBASE-MIGRATION.md)（云函数版后端）
+- **开发与验收流水账**：[`docs/WORKLOG.md`](docs/WORKLOG.md)
+- **云函数版架构与迁移记录**：[`docs/WECHAT-CLOUDBASE-MIGRATION.md`](docs/WECHAT-CLOUDBASE-MIGRATION.md)
 - **VPS 版部署、TAC 导入、备份恢复**：[`vps/README.md`](vps/README.md)
-- **旧版后端接口、账号、配置**：[`server/README.md`](server/README.md)
-- **UI 设计稿与取舍**：[`design-demos/README.md`](design-demos/README.md)
-- **历史记录（流水账、旧进度、旧交接）**：[`docs/archive/`](docs/archive/README.md)，只供查历史
+- **其余文档与历史记录**：[文档地图](docs/README.md)
 
 ## 发布与验收
 
-`node scripts/audit-cloud-coverage.js` 可核对小程序 API 与云函数的路由映射。发布版从真实网关读取数据，验收结果在 [WORKLOG](docs/archive/WORKLOG.md)。
+`node scripts/audit-cloud-coverage.js` 和 `node scripts/audit-cloud-coverage.js --backend vps` 分别核对小程序 API 与云函数版、VPS 版的路由映射。发布版从真实后端读取数据，验收结果记入 [WORKLOG](docs/WORKLOG.md)。
 
 微信开发者工具上传后，由管理员在微信公众平台核对合法域名并在「版本管理」提交审核，通过后发布。正式版本以公众平台显示为准。
