@@ -4,6 +4,20 @@
 
 品牌信息不进版本库，用 `node scripts/configure-brand.js <品牌名> [--slogan 口号]` 生成本机配置，未配置时显示中性名称「数码门店」。
 
+## 界面截图
+
+左边两张是顾客端，右边三张是员工经营端（金额已开启遮挡）。截图来自本机 VPS 版和脱敏数据，商品图为占位图。
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/shop.jpg" width="180" alt="商城首页"><br>商城首页</td>
+    <td align="center"><img src="docs/screenshots/product.jpg" width="180" alt="单机详情"><br>单机详情</td>
+    <td align="center"><img src="docs/screenshots/dashboard.jpg" width="180" alt="经营工作台"><br>经营工作台</td>
+    <td align="center"><img src="docs/screenshots/inventory.jpg" width="180" alt="单机库存"><br>单机库存</td>
+    <td align="center"><img src="docs/screenshots/stats.jpg" width="180" alt="经营统计"><br>经营统计</td>
+  </tr>
+</table>
+
 ## 快速开始
 
 微信开发者工具**导入仓库根目录**，不要只选 `miniprogram/`——根目录 `project.config.json` 用 `miniprogramRoot` 指定源码位置。员工通过已绑定的微信登录。
