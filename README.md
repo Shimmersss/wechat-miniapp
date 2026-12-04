@@ -43,3 +43,7 @@
 `node scripts/audit-cloud-coverage.js` 和 `node scripts/audit-cloud-coverage.js --backend vps` 分别核对小程序 API 与云函数版、VPS 版的路由映射。发布版从真实后端读取数据，验收结果记入 [WORKLOG](docs/WORKLOG.md)。
 
 微信开发者工具上传后，由管理员在微信公众平台核对合法域名并在「版本管理」提交审核，通过后发布。正式版本以公众平台显示为准。
+
+## 版权
+
+版权所有 © 2026 Li Zexuan，保留所有权利。本仓库公开仅供浏览，不授予任何使用许可；未经书面许可，不得复制、修改、分发或用于任何用途（含非商业用途）。详见 [`LICENSE`](LICENSE)。
