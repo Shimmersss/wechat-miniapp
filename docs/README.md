@@ -11,6 +11,7 @@
 | [README.md](../README.md) | 项目简介、快速开始、目录 |
 | [AGENTS.md](../AGENTS.md) | 编码约定、安全底线、功能清单、完成标准（改代码前先读） |
 | [WORKLOG.md](WORKLOG.md) | 开发与验收流水账，每次合入或部署后追加一节 |
+| [MAINTENANCE.md](MAINTENANCE.md) | 维护手册：日常运维、发版检查、问题排查、应急预案 |
 | [WECHAT-CLOUDBASE-MIGRATION.md](WECHAT-CLOUDBASE-MIGRATION.md) | 云函数版架构、CloudBase 平台限制与迁移记录 |
 | [vps/README.md](../vps/README.md) | VPS 版部署、TAC 导入、备份恢复 |
 | [IMEI-TAC-LOOKUP.md](IMEI-TAC-LOOKUP.md) | 入库扫码识别机型、开放 TAC 目录的导入与许可 |
