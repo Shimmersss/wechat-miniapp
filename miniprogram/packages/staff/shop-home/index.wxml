@@ -33,7 +33,7 @@
             </view>
             <view class="field-label">样式</view>
             <view class="chips mb">
-              <view wx:for="{{toneOptions}}" wx:for-item="opt" wx:key="value" class="chip {{item.tone === opt.value ? 'active' : ''}}" data-index="{{index}}" data-key="tone" data-value="{{opt.value}}" bindtap="onPick">{{opt.label}}</view>
+              <view wx:for="{{toneOptions}}" wx:for-item="opt" wx:for-index="oi" wx:key="value" class="chip {{item.tone === opt.value ? 'active' : ''}}" data-index="{{index}}" data-key="tone" data-value="{{opt.value}}" bindtap="onPick">{{opt.label}}</view>
             </view>
           </block>
           <block wx:else>
@@ -49,7 +49,7 @@
           </block>
           <view class="field-label">显示位置</view>
           <view class="chips mb">
-            <view wx:for="{{positionOptions}}" wx:for-item="opt" wx:key="value" class="chip {{item.position === opt.value ? 'active' : ''}}" data-index="{{index}}" data-key="position" data-value="{{opt.value}}" bindtap="onPick">{{opt.label}}</view>
+            <view wx:for="{{positionOptions}}" wx:for-item="opt" wx:for-index="oi" wx:key="value" class="chip {{item.position === opt.value ? 'active' : ''}}" data-index="{{index}}" data-key="position" data-value="{{opt.value}}" bindtap="onPick">{{opt.label}}</view>
           </view>
           <view class="chips"><view class="chip {{item.enabled ? 'active' : ''}}" data-index="{{index}}" bindtap="onToggle">{{item.enabled ? '显示中' : '已关闭'}}</view></view>
           <view class="sh-moves mt">

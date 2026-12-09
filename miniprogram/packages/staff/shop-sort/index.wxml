@@ -19,7 +19,7 @@
         <view wx:if="{{ruleMeta[item.key].hint}}" class="tiny muted mt-sm">{{ruleMeta[item.key].hint}}</view>
         <view wx:if="{{shadowed[index]}}" class="tiny warn mt-sm">排在“上架时间”之后：每台上架时间几乎都不同，这条基本不起作用，请上移到“上架时间”前面。</view>
         <view wx:if="{{ruleMeta[item.key].dirs}}" class="chips mt-sm">
-          <view wx:for="{{ruleMeta[item.key].dirs}}" wx:for-item="dir" wx:key="value" class="chip {{item.enabled && item.dir === dir.value ? 'active' : ''}}" data-index="{{index}}" data-value="{{dir.value}}" bindtap="onRuleDir">{{dir.label}}</view>
+          <view wx:for="{{ruleMeta[item.key].dirs}}" wx:for-item="dir" wx:for-index="di" wx:key="value" class="chip {{item.enabled && item.dir === dir.value ? 'active' : ''}}" data-index="{{index}}" data-value="{{dir.value}}" bindtap="onRuleDir">{{dir.label}}</view>
         </view>
         <view class="moves mt-sm">
           <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMoveRule" disabled="{{index * 1 === 0}}">上移</button>
