@@ -35,7 +35,7 @@
 
 | 路径 | 内容 |
 |---|---|
-| `miniprogram/` | 小程序源码（57 页，主包 + shop/agent/staff 三个分包） |
+| `miniprogram/` | 小程序源码（58 页，主包 + shop/agent/staff 三个分包） |
 | `cloudfunctions/`、`cloudbase/migrations/` | 业务处理器与 PostgreSQL 迁移，云函数版与 VPS 版共用 |
 | `vps/` | VPS 版：Fastify、自建 PostgreSQL、私有附件和 Linux 服务配置 |
 | `server/` | Fastify + MySQL 后端（旧版，仅旧测试服务器使用） |

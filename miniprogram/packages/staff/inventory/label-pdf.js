@@ -1,6 +1,7 @@
 const patterns = require('./vendor/jsbarcode-code128');
 const { encodeDeviceLabel } = require('../../../utils/device-label-code');
 const { money } = require('../../../utils/format');
+const { SIZE_OPTIONS } = require('./label-template-config');
 
 // 60 × 40 毫米标签，按 203 DPI 热敏标签机出图：文字为 12 像素/毫米位图，条形码为对齐打印点的矢量。
 const W = 60;
@@ -55,9 +56,47 @@ function plainText(value) {
   return value === undefined || value === null ? '' : String(value).trim();
 }
 
-/** 在 720 × 480 画布上按样式排版文字与分隔线，返回条形码位置（毫米，左上为原点）。 */
+/** 一格内容：按格子里的顺序拼接字段，字段之间空两格。 */
+function cellText(label, cell, config, brandName) {
+  const prefixed = (key, value) => (config.prefixes[key] ? `${config.prefixes[key]}:${value}` : value);
+  const parts = cell.fields.map((key) => {
+    switch (key) {
+      case 'brand': return plainText(brandName);
+      case 'model': return plainText(label.name);
+      case 'capacity': return [plainText(label.ram), plainText(label.storage)].filter(Boolean).join('+');
+      case 'color': return plainText(label.color);
+      case 'grade': return plainText(label.grade);
+      case 'version': return plainText(label.version);
+      case 'text': return plainText(cell.text);
+      case 'battery': {
+        const value = plainText(label.battery).replace(/%$/, '');
+        return value ? prefixed('battery', value + '%') : '';
+      }
+      case 'warranty': {
+        const value = plainText(label.shopWarranty);
+        return value ? prefixed('warranty', value + '天') : '';
+      }
+      case 'system': {
+        const value = plainText(label.system);
+        return value ? prefixed('system', value) : '';
+      }
+      case 'wholesale':
+      case 'retail': {
+        const amount = label[key];
+        if (amount === undefined && key === 'wholesale') throw new Error('当前账号无权查看批发价，不能按此样式打印');
+        const value = '¥' + (amount === null || amount === undefined ? '—' : money(amount).replace(/,/g, ''));
+        return config.prefixes[key] ? `${config.prefixes[key]}: ${value}` : value;
+      }
+      default: return '';
+    }
+  });
+  return parts.filter(Boolean).join('  ');
+}
+
+/** 在 720 × 480 画布上按布局从上到下排版文字与分隔线，返回条形码位置（毫米，左上为原点）。 */
 function layoutLabel(ctx, label, config, brandName) {
   const k = FONT_SCALE[config.fontSize] || 1;
+  const sizes = Object.fromEntries(SIZE_OPTIONS.map(option => [option.value, option]));
   const right = W - MARGIN;
   const width = W - MARGIN * 2;
   const ops = [];
@@ -76,7 +115,7 @@ function layoutLabel(ctx, label, config, brandName) {
     }
     return line;
   };
-  // 一行左、中、右三段，按同一基线对齐。三段都有时各占三分之一；只有左右时左段用右段剩余宽度。
+  // 一行左、中、右三格，按同一基线对齐。三格都有时各占三分之一；只有左右时左格用右格剩余宽度。
   const row = (height, cells) => {
     const baseline = y + height * 0.82;
     const has = cell => cell && cell.text;
@@ -85,7 +124,7 @@ function layoutLabel(ctx, label, config, brandName) {
     const sides = has(cells.left) || has(cells.right);
     let rightWidth = 0;
     if (has(cells.right)) {
-      const max = center ? third : width / 2;
+      const max = center ? third : (has(cells.left) ? width / 2 : width);
       rightWidth = Math.min(measure(cells.right.text, cells.right.size, cells.right.bold), max);
       ops.push({ ...cells.right, x: right, baseline, align: 'right', max });
     }
@@ -97,59 +136,48 @@ function layoutLabel(ctx, label, config, brandName) {
     y += height;
   };
 
-  if (config.showBrand && brandName) row(3.2 * k, { left: { text: brandName, size: 2.6 * k, bold: true } });
-  const warranty = config.showWarranty && plainText(label.shopWarranty) ? `店保:${plainText(label.shopWarranty)}天` : '';
-  if ((config.showModel && label.name) || warranty) {
-    row(5 * k, {
-      left: { text: config.showModel ? plainText(label.name) : '', size: 4.1 * k, bold: true },
-      right: { text: warranty, size: 3 * k, bold: true }
-    });
+  // 先算出每行实际内容：没有内容的文字行不占位，分隔线只出现在两段内容之间。
+  const blocks = [];
+  let barcodeInfo = null;
+  for (const item of config.rows) {
+    if (item.type === 'text') {
+      const cells = {};
+      let height = 0;
+      for (const cell of item.cells) {
+        const text = cellText(label, cell, config, brandName);
+        if (!text) continue;
+        const size = sizes[cell.size] || sizes.m;
+        cells[cell.align] = { text, size: size.font * k, bold: true };
+        height = Math.max(height, size.height * k);
+      }
+      if (height) blocks.push({ type: 'text', cells, height });
+    } else if (item.type === 'divider') {
+      if (blocks.length && blocks[blocks.length - 1].type !== 'divider') blocks.push({ type: 'divider', height: 1.3 });
+    } else if (item.type === 'barcode' && !barcodeInfo) {
+      barcodeInfo = labelBarcode(label);
+      blocks.push({ type: 'barcode', codeTextHeight: item.showText && barcodeInfo.text ? 3 : 0, text: barcodeInfo.text });
+    }
   }
-  const capacity = config.showCapacity ? [plainText(label.ram), plainText(label.storage)].filter(Boolean).join('+') : '';
-  const specs = [capacity, config.showColor ? plainText(label.color) : '', config.showGrade ? plainText(label.grade) : '']
-    .filter(Boolean).join('  ');
-  const batteryValue = plainText(label.battery).replace(/%$/, '');
-  const battery = config.showBattery && batteryValue ? `电池:${batteryValue}%` : '';
-  if (specs || battery) row(4.4 * k, { left: { text: specs, size: 3.2 * k, bold: true }, right: { text: battery, size: 3 * k, bold: true } });
-  const lines = [];
-  if (config.showDivider && y > 2) {
-    y += 0.5;
-    lines.push({ y, height: 0.35 });
-    y += 0.8;
-  }
+  while (blocks.length && blocks[blocks.length - 1].type === 'divider') blocks.pop();
 
-  const barcodeInfo = config.showBarcode ? labelBarcode(label) : null;
-  const codeTextHeight = barcodeInfo && config.showCodeText && barcodeInfo.text ? 3 : 0;
-  let priceText = '';
-  if (config.price !== 'none') {
-    const amount = config.price === 'wholesale' ? label.wholesale : label.retail;
-    if (amount === undefined && config.price === 'wholesale') throw new Error('当前账号无权查看批发价，不能按此样式打印');
-    priceText = `${config.priceLabel}: ¥${amount === null || amount === undefined ? '—' : money(amount).replace(/,/g, '')}`;
-  }
-  const priceHeight = priceText ? 6.6 * k : 0;
-  const system = config.showSystem && plainText(label.system) ? `${config.systemLabel}:${plainText(label.system)}` : '';
-  const version = config.showVersion ? plainText(label.version) : '';
-  const bottomHeight = system || version || config.customText ? 4 * k : 0;
-  const rest = H - 1.4 - y - codeTextHeight - priceHeight - bottomHeight;
+  const fixed = blocks.reduce((sum, block) => sum + (block.type === 'barcode' ? block.codeTextHeight + 0.6 : block.height), 0);
+  const rest = H - 1.4 - y - fixed;
+  const lines = [];
   let barcode = null;
-  if (barcodeInfo) {
-    const height = Math.min(9, rest - 0.6);
-    if (height < 5) throw new Error('标签内容太多，请减少显示项或调小字号');
-    barcode = placeBarcode(code128(barcodeInfo.value), y + 0.3, height);
-    y += height + 0.6;
-    if (codeTextHeight) row(codeTextHeight, { center: { text: barcodeInfo.text, size: 2.5, bold: false } });
-  } else if (rest < 0) {
-    throw new Error('标签内容太多，请减少显示项或调小字号');
-  } else {
-    y += Math.min(rest, 3);
-  }
-  if (priceText) row(priceHeight, { center: { text: priceText, size: 5.4 * k, bold: true } });
-  if (bottomHeight) {
-    row(bottomHeight, {
-      left: { text: version, size: 3 * k, bold: true },
-      center: { text: config.customText, size: 3 * k, bold: true },
-      right: { text: system, size: 3 * k, bold: true }
-    });
+  if (barcodeInfo && Math.min(9, rest) < 5) throw new Error('标签内容太多，请减少行数、内容或调小字号');
+  if (!barcodeInfo && rest < 0) throw new Error('标签内容太多，请减少行数、内容或调小字号');
+  for (const block of blocks) {
+    if (block.type === 'text') {
+      row(block.height, block.cells);
+    } else if (block.type === 'divider') {
+      lines.push({ y: y + 0.5, height: 0.35 });
+      y += block.height;
+    } else {
+      const height = Math.min(9, rest);
+      barcode = placeBarcode(code128(barcodeInfo.value), y + 0.3, height);
+      y += height + 0.6;
+      if (block.codeTextHeight) row(block.codeTextHeight, { center: { text: block.text, size: 2.5, bold: false } });
+    }
   }
 
   // 剩余空间上下均分，内容整体垂直居中。
@@ -266,4 +294,4 @@ async function writeLabelsPdf(labels, brandName, config, { fileName = '设备标
   return filePath;
 }
 
-module.exports = { BATCH_LIMIT, code128, labelBarcode, layoutLabel, renderLabelPreview, makePdf, writeLabelsPdf };
+module.exports = { BATCH_LIMIT, code128, labelBarcode, cellText, layoutLabel, renderLabelPreview, makePdf, writeLabelsPdf };

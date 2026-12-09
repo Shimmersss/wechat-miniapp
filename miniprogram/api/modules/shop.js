@@ -6,7 +6,7 @@
 const { http } = require('../../utils/request');
 
 module.exports = {
-  /** 首页：banner、当前在售现货数、品牌筛选项 */
+  /** 首页：当前在售现货数、品牌筛选项、老板设置的自定义内容 blocks（文字/图片，图片为签名地址 imageUrl） */
   home: () => http.get('/shop/home', undefined, { optionalSession: true }),
   /**
    * 商品列表 { keyword, brand, category, modelId, condition(used|new), grade, priceMin, priceMax, batteryMin, sort(price_asc|price_desc), page, pageSize } → { list, total }

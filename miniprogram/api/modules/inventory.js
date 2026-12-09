@@ -33,6 +33,10 @@ module.exports = {
   saveShopSort: (data) => http.put('/shop-sort', data),
   /** 替换置顶设备列表（按先后，最多 20 台） { unitIds } → { pinned } */
   saveShopPins: (unitIds) => http.put('/shop-sort/pins', { unitIds }),
+  /** 顾客端首页自定义内容（仅老板） → { config: { blocks }, version }；图片块附带签名地址 imageUrl（图片已删除时为空） */
+  shopHome: () => http.get('/shop-home'),
+  /** 保存首页内容 { config: { blocks }, version } → { config, version }；图片块只提交 fileId */
+  saveShopHome: (data) => http.put('/shop-home', data, { loading: true }),
   /** 复检用入库时模板快照 → { fields, values, hiddenKeys, templateVersion, inspectionVersion }；不返回原始模板/供应商 */
   recheckForm: (id) => http.get(`/units/${id}/recheck-form`),
   /** { result:'pass'|'fail', reason, inspectionVersion, attributes:仅改动字段 } → 最新员工单机视图；型号/串码/货源不可修改 */

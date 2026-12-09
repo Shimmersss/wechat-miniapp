@@ -11,7 +11,7 @@ const PROFILES = {
 };
 
 function purposeProfile(purpose) {
-  if (purpose === 'unit' || purpose === 'unit_poster') return PROFILES.unit;
+  if (purpose === 'unit' || purpose === 'unit_poster' || purpose === 'shop_home') return PROFILES.unit;
   if (purpose === 'repair_appearance' || purpose.startsWith('loan')) return PROFILES.appearance;
   return PROFILES.receipt;
 }

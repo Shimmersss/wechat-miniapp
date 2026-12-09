@@ -56,6 +56,7 @@ module.exports = {
   LOAN_EDIT: '/packages/staff/loans/edit',
   SHARE: '/packages/staff/share/index',
   SHOP_SORT: '/packages/staff/shop-sort/index',
+  SHOP_HOME: '/packages/staff/shop-home/index',
   AGENT_REVIEW: '/packages/staff/agents/review',
   AGENT_SETTLEMENT: '/packages/staff/agents/settlement',
   AGENT_ORDERS_ADMIN: '/packages/staff/agents/orders',

@@ -1,3 +1,13 @@
+<template name="home-block">
+  <view wx:if="{{block.type === 'text'}}" class="home-block home-text {{block.tone === 'accent' ? 'accent' : ''}}">
+    <view wx:if="{{block.title}}" class="home-text-title">{{block.title}}</view>
+    <text class="home-text-body" user-select="{{true}}">{{block.body}}</text>
+  </view>
+  <view wx:else class="home-block home-image">
+    <image class="home-image-img" src="{{block.imageUrl}}" mode="widthFix" lazy-load="{{true}}" data-url="{{block.imageUrl}}" bindtap="onBlockImage" />
+    <view wx:if="{{block.caption}}" class="home-image-caption">{{block.caption}}</view>
+  </view>
+</template>
 <theme-shell>
 <view class="container has-tabbar home">
   <view class="search-sticky">
@@ -7,6 +17,7 @@
   <view wx:if="{{scoped}}" class="notice">当前查看分享内商品<button class="btn btn-line btn-sm" bindtap="onBrowseAll">浏览全部现货</button></view>
 
   <block wx:else>
+    <block wx:for="{{homeBlocks}}" wx:for-item="block" wx:key="id"><template wx:if="{{block.position === 'top'}}" is="home-block" data="{{block}}" /></block>
     <swiper class="brand-swiper" current="{{tilePage}}" bindchange="onTilePage">
       <swiper-item wx:for="{{tilePages}}" wx:for-item="pageItem" wx:key="index">
         <view class="brand-grid">
@@ -23,6 +34,7 @@
     <view wx:if="{{tilePages.length > 1}}" class="brand-dots">
       <view wx:for="{{tilePages}}" wx:key="index" class="brand-dot {{tilePage === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onTileDot"></view>
     </view>
+    <block wx:for="{{homeBlocks}}" wx:for-item="block" wx:key="id"><template wx:if="{{block.position === 'middle'}}" is="home-block" data="{{block}}" /></block>
   </block>
 
   <view id="filter-anchor"></view>

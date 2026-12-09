@@ -61,6 +61,7 @@
         "loans/edit",
         "share/index",
         "shop-sort/index",
+        "shop-home/index",
         "agents/review",
         "agents/settlement",
         "agents/orders",

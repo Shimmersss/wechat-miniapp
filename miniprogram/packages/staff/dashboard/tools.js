@@ -17,6 +17,7 @@ const TOOLS = [
   { key: 'loans', text: '出借借入', url: ROUTES.LOANS, perm: PERM.LOAN_MANAGE },
   { key: 'share', text: '分渠道分享', url: ROUTES.SHARE, perm: PERM.SHARE },
   { key: 'shopSort', text: '商城排序', url: ROUTES.SHOP_SORT, perm: PERM.SHARE, roles: ['boss'] },
+  { key: 'shopHome', text: '首页内容', url: ROUTES.SHOP_HOME, perm: PERM.SHARE, roles: ['boss'] },
   { key: 'template', text: '型号模板', url: ROUTES.TEMPLATES, perm: PERM.TEMPLATE_MANAGE },
   { key: 'agentReview', text: '代理审核', url: ROUTES.AGENT_REVIEW, perm: PERM.AGENT_REVIEW },
   { key: 'agentOrders', text: '代理订单', url: ROUTES.AGENT_ORDERS_ADMIN, perm: [PERM.AGENT_REVIEW, PERM.SALES_CREATE] },

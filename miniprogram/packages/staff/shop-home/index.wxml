@@ -1,0 +1,74 @@
+<theme-shell>
+<view class="container">
+  <view wx:if="{{loading}}" class="notice">正在加载首页内容…</view>
+  <view wx:elif="{{error}}" class="card">
+    <view class="small">{{error}}</view>
+    <button wx:if="{{user.role === 'boss'}}" class="btn btn-soft btn-sm mt" bindtap="load">重试</button>
+  </view>
+  <block wx:elif="{{loaded}}">
+    <view class="card">
+      <view class="row"><text class="h3 flex-1">首页自定义内容</text><text class="tiny muted">{{blocks.length}}/{{limits.blocks}}</text></view>
+      <view class="tiny muted mt-sm mb">可放文字（公告、营业时间、活动说明）或图片（活动海报、门店照片）。同一位置按列表先后显示；关闭后暂不显示但保留内容。保存后顾客重新打开首页即可看到。</view>
+
+      <view wx:for="{{blocks}}" wx:key="id" class="sh-block {{item.enabled ? '' : 'off'}}">
+        <view class="row" data-index="{{index}}" bindtap="onSelect">
+          <view class="sh-order">{{index + 1}}</view>
+          <image wx:if="{{item.type === 'image' && item.imageUrl}}" class="sh-thumb" src="{{item.imageUrl}}" mode="aspectFill" />
+          <view class="flex-1 sh-min">
+            <view class="small sh-line">{{item.type === 'image' ? (item.caption || '图片') : (item.title || item.body || '文字（未填写）')}}</view>
+            <view class="tiny muted">{{item.type === 'image' ? '图片' : '文字'}} · {{positionLabels[item.position]}}{{item.enabled ? '' : ' · 已关闭'}}</view>
+          </view>
+          <text class="tiny muted">{{active === index ? '收起' : '编辑'}}</text>
+        </view>
+
+        <view wx:if="{{active === index}}" class="sh-body">
+          <block wx:if="{{item.type === 'text'}}">
+            <view class="field">
+              <view class="field-label">标题（选填，最多 {{limits.title}} 字）</view>
+              <input class="input" value="{{item.title}}" maxlength="{{limits.title}}" placeholder="例如：营业时间" data-index="{{index}}" data-key="title" bindinput="onInput" />
+            </view>
+            <view class="field">
+              <view class="field-label">正文（最多 {{limits.body}} 字）</view>
+              <textarea class="textarea" value="{{item.body}}" maxlength="{{limits.body}}" placeholder="例如：每天 10:00–21:00，到店可现场验机" data-index="{{index}}" data-key="body" bindinput="onInput" />
+            </view>
+            <view class="field-label">样式</view>
+            <view class="chips mb">
+              <view wx:for="{{toneOptions}}" wx:for-item="opt" wx:key="value" class="chip {{item.tone === opt.value ? 'active' : ''}}" data-index="{{index}}" data-key="tone" data-value="{{opt.value}}" bindtap="onPick">{{opt.label}}</view>
+            </view>
+          </block>
+          <block wx:else>
+            <view class="sh-image-box">
+              <image wx:if="{{item.imageUrl}}" class="sh-image" src="{{item.imageUrl}}" mode="widthFix" />
+              <view wx:else class="tiny muted sh-missing">图片已失效，请换一张</view>
+            </view>
+            <button class="btn btn-soft btn-sm mt-sm" data-index="{{index}}" bindtap="onReplaceImage" disabled="{{uploading || saving}}">换一张图片</button>
+            <view class="field mt-sm">
+              <view class="field-label">图片说明（选填，最多 {{limits.caption}} 字，显示在图片下方）</view>
+              <input class="input" value="{{item.caption}}" maxlength="{{limits.caption}}" data-index="{{index}}" data-key="caption" bindinput="onInput" />
+            </view>
+          </block>
+          <view class="field-label">显示位置</view>
+          <view class="chips mb">
+            <view wx:for="{{positionOptions}}" wx:for-item="opt" wx:key="value" class="chip {{item.position === opt.value ? 'active' : ''}}" data-index="{{index}}" data-key="position" data-value="{{opt.value}}" bindtap="onPick">{{opt.label}}</view>
+          </view>
+          <view class="chips"><view class="chip {{item.enabled ? 'active' : ''}}" data-index="{{index}}" bindtap="onToggle">{{item.enabled ? '显示中' : '已关闭'}}</view></view>
+          <view class="sh-moves mt">
+            <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMove" disabled="{{index === 0}}">上移</button>
+            <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMove" disabled="{{index === blocks.length - 1}}">下移</button>
+            <button class="btn btn-line btn-sm" data-index="{{index}}" bindtap="onRemove">删除</button>
+          </view>
+        </view>
+      </view>
+      <empty-state wx:if="{{!blocks.length}}" text="还没有自定义内容" />
+      <view class="sh-add mt">
+        <button class="btn btn-soft btn-sm" bindtap="onAddText" disabled="{{saving || blocks.length >= limits.blocks}}">+ 文字</button>
+        <button class="btn btn-soft btn-sm" bindtap="onAddImage" loading="{{uploading}}" disabled="{{uploading || saving || blocks.length >= limits.blocks}}">+ 图片</button>
+      </view>
+    </view>
+    <view class="footer-space"></view>
+  </block>
+</view>
+<view wx:if="{{loaded}}" class="footer-bar">
+  <button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{saving || uploading || !dirty}}">保存并发布</button>
+</view>
+</theme-shell>

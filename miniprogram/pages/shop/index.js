@@ -5,7 +5,7 @@ const channel=require('../../utils/channel');
 const {ROUTES}=require('../../utils/router');
 const {EMPTY_FILTERS,brandTiles,applyBrandTile,toQuery}=require('../../utils/shop-filter');
 createPage({
- data:{tilePages:brandTiles(brandAssetsBaseUrl),brandImagesReady:{},tilePage:0,filters:EMPTY_FILTERS,filterRaised:false,list:[],page:1,hasMore:true,loading:false,error:'',scoped:false},
+ data:{homeBlocks:[],tilePages:brandTiles(brandAssetsBaseUrl),brandImagesReady:{},tilePage:0,filters:EMPTY_FILTERS,filterRaised:false,list:[],page:1,hasMore:true,loading:false,error:'',scoped:false},
  onLoad(){wx.setNavigationBarTitle({title:brand.name});this._context=channel.getHeaderValue();return this.refresh();},
  onShow(){const source=channel.getHeaderValue();if(source!==this._context){this._context=source;this._units=(this._units||0)+1;this.setData({loading:false,filters:EMPTY_FILTERS,list:[]});return this.refresh();}},
  onHide(){const filter=this.selectComponent('#filter');if(filter)filter.close();},
@@ -13,8 +13,10 @@ createPage({
  onPullDownRefresh(){return this.refresh().finally(()=>wx.stopPullDownRefresh());},
  refresh(){this.setData({error:'',scoped:!!channel.getHeaderValue()});return Promise.all([this.loadHome(),this.loadUnits(true)]);},
  onReachBottom(){if(this.data.hasMore)this.loadUnits(false);},
- /** 首页入口为固定常量；这里只确认首页接口可用（分享失效等错误要提示） */
- async loadHome(){const revision=this._home=(this._home||0)+1;try{await api.shop.home();}catch(e){if(revision===this._home)this.setData({error:e.message});}},
+ /** 首页入口为固定常量；首页接口返回老板设置的自定义内容，并确认接口可用（分享失效等错误要提示） */
+ async loadHome(){const revision=this._home=(this._home||0)+1;try{const r=await api.shop.home();if(revision===this._home)this.setData({homeBlocks:Array.isArray(r&&r.blocks)?r.blocks:[]});}catch(e){if(revision===this._home)this.setData({error:e.message});}},
+ /** 首页图片点击放大，可左右切换同一页的其他图片 */
+ onBlockImage(e){const urls=this.data.homeBlocks.filter(b=>b.type==='image'&&b.imageUrl).map(b=>b.imageUrl);if(urls.length)wx.previewImage({current:e.currentTarget.dataset.url,urls});},
  async loadUnits(reset){
  if(this.data.loading&&!reset)return;
  const revision=this._units=(this._units||0)+1,page=reset?1:this.data.page+1;

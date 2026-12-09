@@ -188,6 +188,65 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal((await sharp(preview.rawPayload).metadata()).width, 360);
   });
 
+  await t.test("标签自定义布局与顾客端首页自定义内容", async () => {
+    const template = await call("GET", "/label-template", {}, boss.token);
+    const layout = {
+      layout: 2, paper: "60x40", fontSize: "standard",
+      prefixes: { battery: "电池", warranty: "店保", wholesale: "批发价", retail: "零售价", system: "" },
+      rows: [
+        { type: "text", cells: [
+          { align: "right", size: "s", fields: ["text"], text: " 柜台A " },
+          { align: "left", size: "l", fields: ["model", "capacity"], text: "" },
+        ] },
+        { type: "divider" },
+        { type: "barcode", showText: true },
+        { type: "text", cells: [{ align: "center", size: "xl", fields: ["retail"], text: "忽略" }] },
+      ],
+    };
+    const saved = await call("PUT", "/label-template", { config: layout, version: template.version }, boss.token);
+    assert.equal(saved.config.rows[0].cells[0].text, "柜台A");
+    assert.equal(saved.config.rows[3].cells[0].text, "");
+    assert.equal((await call("GET", "/label-template", {}, boss.token)).version, saved.version);
+    await call("PUT", "/label-template", { config: layout, version: saved.version }, sales.token, 403);
+    await call("PUT", "/label-template", { config: layout, version: template.version }, boss.token, 409);
+    await call("PUT", "/label-template", { config: { showBrand: true }, version: saved.version }, boss.token, 400);
+    const sameAlign = structuredClone(layout);
+    sameAlign.rows[0].cells[1].align = "right";
+    await call("PUT", "/label-template", { config: sameAlign, version: saved.version }, boss.token, 400);
+    const twoBarcodes = { ...layout, rows: [...layout.rows, { type: "barcode", showText: false }] };
+    await call("PUT", "/label-template", { config: twoBarcodes, version: saved.version }, boss.token, 400);
+
+    const png = await sharp({ create: { width: 800, height: 400, channels: 3, background: "#d9a441" } }).png().toBuffer();
+    const banner = await upload(png, "public", { mediaType: "image", bizType: "shop_home" });
+    await call("GET", "/shop-home", {}, sales.token, 403);
+    const empty = await call("GET", "/shop-home", {}, boss.token);
+    assert.deepEqual(empty.config.blocks, []);
+    assert.deepEqual((await call("GET", "/shop/home")).blocks, []);
+    const blocks = [
+      { id: "txt1abc", type: "text", enabled: true, position: "top", title: " 营业时间 ", body: "每天 10:00–21:00\r\n\n\n\n欢迎到店验机", tone: "accent" },
+      { id: "img1abc", type: "image", enabled: true, position: "middle", fileId: banner.fileId, caption: "门店" },
+      { id: "off1abc", type: "text", enabled: false, position: "top", title: "", body: "暂不显示", tone: "plain" },
+    ];
+    const home = await call("PUT", "/shop-home", { config: { blocks }, version: empty.version }, boss.token);
+    assert.equal(home.config.blocks[0].title, "营业时间");
+    assert.equal(home.config.blocks[0].body, "每天 10:00–21:00\n\n欢迎到店验机");
+    assert.equal(new URL(home.config.blocks[1].imageUrl).origin, origin);
+    await call("PUT", "/shop-home", { config: { blocks }, version: empty.version }, boss.token, 409);
+    await call("PUT", "/shop-home", { config: { blocks }, version: home.version }, sales.token, 403);
+    const internalBlock = [{ ...blocks[1], fileId: internalImage.fileId }];
+    await call("PUT", "/shop-home", { config: { blocks: internalBlock }, version: home.version }, boss.token, 400);
+    const tooLong = [{ ...blocks[0], body: "字".repeat(301) }];
+    await call("PUT", "/shop-home", { config: { blocks: tooLong }, version: home.version }, boss.token, 400);
+    for (const token of [undefined, customer.token]) {
+      const shop = await call("GET", "/shop/home", {}, token);
+      assert.deepEqual(shop.blocks.map((block) => block.id), ["txt1abc", "img1abc"]);
+      const image = new URL(shop.blocks[1].imageUrl);
+      assert.deepEqual((await app.inject(image.pathname + image.search)).rawPayload, png);
+    }
+    const logs = await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE object_id IN ('shop-home', 'label-template')");
+    assert.ok(logs.rows[0].n >= 2);
+  });
+
   await t.test("采购作废、库存成本编辑、借还作废、收银退款与导出", async () => {
     const stock = (method, path, data, token = boss.token, expected) =>
       call(method, path, data, token, expected);

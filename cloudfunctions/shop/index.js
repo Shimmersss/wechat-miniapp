@@ -7,6 +7,7 @@ const { currentUser } = require("./shared/identity");
 const sharedChannel = require("./shared/shop-channel");
 const { SENSITIVE_FIELDS } = require("./shared/roles");
 const { expandBrandKey } = require("./shared/shop-brands");
+const { signBlocks } = require("./shared/shop-home");
 
 // 公开参数里永远不展示的字段（与 share-service.js publicView 一致）
 const FORBIDDEN = new Set([
@@ -179,11 +180,15 @@ async function home(ctx) {
     return sharedChannel.home(ctx, await currentUser(ctx));
   const user = await currentUser(ctx);
   const flag = user?.role === "peer" ? "sharePeer" : "showInShop";
-  const { count, brands } = await rpc("api_shop_home", { p_flag: flag });
+  const [{ count, brands }, blocks] = await Promise.all([
+    rpc("api_shop_home", { p_flag: flag }),
+    rpc("api_shop_home_blocks", {}),
+  ]);
   return {
     todayStock: Number(count),
     brands: [{ value: "all", label: "全部" }, ...brands],
     banners: [],
+    blocks: await signBlocks(blocks || []),
   };
 }
 

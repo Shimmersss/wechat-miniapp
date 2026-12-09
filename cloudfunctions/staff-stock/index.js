@@ -7,6 +7,7 @@ const { view, canSee } = require('./view');
 const { resolveFiles } = require('./files');
 const { normalizeLabelTemplate } = require('./shared/label-template');
 const { normalizeShopSort, normalizePins } = require('./shared/shop-sort');
+const { normalizeShopHome, signBlocks } = require('./shared/shop-home');
 // 每个内层数组表示一组可替代权限；外层数组中的每组都必须满足。
 const readModels=[PERM.TEMPLATE_MANAGE,PERM.INBOUND,PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE,PERM.INVENTORY_VIEW];
 const readTemplate=readModels.filter(p=>p!==PERM.INVENTORY_VIEW);
@@ -32,6 +33,16 @@ function add(method,path,action,permissions) {
         ? { config: normalizeShopSort(d.config), version: Number.isSafeInteger(d.version) && d.version >= 0 ? d.version : fail(400, '排序设置版本无效') }
         : op === 'pins' ? { unitIds: normalizePins(d.unitIds) } : null;
       return rpc('api_shop_sort', { p_action: op, p_data: data, p_user: user, p_request_id: ctx.requestId });
+    }
+    if (action === 'shopHome.get' || action === 'shopHome.save') {
+      if (user.role !== 'boss') fail(403, '仅老板账号可以设置首页内容');
+      const op = action.split('.')[1];
+      const data = op === 'save'
+        ? { config: normalizeShopHome(d.config), version: Number.isSafeInteger(d.version) && d.version >= 0 ? d.version : fail(400, '首页内容版本无效') }
+        : null;
+      const res = await rpc('api_shop_home_content', { p_action: op, p_data: data, p_user: user, p_request_id: ctx.requestId });
+      const blocks = Array.isArray(res.config?.blocks) ? res.config.blocks : [];
+      return { ...res, config: { blocks: await signBlocks(blocks, { keepMissing: true }) } };
     }
     if (action === 'labelTemplate.get' || action === 'labelTemplate.save') {
       if (action === 'labelTemplate.save' && user.role !== 'boss') fail(403, '仅老板账号可以修改标签样式');
@@ -105,6 +116,8 @@ add('PUT','/label-template','labelTemplate.save',[PERM.LABEL_PRINT]);
 add('GET','/shop-sort','shopSort.get',[PERM.SHARE]);
 add('PUT','/shop-sort','shopSort.save',[PERM.SHARE]);
 add('PUT','/shop-sort/pins','shopSort.pins',[PERM.SHARE]);
+add('GET','/shop-home','shopHome.get',[PERM.SHARE]);
+add('PUT','/shop-home','shopHome.save',[PERM.SHARE]);
 add('GET','/units/:id/recheck-form','units.recheckForm',[PERM.ACCEPTANCE,...inv]);
 add('POST','/units/:id/recheck','units.recheck',[PERM.ACCEPTANCE,...inv]);
 add('POST','/units/:id/restock','units.restock',[PERM.INBOUND,...inv]);
