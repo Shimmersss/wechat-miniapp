@@ -191,34 +191,30 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   await t.test("标签自定义布局与顾客端首页自定义内容", async () => {
     const template = await call("GET", "/label-template", {}, boss.token);
     const layout = {
-      layout: 3, paper: "60x40",
+      layout: 2, paper: "60x40", fontSize: "standard",
       prefixes: { battery: "电池", warranty: "店保", wholesale: "批发价", retail: "零售价", system: "" },
-      items: [
-        { id: "a1", kind: "text", x: 40.004, y: 2, w: 17.5, size: 3, align: "right", bold: true, fields: ["text"], text: " 柜台A " },
-        { id: "a2", kind: "text", x: 2.5, y: 2, w: 36, size: 4.1, align: "left", bold: true, fields: ["model", "capacity"], text: "" },
-        { id: "a3", kind: "line", x: 2.5, y: 8, w: 55 },
-        { id: "a4", kind: "barcode", y: 10, h: 9, showText: true },
-        { id: "a5", kind: "text", x: 2.5, y: 30, w: 55, size: 5.4, align: "center", bold: false, fields: ["retail"], text: "忽略" },
+      rows: [
+        { type: "text", cells: [
+          { align: "right", size: "s", fields: ["text"], text: " 柜台A " },
+          { align: "left", size: "l", fields: ["model", "capacity"], text: "" },
+        ] },
+        { type: "divider" },
+        { type: "barcode", showText: true },
+        { type: "text", cells: [{ align: "center", size: "xl", fields: ["retail"], text: "忽略" }] },
       ],
     };
     const saved = await call("PUT", "/label-template", { config: layout, version: template.version }, boss.token);
-    assert.equal(saved.config.items[0].text, "柜台A");
-    assert.equal(saved.config.items[0].x, 40);
-    assert.equal(saved.config.items[4].text, "");
+    assert.equal(saved.config.rows[0].cells[0].text, "柜台A");
+    assert.equal(saved.config.rows[3].cells[0].text, "");
     assert.equal((await call("GET", "/label-template", {}, boss.token)).version, saved.version);
     await call("PUT", "/label-template", { config: layout, version: saved.version }, sales.token, 403);
     await call("PUT", "/label-template", { config: layout, version: template.version }, boss.token, 409);
     await call("PUT", "/label-template", { config: { showBrand: true }, version: saved.version }, boss.token, 400);
-    const outside = structuredClone(layout);
-    outside.items[0].x = 45;
-    await call("PUT", "/label-template", { config: outside, version: saved.version }, boss.token, 400);
-    const tooLow = structuredClone(layout);
-    tooLow.items[3].y = 30;
-    await call("PUT", "/label-template", { config: tooLow, version: saved.version }, boss.token, 400);
-    const twoBarcodes = { ...layout, items: [...layout.items, { id: "a6", kind: "barcode", y: 20, h: 5, showText: false }] };
+    const sameAlign = structuredClone(layout);
+    sameAlign.rows[0].cells[1].align = "right";
+    await call("PUT", "/label-template", { config: sameAlign, version: saved.version }, boss.token, 400);
+    const twoBarcodes = { ...layout, rows: [...layout.rows, { type: "barcode", showText: false }] };
     await call("PUT", "/label-template", { config: twoBarcodes, version: saved.version }, boss.token, 400);
-    const duplicateId = { ...layout, items: [...layout.items, { ...layout.items[2] }] };
-    await call("PUT", "/label-template", { config: duplicateId, version: saved.version }, boss.token, 400);
 
     const png = await sharp({ create: { width: 800, height: 400, channels: 3, background: "#d9a441" } }).png().toBuffer();
     const banner = await upload(png, "public", { mediaType: "image", bizType: "shop_home" });

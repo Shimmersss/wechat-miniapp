@@ -1,7 +1,7 @@
 const patterns = require('./vendor/jsbarcode-code128');
 const { encodeDeviceLabel } = require('../../../utils/device-label-code');
 const { money } = require('../../../utils/format');
-const { LIMITS, textBaseline } = require('./label-template-config');
+const { SIZE_OPTIONS } = require('./label-template-config');
 
 // 60 × 40 毫米标签，按 203 DPI 热敏标签机出图：文字为 12 像素/毫米位图，条形码为对齐打印点的矢量。
 const W = 60;
@@ -12,6 +12,7 @@ const HEIGHT = H * PX;
 const DOT = 25.4 / 203;
 const MARGIN = 2.5;
 const BATCH_LIMIT = 50;
+const FONT_SCALE = { small: 0.9, standard: 1, large: 1.12 };
 
 /** Code 128：纯数字用 C 集（奇数位最后一位切 B 集），其余用 B 集。 */
 function code128(value) {
@@ -92,8 +93,14 @@ function cellText(label, cell, config, brandName) {
   return parts.filter(Boolean).join('  ');
 }
 
-/** 在 720 × 480 画布上按各元素坐标绘制文字与横线，返回条形码位置（毫米，左上为原点）。 */
+/** 在 720 × 480 画布上按布局从上到下排版文字与分隔线，返回条形码位置（毫米，左上为原点）。 */
 function layoutLabel(ctx, label, config, brandName) {
+  const k = FONT_SCALE[config.fontSize] || 1;
+  const sizes = Object.fromEntries(SIZE_OPTIONS.map(option => [option.value, option]));
+  const right = W - MARGIN;
+  const width = W - MARGIN * 2;
+  const ops = [];
+  let y = 2;
   const font = (size, bold) => `${bold ? 'bold ' : ''}${Math.round(size * PX)}px sans-serif`;
   const measure = (text, size, bold) => {
     ctx.font = font(size, bold);
@@ -108,25 +115,76 @@ function layoutLabel(ctx, label, config, brandName) {
     }
     return line;
   };
-  const ops = [];
-  const lines = [];
-  let barcode = null;
-  for (const item of config.items) {
-    if (item.kind === 'text') {
-      const text = cellText(label, item, config, brandName);
-      if (!text) continue;
-      const x = item.align === 'left' ? item.x : item.align === 'center' ? item.x + item.w / 2 : item.x + item.w;
-      ops.push({ text, size: item.size, bold: item.bold, x, baseline: textBaseline(item.y, item.size), align: item.align, max: item.w });
-    } else if (item.kind === 'line') {
-      lines.push(item);
-    } else if (item.kind === 'barcode' && !barcode) {
-      const info = labelBarcode(label);
-      barcode = placeBarcode(code128(info.value), item.y, item.h);
-      if (item.showText && info.text) {
-        ops.push({ text: info.text, size: 2.5, bold: false, x: W / 2, baseline: item.y + item.h + 2.76, align: 'center', max: W - MARGIN * 2 });
+  // 一行左、中、右三格，按同一基线对齐。三格都有时各占三分之一；只有左右时左格用右格剩余宽度。
+  const row = (height, cells) => {
+    const baseline = y + height * 0.82;
+    const has = cell => cell && cell.text;
+    const third = width / 3 - 0.6;
+    const center = has(cells.center) ? cells.center : null;
+    const sides = has(cells.left) || has(cells.right);
+    let rightWidth = 0;
+    if (has(cells.right)) {
+      const max = center ? third : (has(cells.left) ? width / 2 : width);
+      rightWidth = Math.min(measure(cells.right.text, cells.right.size, cells.right.bold), max);
+      ops.push({ ...cells.right, x: right, baseline, align: 'right', max });
+    }
+    if (center) ops.push({ ...center, x: W / 2, baseline, align: 'center', max: sides ? third : width });
+    if (has(cells.left)) {
+      const max = center ? third : width - (rightWidth ? rightWidth + 1.2 : 0);
+      ops.push({ ...cells.left, x: MARGIN, baseline, align: 'left', max });
+    }
+    y += height;
+  };
+
+  // 先算出每行实际内容：没有内容的文字行不占位，分隔线只出现在两段内容之间。
+  const blocks = [];
+  let barcodeInfo = null;
+  for (const item of config.rows) {
+    if (item.type === 'text') {
+      const cells = {};
+      let height = 0;
+      for (const cell of item.cells) {
+        const text = cellText(label, cell, config, brandName);
+        if (!text) continue;
+        const size = sizes[cell.size] || sizes.m;
+        cells[cell.align] = { text, size: size.font * k, bold: true };
+        height = Math.max(height, size.height * k);
       }
+      if (height) blocks.push({ type: 'text', cells, height });
+    } else if (item.type === 'divider') {
+      if (blocks.length && blocks[blocks.length - 1].type !== 'divider') blocks.push({ type: 'divider', height: 1.3 });
+    } else if (item.type === 'barcode' && !barcodeInfo) {
+      barcodeInfo = labelBarcode(label);
+      blocks.push({ type: 'barcode', codeTextHeight: item.showText && barcodeInfo.text ? 3 : 0, text: barcodeInfo.text });
     }
   }
+  while (blocks.length && blocks[blocks.length - 1].type === 'divider') blocks.pop();
+
+  const fixed = blocks.reduce((sum, block) => sum + (block.type === 'barcode' ? block.codeTextHeight + 0.6 : block.height), 0);
+  const rest = H - 1.4 - y - fixed;
+  const lines = [];
+  let barcode = null;
+  if (barcodeInfo && Math.min(9, rest) < 5) throw new Error('标签内容太多，请减少行数、内容或调小字号');
+  if (!barcodeInfo && rest < 0) throw new Error('标签内容太多，请减少行数、内容或调小字号');
+  for (const block of blocks) {
+    if (block.type === 'text') {
+      row(block.height, block.cells);
+    } else if (block.type === 'divider') {
+      lines.push({ y: y + 0.5, height: 0.35 });
+      y += block.height;
+    } else {
+      const height = Math.min(9, rest);
+      barcode = placeBarcode(code128(barcodeInfo.value), y + 0.3, height);
+      y += height + 0.6;
+      if (block.codeTextHeight) row(block.codeTextHeight, { center: { text: block.text, size: 2.5, bold: false } });
+    }
+  }
+
+  // 剩余空间上下均分，内容整体垂直居中。
+  const shift = Math.max(0, (H - 1.4 - y) / 2);
+  ops.forEach(op => { op.baseline += shift; });
+  lines.forEach(line => { line.y += shift; });
+  if (barcode) barcode.y += shift;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.fillStyle = '#000';
@@ -138,18 +196,8 @@ function layoutLabel(ctx, label, config, brandName) {
     ctx.fillText(text, op.x * PX, op.baseline * PX);
   }
   ctx.textAlign = 'left';
-  for (const line of lines) ctx.fillRect(line.x * PX, line.y * PX, line.w * PX, LIMITS.line * PX);
+  for (const line of lines) ctx.fillRect(MARGIN * PX, line.y * PX, width * PX, line.height * PX);
   return barcode;
-}
-
-/** 条形码在标签上的水平范围（毫米），编辑页画拖动框用；无法生成时按 45 毫米居中估算。 */
-function barcodeSpan(label) {
-  try {
-    const code = placeBarcode(code128(labelBarcode(label).value), 0, 1);
-    return { x: code.x, w: code.modules * code.dots * DOT };
-  } catch (_) {
-    return { x: (W - 45) / 2, w: 45 };
-  }
 }
 
 /** 预览：同一排版加位图条形码，返回 PNG 数据地址。 */
@@ -246,4 +294,4 @@ async function writeLabelsPdf(labels, brandName, config, { fileName = '设备标
   return filePath;
 }
 
-module.exports = { BATCH_LIMIT, code128, labelBarcode, barcodeSpan, cellText, layoutLabel, renderLabelPreview, makePdf, writeLabelsPdf };
+module.exports = { BATCH_LIMIT, code128, labelBarcode, cellText, layoutLabel, renderLabelPreview, makePdf, writeLabelsPdf };
