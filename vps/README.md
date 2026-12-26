@@ -64,7 +64,7 @@ npm --prefix vps run doctor -- --strict
 ## 备份与升级
 
 - 启用 [维护 timer](deploy/erp-maintenance.timer) 和 [对应 unit](deploy/erp-maintenance.service)。每十分钟推进原有增量备份、过期附件清理与代理订单解锁。手动运行 `npm --prefix vps run maintenance`。维护脚本仅由本机执行。
-- 每日业务备份的分片、清单和媒体与业务库位于同一个 PostgreSQL。使用 PostgreSQL 管理员执行 [备份账号授权](sql/grant-backup.sql)，设置 `erp_backup` 的独立密码。用该只读账号通过 `pg_dump -Fc` 产生完整备份，并把副本保存到独立存储。用数据库管理员运行 `pg_restore --single-transaction --exit-on-error`，在独立空库演练恢复并保留对象所有者和授权。完整实例灾难恢复时先建立同名数据库角色，恢复后核对数据库权限、附件摘要和员工登录。
+- 增量副本与业务库在同一实例。按 [整库备份与隔离恢复](BACKUP.md) 配置独立只读账号和 GnuPG，使用 `backup` 生成加密归档、`backup:verify` 核实独立存储副本、`restore:test` 在空白演练库逐表核对。独立工具自检为 `npm --prefix vps run test:recovery`。
 - 更新代码后执行 `npm --prefix vps ci --omit=dev`、`npm --prefix vps run build`、`npm --prefix vps run migrate`，再重启 API。发布包必须配置真实 HTTPS 网关。生产库导入已有业务资料以及切换小程序入口需另行安排时间点与恢复验证。
 
 ## 验证
