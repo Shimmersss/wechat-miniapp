@@ -1,4 +1,6 @@
 {
-  "navigationBarTitleText": "搜索",
-  "enablePullDownRefresh": true
+  "navigationBarTitleText": "搜索现货",
+  "enablePullDownRefresh": true,
+  "onReachBottomDistance": 100,
+  "usingComponents": { "shop-filter": "/components/shop-filter/index" }
 }

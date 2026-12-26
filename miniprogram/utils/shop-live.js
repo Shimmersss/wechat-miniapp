@@ -24,9 +24,8 @@ function watch(page, stamp, reload, sharedUnit) {
     try {
       const result = await api.shop.availability(shareId);
       if (page._watch !== state) return;
-      const changed = sharedUnit
-        ? !result.items?.some(item => item.id === sharedUnit.id && item.price === sharedUnit.price)
-        : result.stamp !== stamp;
+      const changed = (stamp && result.stamp !== stamp) ||
+        (sharedUnit && !result.items?.some(item => item.id === sharedUnit.id && item.price === sharedUnit.price));
       if (changed) return reload();
       schedule(INTERVAL);
     } catch (error) {

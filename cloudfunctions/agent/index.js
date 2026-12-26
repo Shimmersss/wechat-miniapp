@@ -4,6 +4,7 @@ const { createHandler, rpc, fail, hash } = require("./shared/gateway");
 const { currentUser } = require("./shared/identity");
 const { prepare } = require("./shared/agent-input");
 const { view } = require("./shared/agent-view");
+const { shareStamp } = require("./shared/share-stamp");
 const { withBrand } = require("./shared/brand");
 const { resolveFiles, resolveThumbnails } = require("./shared/stock-files");
 const routes = [
@@ -120,9 +121,11 @@ exports.main = require("./shared/startup-timing")(
             ),
           },
         });
+        const stamp = a === "share.get" ? shareStamp(r) : null;
         if (a === "share.get" && String(d.thumbnails) === "true") await resolveThumbnails(r.units, u);
         else await resolveFiles(r, u);
         const v = view(a, r, u, d);
+        if (stamp) v.stamp = stamp;
         if (a === "share.copy")
           return {
             shareId: v.shareId,

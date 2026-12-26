@@ -1,26 +1,54 @@
 <theme-shell>
-<empty-state wx:if="{{error}}" text="{{error}}" action-text="重试" bind:action="load" />
-<empty-state wx:elif="{{loading && !categories.length}}" text="正在加载分类" />
-<empty-state wx:elif="{{!categories.length}}" text="暂无分类" />
-<view wx:else class="layout">
-  <scroll-view scroll-y class="side">
-    <view wx:for="{{categories}}" wx:key="value" class="side-item {{activeIndex === index ? 'active' : ''}}" data-index="{{index}}" bindtap="onCategoryTap">{{item.label}}</view>
-  </scroll-view>
-  <scroll-view scroll-y class="main">
-    <view class="chips mb">
-      <view class="chip {{condition === 'used' ? 'active' : ''}}" data-value="used" bindtap="onConditionTap">{{categories[activeIndex].identifierMode === 'imei' ? '二手机' : '二手'}}</view>
-      <view class="chip {{condition === 'new' ? 'active' : ''}}" data-value="new" bindtap="onConditionTap">{{categories[activeIndex].identifierMode === 'imei' ? '新机' : '全新'}}</view>
+<view class="container has-tabbar directory">
+  <view class="directory-top">
+    <view class="search-head">
+      <view class="search-link" bindtap="onSearch" aria-role="button">
+        <image src="/assets/icons/ui-search{{shopDark ? '-light' : ''}}.svg" />搜品牌、型号或容量
+      </view>
+      <view wx:if="{{!scoped}}" class="favorites" bindtap="onOpenFavorites" aria-role="button" aria-label="我的收藏">
+        <image src="/assets/icons/ui-heart{{shopDark ? '-light' : '-ink'}}.svg" />
+      </view>
     </view>
-    <block wx:for="{{categories[activeIndex].brands}}" wx:for-item="brand" wx:key="value">
-      <view class="brand-title">{{brand.label}}</view>
-      <block wx:for="{{brand.series}}" wx:for-item="series" wx:key="label">
-        <view class="series-title">{{series.label}}</view>
-        <view class="model-grid">
-          <view wx:for="{{series.models}}" wx:for-item="model" wx:key="name" class="model" data-id="{{model.id}}" data-name="{{model.name}}" bindtap="onModelTap">{{model.name}}</view>
-        </view>
-      </block>
-    </block>
-    <empty-state wx:if="{{categories.length && !categories[activeIndex].brands.length}}" text="该分类暂无现货" />
-  </scroll-view>
+    <scroll-view wx:if="{{categories.length > 1}}" class="kinds" scroll-x="{{true}}" show-scrollbar="{{false}}">
+      <view class="kind {{!category ? 'active' : ''}}" data-value="" bindtap="onCategoryTap">全部分类</view>
+      <view class="kind {{category === item.value ? 'active' : ''}}" wx:for="{{categories}}" wx:key="value" data-value="{{item.value}}" bindtap="onCategoryTap">{{item.label}}</view>
+    </scroll-view>
+  </view>
+  <view wx:if="{{categories.length}}" class="result-head row">
+    <view class="result-count"><text class="model-count num">{{models}}</text> 个型号 · {{total}} 款</view>
+    <view class="conditions">
+      <view class="condition {{condition === item.value ? 'on' : ''}}" wx:for="{{conditions}}" wx:key="value" data-value="{{item.value}}" bindtap="onConditionTap">{{item.label}}</view>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="directory-state">
+    <view class="failure">{{error}}</view><button class="btn btn-line" bindtap="load">重新加载</button>
+  </view>
+  <view wx:elif="{{!groups.length}}" class="directory-state">
+    <image src="/assets/icons/ui-grid{{shopDark ? '-light' : ''}}.svg" />
+    <view>{{loading ? '正在核对现货…' : condition ? '当前分类没有符合条件的设备' : '暂无在售设备'}}</view>
+    <button wx:if="{{condition && !loading}}" class="btn btn-line" data-value="" bindtap="onConditionTap">查看全部新旧</button>
+  </view>
+  <view wx:for="{{groups}}" wx:key="key" wx:for-item="group" class="brand-group">
+    <view class="group-head" bindtap="onGroup" data-index="{{index}}" aria-role="button">
+      <view class="group-art">
+        <image wx:if="{{group.icon}}" mode="aspectFit" src="{{group.icon}}" binderror="onIconError" data-index="{{index}}" data-key="{{group.key}}" />
+        <image wx:else class="generic" src="/assets/icons/ui-box-on{{shopDark ? '-light' : ''}}.svg" />
+      </view>
+      <view class="flex-1">
+        <view class="brand-label ellipsis">{{group.name}}</view>
+        <view class="category-label">{{group.categoryName}}</view>
+      </view>
+      <view class="group-total">查看 {{group.count}} 款<image src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <view class="series" wx:for="{{group.series}}" wx:key="label" wx:for-item="series">
+      <view wx:if="{{series.label && group.series.length > 1}}" class="series-label">{{series.label}}</view>
+      <view class="model-row" wx:for="{{series.models}}" wx:key="id" wx:for-item="model" data-id="{{model.id}}" data-name="{{model.name}}" bindtap="onModelTap" aria-role="button">
+        <text class="model-name flex-1">{{model.name}}</text>
+        <text class="model-units num">{{model.count}} 款</text>
+        <image src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
+      </view>
+    </view>
+  </view>
+  <compare-tray wx:if="{{!scoped}}" placement="tab" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
 </view>
 </theme-shell>

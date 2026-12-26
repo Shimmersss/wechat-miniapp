@@ -6,10 +6,10 @@ const EMPTY_FILTERS = { brand: '', brandKey: '', category: '', modelId: '', mode
 
 const PRICE_RANGES = [
   { label: '不限价格', min: '', max: '' },
-  { label: '2000以下', min: '', max: '1999' },
-  { label: '2000-3999', min: '2000', max: '3999' },
-  { label: '4000-5999', min: '4000', max: '5999' },
-  { label: '6000-7999', min: '6000', max: '7999' },
+  { label: '2000以下', min: '', max: '1999.99' },
+  { label: '2000-3999', min: '2000', max: '3999.99' },
+  { label: '4000-5999', min: '4000', max: '5999.99' },
+  { label: '6000-7999', min: '6000', max: '7999.99' },
   { label: '8000以上', min: '8000', max: '' }
 ];
 

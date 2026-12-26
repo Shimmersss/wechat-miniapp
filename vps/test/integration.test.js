@@ -328,6 +328,30 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       publicImages: publicImage ? [{ fileId: publicImage.fileId }] : [],
       receiptImages: internalImage ? [{ fileId: internalImage.fileId }] : [],
     });
+    await business.test("分享页使用相同的组合关键词、入口、目录与详情版本，撤销后停止显示", async () => {
+      const link = await stock("POST", "/share/links", { unitIds: [id], channel: "customer" });
+      const header = { "X-Channel": link.shareId };
+      const query = (key, input = {}, status = 200) =>
+        call("GET", "/shop/" + key, input, undefined, status, header);
+      const detail = await query("shares/" + link.shareId);
+      const cards = await query("units", { keyword: "iphone   256G", brandKey: "apple" });
+      assert.deepEqual(cards.list.map(r => r.id), [id]);
+      assert.ok(detail.stamp);
+      assert.equal(cards.stamp, detail.stamp);
+      assert.equal((await query("categories", { withStamp: true })).stamp, detail.stamp);
+      assert.equal((await query("availability")).stamp, detail.stamp);
+      assert.equal((await query("units/" + id)).stamp, detail.stamp);
+      assert.equal((await query("units", { brandKey: "other-phone" })).total, 0);
+      assert.equal((await query("units", { brandKey: "tablet" })).total, 0);
+      assert.equal((await query("units", { keyword: "iphone 512G" })).total, 0);
+      const count = await query("units", { countOnly: true });
+      assert.equal(count.total, 1);
+      assert.deepEqual(count.list, []);
+      await query("units", { brandKey: "invalid" }, 400);
+      assert.ok(!JSON.stringify(detail).includes(imei));
+      await stock("PATCH", "/share/links/" + link.shareId + "/revoke", { reason: "结束本次分享" });
+      await query("availability", {}, 404);
+    });
     const label = await stock("GET", `/units/${id}/label`, {});
     assert.equal(label.unitId, id);
     assert.equal(label.warrantyUntil, "2090-12-31");

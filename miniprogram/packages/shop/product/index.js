@@ -74,7 +74,7 @@ createPage({
         ...productInfo(unit), unit, id: unit.id, priceLabel: PRICE_LABEL[unit.priceType] || '', share, pane,
         current: Math.min(this.data.current, Math.max(0, (unit.images?.length || 0) - 1))
       });
-      live.watch(this, unit.stamp, () => this.load(), share ? unit : null);
+      live.watch(this, share?.stamp || unit.stamp, () => this.load(), share ? unit : null);
       if (!share) this.loadSimilar(unit, revision);
     } catch (e) {
       if (revision === this._revision) this.setData({

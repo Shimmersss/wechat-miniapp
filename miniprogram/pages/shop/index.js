@@ -8,6 +8,7 @@ const events = require('../../utils/events');
 const { snapshot, save } = require('../../utils/shop-snapshot');
 const channel = require('../../utils/channel');
 const { ROUTES } = require('../../utils/router');
+const { windowFor, resultPatch } = require('../../utils/shop-page');
 const { EMPTY_FILTERS, brandTiles, applyBrandTile, toQuery } = require('../../utils/shop-filter');
 
 // 门店未设置海报时，展示当前列表的实拍设备。首排之后取图，减少首屏重复。
@@ -37,10 +38,17 @@ createPage({
     const invalidate = () => {
       this._dirty = true;
       save('banners', null);
-      if (this._visible) this.refresh();
+      if (this._visible) this.refresh(true);
     };
-    this._offShop = ['auth:changed', 'business:changed'].map(name => events.on(name, invalidate));
+    this._offShop = events.on('business:changed', invalidate);
     return this.refresh();
+  },
+  onShopIdentityChanged() {
+    this._units++;
+    live.stop(this);
+    this._dirty = true;
+    this.setData({ list: [], spotlight: [], total: null, hasMore: false, page: 1 });
+    if (this._visible) return this.refresh();
   },
   onResize() { this.setData(titleLayout()); },
   onShow() {
@@ -53,7 +61,7 @@ createPage({
       this.setData({ filters: EMPTY_FILTERS, homeBlocks: [], homeSlide: 0, spotlight: [], list: [], total: null });
       return this.refresh();
     }
-    if (this._dirty || this._returning) return this.refresh();
+    if (this._dirty || this._returning) return this.refresh(true);
   },
   onHide() {
     live.hide(this);
@@ -64,17 +72,17 @@ createPage({
   onUnload() {
     live.hide(this);
     selection.detach(this);
-    this._offShop?.forEach(off => off());
+    this._offShop?.();
     this._units = (this._units || 0) + 1;
   },
   onPullDownRefresh() { return this.refresh().finally(() => wx.stopPullDownRefresh()); },
-  refresh() {
+  refresh(keepPosition = false) {
     this._dirty = false;
     this._returning = false;
     this.setData({ scoped: !!channel.getHeaderValue() });
-    return this.loadUnits(true);
+    return this.loadUnits(true, keepPosition === true);
   },
-  onReachBottom() { if (this.data.hasMore) this.loadUnits(false); },
+  onReachBottom() { if (this.data.hasMore && !this.data.error && !this.data.filterVisible) this.loadUnits(false); },
   applyBanners(blocks) {
     const homeBlocks = Array.isArray(blocks) ? blocks : [];
     save('banners', homeBlocks);
@@ -95,28 +103,28 @@ createPage({
     const urls = this.data.homeBlocks.filter(b => b.type === 'image' && b.imageUrl).map(b => b.imageUrl);
     if (urls.length) wx.previewImage({ current: e.currentTarget.dataset.url, urls });
   },
-  async loadUnits(reset) {
+  async loadUnits(reset, keepPosition = false) {
     if (this.data.loading && !reset) return;
     const oldStamp = this._watch?.stamp;
     live.stop(this);
     const revision = this._units = (this._units || 0) + 1;
-    const page = reset ? 1 : this.data.page + 1;
     const includeHome = reset && !channel.getHeaderValue();
     const query = toQuery(this.data.filters);
     const filterKey = JSON.stringify([this.data.user?.id, this.data.user?.role, channel.getHeaderValue(), query]);
     const filtered = Object.keys(query).length > 0;
     const changed = filterKey !== this._filterKey;
     this._filterKey = filterKey;
+    const window = windowFor(this.data.page, reset, !changed && keepPosition);
     this.setData({ loading: true, error: '', filtered, ...(changed ? { list: [], total: null, spotlight: [] } : {}) });
     try {
-      const r = await api.shop.units({ ...query, page, pageSize: 20, ...(includeHome ? { includeHome: true } : {}) });
+      const r = await api.shop.units({ ...query, ...window, ...(includeHome ? { includeHome: true } : {}) });
       if (revision !== this._units) return;
-      if (!reset && oldStamp && oldStamp !== r.stamp) return this.refresh();
-      live.watch(this, r.stamp, () => this.refresh());
-      const list = reset ? r.list : this.data.list.concat(r.list);
-      const spotlight = !filtered && !this.data.scoped ? highlights(list) : [];
+      if (!reset && oldStamp && oldStamp !== r.stamp) return this.refresh(true);
+      live.watch(this, r.stamp, () => this.refresh(true));
+      const patch = resultPatch(this.data.list, r, window, reset);
+      const spotlight = reset && !filtered && !this.data.scoped ? highlights(patch.list.slice(0, 20)) : [];
       this.setData({
-        list, page, hasMore: list.length < r.total, total: r.total, favoriteCount: r.favoriteCount || 0,
+        ...patch, favoriteCount: r.favoriteCount || 0,
         ...(reset ? { spotlight, spotlightIndex: Math.min(this.data.spotlightIndex, Math.max(spotlight.length - 1, 0)) } : {})
       });
       if (includeHome) {
@@ -152,7 +160,7 @@ createPage({
       duration: 150
     });
   },
-  onSelectionUnavailable() { this.refresh(); },
+  onSelectionUnavailable() { this.refresh(true); },
   onBrowseAll() { channel.clear(); selection.sync(this); this._context = ''; return this.onReset(); },
   onSearchTap() { this.$go(ROUTES.SEARCH); },
   onUnitSelect(e) { this.$go(ROUTES.PRODUCT, { id: e.currentTarget.dataset.id || e.detail.id }); },

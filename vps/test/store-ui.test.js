@@ -80,3 +80,49 @@ test("对比按公开参数键对齐，保留 0、否和缺失，整列失效不
   assert.equal(comparison([a, inactive]).differences.length, 0);
   assert.equal(comparison([inactive]).rows.length, 0);
 });
+
+test("目录按分类与新旧统计有货机型，同一品牌跨分类不串行", () => {
+  const { groupsFor } = require("../../miniprogram/pages/category/groups");
+  const kind = (value, fresh, used) => ({ value, label: value, brands: [
+    { label: "苹果", value: "apple", series: [
+      { label: "一", models: [{ id: value, name: value, total: fresh + used, fresh, used }] },
+      { label: "二", models: [{ id: "empty", name: "已下架", total: 0, fresh: 0, used: 0 }] }
+    ] }
+  ] });
+  const all = [kind("phone", 2, 1), kind("tablet", 0, 3)];
+  const both = groupsFor(all, "", "", "/assets");
+  assert.equal(both.models, 2);
+  assert.equal(both.total, 6);
+  assert.deepEqual(both.groups.map(g => [g.key, g.count, g.icon]), [
+    ["phone/apple", 3, "/assets/apple.png"], ["tablet/apple", 3, "/assets/tablet.png"]
+  ]);
+  assert.deepEqual(groupsFor(all, "", "new").groups.map(g => g.count), [2]);
+  assert.equal(groupsFor(all, "tablet", "used").total, 3);
+  assert.equal(groupsFor(all, "tablet", "new").groups.length, 0);
+});
+
+test("预设价格分段精确到分，型号名称不发给接口", () => {
+  const { EMPTY_FILTERS, PRICE_RANGES, toQuery, priceError } = require("../../miniprogram/utils/shop-filter");
+  for (let i = 2; i < PRICE_RANGES.length; i++) {
+    assert.equal(Number(PRICE_RANGES[i].min) * 100, Math.round(Number(PRICE_RANGES[i - 1].max) * 100) + 1);
+  }
+  assert.equal(priceError("0", "1999.99"), "");
+  assert.ok(priceError("2000", "1999.99"));
+  assert.deepEqual(toQuery({ ...EMPTY_FILTERS, condition: "used", modelName: "名称", modelId: "key", priceMin: "0" }),
+    { condition: "used", modelId: "key", priceMin: "0" });
+});
+
+test("从详情返回保持翻页，追加只发变更卡片，缩减时退至真实末页", () => {
+  const { windowFor, resultPatch } = require("../../miniprogram/utils/shop-page");
+  const list = Array.from({ length: 32 }, (_, id) => ({ id }));
+  const request = windowFor(4, true, true);
+  assert.equal(request.pageSize, 80);
+  assert.equal(windowFor(9, true, true).pageSize, 100);
+  assert.equal(windowFor(4, true, false).pageSize, 20);
+  assert.deepEqual(resultPatch([], { list, total: 32 }, request, true), { page: 2, total: 32, list, hasMore: false });
+  const patch = resultPatch(list.slice(0, 20), { list: list.slice(19), total: 32 }, windowFor(1, false), false);
+  assert.equal(patch.list, undefined);
+  assert.deepEqual(patch["list[20]"], { id: 20 });
+  assert.equal(patch["list[32]"], undefined);
+  assert.equal(patch.hasMore, false);
+});

@@ -1,3 +1,4 @@
+@import "../../styles/shop-list.wxss";
 /* 自定义标题与搜索固定在同一层，筛选条单独吸顶。 */
 .home { --search-h: 106rpx; padding-top: calc(var(--top-space) + var(--search-h)); }
 .mast { position: fixed; top: 0; left: 0; right: 0; padding: 0 var(--gutter); z-index: 30; background: var(--c-bg); }
@@ -49,16 +50,6 @@
 .brand-dot.on { width: 38rpx; background: var(--c-accent); }
 .filter-sticky { display: block; position: sticky; top: calc(var(--top-space) + var(--search-h)); z-index: 20; }
 .filter-sticky.raised { z-index: 40; }
-.filter-summary, .load-error { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; color: var(--c-muted); font-size: 25rpx; margin: 0 0 12rpx; }
-.clear-filters { padding: 10rpx 0 10rpx 20rpx; color: var(--c-accent); font-weight: 650; }
-.load-error { color: var(--c-red); background: var(--c-red-soft); padding: 20rpx; border-radius: var(--radius); }
-.feed { gap: 18rpx; }
-.skeleton-card { border-radius: var(--radius); overflow: hidden; background: var(--c-surface); padding-bottom: 32rpx; }
-.skeleton-card view { background: var(--c-well-deep); }
-.skeleton-card view:first-child { height: 280rpx; }
-.skeleton-card view + view { height: 24rpx; width: 72%; margin: 24rpx 24rpx 0; border-radius: var(--radius-sm); }
-.skeleton-card view:last-child { width: 42%; }
-.end { text-align: center; padding: 40rpx 0 10rpx; }
 /* 老板在后台设置的首页文字、图片 */
 .home-posters { margin-bottom: 20rpx; }
 .home-poster-frame { overflow: hidden; border-radius: var(--radius-lg); }
