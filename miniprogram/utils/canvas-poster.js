@@ -47,6 +47,24 @@ function image(canvas, src) {
   });
 }
 
+async function saveCanvas(page, width, height, canvas) {
+  const result = await invoke('canvasToTempFilePath', {
+    canvas, width, height, destWidth: width, destHeight: height, fileType: 'png'
+  }, page);
+  if (!result.tempFilePath) throw new Error('图片生成失败，请重试');
+  return result.tempFilePath;
+}
+
+// 普通商品图不写入或读取任何小程序码。可扫码海报仍必须先拿到服务端的真实图片。
+async function renderPhoto(page, width, height, palette, paint) {
+  const { canvas, colors } = await query(page, palette);
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  await paint({ canvas, ctx, code: null, colors, width, height });
+  return saveCanvas(page, width, height, canvas);
+}
+
 async function render(page, data, width, height, palette, paint) {
   const { qrcode } = data;
   if (!qrcode?.base64 || data.qrcodeStatus !== 'ready' || !['image/jpeg', 'image/png'].includes(qrcode.mime)) {
@@ -65,14 +83,10 @@ async function render(page, data, width, height, palette, paint) {
     }));
     const code = await image(canvas, filePath);
     await paint({ canvas, ctx, code, colors, width, height });
-    const result = await invoke('canvasToTempFilePath', {
-      canvas, width, height, destWidth: width, destHeight: height, fileType: 'png'
-    }, page);
-    if (!result.tempFilePath) throw new Error('海报生成失败，请重试');
-    return result.tempFilePath;
+    return await saveCanvas(page, width, height, canvas);
   } finally {
     await new Promise(resolve => fs.unlink({ filePath, complete: resolve }));
   }
 }
 
-module.exports = { render, invoke, image, lines };
+module.exports = { render, renderPhoto, invoke, image, lines };

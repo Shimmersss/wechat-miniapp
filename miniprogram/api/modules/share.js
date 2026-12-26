@@ -15,8 +15,8 @@ module.exports = {
   resolve: (shareId, thumbnails = false, unitId) => http.get(`/shop/shares/${shareId}`, thumbnails ? { thumbnails: true } : { unitId }, { optionalSession: true, showError: false }),
   /** {reason} → {revoked:true}，仅分享创建者可撤销 */
   revoke: (shareId, data) => http.patch(`/share/links/${shareId}/revoke`, data, { showError: false }),
-  /** 海报数据 → {units,expireAt,qrcode:{mime,base64}|null,qrcodeStatus,message?}；缺外部凭据时不返回假小程序码 */
-  poster: (shareId) => http.get(`/share/links/${shareId}/poster`, undefined, { showError: false }),
+  /** {format?:'photo'|'code'} → 授权照片与快照。普通商品图跳过小程序码，扫码版须返回真实 qrcode */
+  poster: (shareId, format) => http.get(`/share/links/${shareId}/poster`, { format }, { showError: false }),
   /** 分享文案 */
   copywriting: (shareId) => http.get(`/share/links/${shareId}/copywriting`, undefined, { showError: false })
 };

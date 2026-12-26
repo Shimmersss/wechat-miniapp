@@ -77,6 +77,11 @@ module.exports = async function shares(t, { call, owner, session, fixturePhone }
     assert.deepEqual(poster.units.map(u => u.id), unitIds);
     assert.equal(poster.qrcode, null);
     assert.equal(poster.qrcodeStatus, "unconfigured");
+    const image = await call("GET", base + "/poster", { format: "photo" });
+    assert.equal(image.qrcodeStatus, "omitted");
+    assert.equal(image.qrcode, null);
+    assert.equal(image.stamp, live.stamp);
+    await call("GET", base + "/poster", { format: "test" }, buyer.token, 400);
     const copy = await call("GET", base + "/copywriting");
     assert.ok(copy.text.startsWith("1. "));
     assert.ok(copy.text.includes("50. "));

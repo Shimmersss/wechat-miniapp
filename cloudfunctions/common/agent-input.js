@@ -168,6 +168,10 @@ function prepare(a, input, params, user, headers) {
       if (d.scope && !["active", "inactive"].includes(d.scope)) fail(400, "分享状态无效");
     }
   }
+  if (a === "share.poster") {
+    allowed(["format"]);
+    if (d.format !== undefined && !["photo", "code"].includes(d.format)) fail(400, "分享图片类型无效");
+  }
   if (a === "share.get" && d.unitId !== undefined) {
     d.unitId = uuid(d.unitId).toLowerCase();
     if (String(d.thumbnails) === "true") fail(400, "请分别请求分享列表或设备详情");

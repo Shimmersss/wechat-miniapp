@@ -1,11 +1,91 @@
 <theme-shell>
-<view class="container">
- <view wx:if="{{loading}}" class="notice">正在核验分享资料…</view>
- <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line mt" bindtap="load">重新加载</button></view>
- <view wx:if="{{share}}" class="poster card"><image lazy-load="{{true}}" wx:if="{{share.imageUrl}}" class="poster-img" src="{{share.imageUrl}}" mode="aspectFill" /><view class="poster-body"><view class="h2">{{share.title}}</view><view wx:for="{{share.units}}" wx:key="id" class="list-item"><view>{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text><view class="small muted">{{item.desc}}</view></view><price-tag value="{{item.price}}" /></view><view class="tiny muted mt">{{brand.name}} · {{brand.slogan}}</view><view wx:if="{{share.qrcodeStatus !== 'ready'}}" class="notice mt">{{share.message}}</view></view></view>
- <image lazy-load="{{true}}" wx:if="{{posterPath}}" class="poster-result" src="{{posterPath}}" mode="widthFix" />
- <view wx:if="{{albumDenied}}" class="card"><button class="btn btn-line" bindtap="onOpenSettings">打开相册权限设置</button></view>
- <canvas id="poster-canvas" type="2d" class="poster-canvas" /><view class="poster-palette"><text class="poster-surface">色</text><text class="poster-ink">色</text><text class="poster-gold">色</text><text class="poster-muted">色</text></view>
- <view class="footer-space"></view><view class="footer-bar"><button class="btn btn-line" disabled="{{!share}}" bindtap="onCopy">复制文案</button><button class="btn btn-line" disabled="{{!share}}" open-type="share">发给好友</button><button class="btn btn-primary" disabled="{{!share || drawing || share.qrcodeStatus !== 'ready'}}" loading="{{drawing}}" bindtap="onSave">保存海报</button></view>
+<view class="container studio">
+  <view wx:if="{{loading}}" class="busy-stage">
+    <view class="skeleton" style="width: {{width}}rpx; height: {{height}}rpx"></view>
+    <view class="caption">正在核对分享资料…</view>
+  </view>
+  <view wx:elif="{{error}}" class="failure">
+    <view class="h2">{{error}}</view>
+    <view class="caption" wx:if="{{created}}">可以在「我的分享」里核对这条记录。</view>
+    <button wx:if="{{!stopped}}" class="btn btn-primary btn-block mt" bindtap="load">重试</button>
+    <button wx:else class="btn btn-primary btn-block mt" bindtap="onBack">返回</button>
+    <button wx:if="{{user}}" class="btn btn-soft btn-block mt" bindtap="onHistory">我的分享</button>
+  </view>
+  <block wx:elif="{{info}}">
+    <view class="row heading">
+      <view class="kind flex-1" bindtap="onPrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}">
+        {{info.label}} · {{info.count > 1 ? info.count + ' 台合集' : '单机'}}
+        <image src="/assets/icons/{{privacy ? 'eye-off-gray' : 'eye-gray'}}.svg"/>
+      </view>
+      <view wx:if="{{!privacy}}" class="link" aria-role="button" bindtap="onPreview">预览{{info.count > 1 ? '合集' : '详情'}}<image src="/assets/icons/ui-chevron.svg" /></view>
+    </view>
+    <view class="stage">
+      <view wx:if="{{privacy}}" class="hidden">
+        <view class="h3">金额已隐藏</view>
+        <view class="caption">显示后可核对并分享价格</view>
+        <button class="btn btn-sm btn-primary mt" bindtap="onPrivacy">显示价格</button>
+      </view>
+      <view wx:elif="{{drawing || posterPath}}" class="picture" style="width: {{width}}rpx; height: {{height}}rpx">
+        <image wx:if="{{posterPath}}" src="{{posterPath}}" mode="aspectFit" aria-label="放大查看分享图片" bindtap="onZoom"/>
+        <view wx:else class="drawing">正在排版…</view>
+      </view>
+      <view wx:else class="hidden">
+        <view class="h3">预览未生成</view>
+        <view class="caption">可以直接复制文案或转发小程序</view>
+      </view>
+    </view>
+    <view wx:if="{{issue}}" class="problem row">
+      <text class="flex-1">{{issue}}</text>
+      <text wx:if="{{albumDenied}}" bindtap="onSettings" aria-role="button">去设置</text>
+      <text wx:else bindtap="load" aria-role="button">重试</text>
+    </view>
+    <block wx:if="{{!privacy}}">
+      <view class="editing">
+        <view class="palettes">
+          <view wx:for="{{styles}}" wx:key="id" aria-role="button" class="style {{style === item.id ? 'selected' : ''}}" bindtap="onStyle" data-id="{{item.id}}">
+            <view class="sample {{item.id}}"/><text>{{item.label}}</text>
+          </view>
+        </view>
+        <view class="format row">
+          <view class="format-note flex-1">{{withCode ? '含微信小程序码' : codePossible ? '普通图片不含小程序码' : '暂不可扫码，可配合卡片发送'}}</view>
+          <view class="switch">
+            <button class="btn mode {{!withCode ? 'selected' : ''}}" bindtap="onFormat" data-format="photo">商品图</button>
+            <button class="btn mode {{withCode ? 'selected' : ''}}" bindtap="onFormat" disabled="{{!codePossible}}" data-format="code">扫码海报</button>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{info.peer}}" class="peer-alert">图片与文案含批发价，仅限授权同行。</view>
+    </block>
+    <view class="control-line row">
+      <view class="flex-1">有效至 {{info.expires}}</view>
+      <view class="control" wx:if="{{info.owned}}" bindtap="onHistory" aria-role="button">我的分享</view>
+      <view class="control revoke" wx:if="{{info.owned}}" bindtap="onRevoke" aria-role="button">撤销</view>
+    </view>
+    <view class="footer-space"/>
+  </block>
+</view>
+<view class="footer-bar controls" wx:if="{{info && !privacy}}">
+  <button class="btn copy" bindtap="onCopy" disabled="{{!!busy}}" loading="{{busy === 'copy'}}">复制文案</button>
+  <button class="btn btn-soft save" bindtap="onSave" disabled="{{!posterPath || !!busy}}" loading="{{busy === 'save'}}">{{withCode ? '保存海报' : '保存图片'}}</button>
+  <button class="btn btn-primary send" open-type="share" disabled="{{!!busy}}">发给好友</button>
+</view>
+<canvas id="poster-canvas" type="2d" class="poster-canvas"/>
+<view class="poster-palette" aria-hidden="{{true}}">
+  <text class="poster-teal">色</text>
+  <text class="poster-teal-end">色</text>
+  <text class="poster-teal-title">色</text>
+  <text class="poster-teal-body">色</text>
+  <text class="poster-teal-accent">色</text>
+  <text class="poster-sand">色</text>
+  <text class="poster-sand-end">色</text>
+  <text class="poster-sand-title">色</text>
+  <text class="poster-sand-body">色</text>
+  <text class="poster-sand-accent">色</text>
+  <text class="poster-mist">色</text>
+  <text class="poster-mist-end">色</text>
+  <text class="poster-mist-title">色</text>
+  <text class="poster-mist-body">色</text>
+  <text class="poster-mist-accent">色</text>
+  <text class="poster-white">色</text>
 </view>
 </theme-shell>

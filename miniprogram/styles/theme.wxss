@@ -60,6 +60,23 @@
   --c-poster-accent-text: #DBECE8;
   --c-poster-accent-trim: #BBE868;
 
+  /* 商品海报的印刷配色独立于浏览主题，夜间切换不会改变导出的底色。 */
+  --art-teal: #0C2A30;
+  --art-teal-end: #15544E;
+  --art-teal-title: #F7FFFD;
+  --art-teal-body: #CEEBE5;
+  --art-teal-accent: #D2FA80;
+  --art-sand: #FFF9EF;
+  --art-sand-end: #F3DDC3;
+  --art-sand-title: #32241B;
+  --art-sand-body: #654B3A;
+  --art-sand-accent: #9D4117;
+  --art-mist: #F9FCFF;
+  --art-mist-end: #DDE9F3;
+  --art-mist-title: #10243D;
+  --art-mist-body: #425671;
+  --art-mist-accent: #184FB3;
+
   --radius-xs: 8rpx;
   --radius-sm: 14rpx;
   --radius: 22rpx;

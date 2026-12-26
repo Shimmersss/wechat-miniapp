@@ -80,6 +80,7 @@ async function handleShare(action, ctx, user, params, data) {
   if (focus) result.units = result.units.filter(item => item.id === focus.id);
   if (cardsOnly || action === "share.poster") result.units = result.units.map(card);
   if (action === "share.poster") {
+    if (data.format === "photo") return { ...result, qrcode: null, qrcodeStatus: "omitted" };
     return poster.withCode(result, result.units.length === 1 ? "packages/shop/product/index" : "packages/shop/collection/index");
   }
   return result;

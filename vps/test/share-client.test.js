@@ -22,7 +22,7 @@ function setup(t, name, query = {}, role = "sales") {
   global.wx = {
     getStorageSync: key => store.get(key), setStorageSync: (key, value) => store.set(key, value),
     removeStorageSync: key => store.delete(key), showModal: modal => modals.push(modal),
-    pageScrollTo() {}, stopPullDownRefresh() {}, showToast() {}
+    pageScrollTo() {}, stopPullDownRefresh() {}, showToast() {}, getWindowInfo: () => ({ windowWidth: 375, windowHeight: 752 })
   };
   global.getApp = () => app;
   global.Page = spec => {
@@ -183,4 +183,97 @@ test("合集按实际分享价排序，撤销后重新核验不再呈现设备�
   await page.load();
   assert.deepEqual(page.data.list, []);
   assert.equal(page.onShareAppMessage().path, ROUTES.SHOP);
+});
+
+function posterReply(s, channel = "customer") {
+  return { shareId: s, channel, units: [device(1)], stamp: id(), owned: true,
+    qrcodeStatus: "unconfigured", posterAvailable: false, qrcode: null };
+}
+
+test("无微信凭据只能选择商品图，扫码渲染单独拒绝，预览保留分享人原来的商城", async t => {
+  const s = id(), source = id();
+  const { page, store, links } = setup(t, "shop/poster", { s });
+  store.set("ch", { shareId: source });
+  const result = posterReply(s);
+  share.poster = async () => result;
+  await page.onShow();
+  assert.equal(page.data.withCode, false);
+  assert.equal(page.data.codePossible, false);
+  page.onFormat(tap({ format: "code" }));
+  assert.equal(page.data.withCode, false);
+  assert.equal(page.data.posterPath, "");
+  const { draw } = require("../../miniprogram/packages/shop/poster/draw");
+  await assert.rejects(draw(page, result, "teal", true, new Map()), /暂无法生成/);
+  page.onPreview();
+  assert.deepEqual(links, [{ url: ROUTES.PRODUCT, data: { s, preview: "1" } }]);
+  assert.equal(channel.getHeaderValue(), source);
+  assert.equal(JSON.stringify(page.data).includes("base64"), false);
+});
+
+test("撤销或价格版本变动后不能把旧海报写入相册；切换账号立即清除分享资料", async t => {
+  const s = id();
+  const { page } = setup(t, "shop/poster", { s });
+  let saved = 0, replies = 0;
+  const result = posterReply(s);
+  share.poster = async () => { replies++; return result; };
+  wx.saveImageToPhotosAlbum = () => { saved++; };
+  await page.onShow();
+  page.setData({ posterPath: "previous.png" });
+  share.resolve = async () => ({ ...result, stamp: id() });
+  await page.onSave();
+  assert.equal(replies, 2);
+  assert.equal(saved, 0);
+  assert.equal(page.data.posterPath, "");
+  page.setData({ posterPath: "previous.png" });
+  share.resolve = async () => { throw Object.assign(Error("已撤销"), { code: 404 }); };
+  await page.onSave();
+  assert.equal(saved, 0);
+  assert.equal(page.data.stopped, true);
+  assert.equal(page.data.posterPath, "");
+  assert.equal(page.data.info, null);
+  assert.equal(page._record, null);
+  auth.saveSession({ token: randomUUID(), user: { id: randomUUID(), role: "customer" } });
+  assert.match(page.data.error, /账号已更新/);
+});
+
+test("同行文案需要明确同意，离开页面和更换身份不能将迟到的批发价放到剪贴板", async t => {
+  const s = id();
+  const { page, modals } = setup(t, "shop/poster", { s });
+  let written = 0, finish;
+  share.poster = async () => posterReply(s, "peer");
+  share.copywriting = () => new Promise(resolve => { finish = resolve; });
+  wx.setClipboardData = () => { written++; };
+  await page.onShow();
+  const a = page.onCopy();
+  const b = page.onCopy();
+  assert.equal(modals.length, 1);
+  assert.match(modals[0].content, /批发价/);
+  modals[0].success({ confirm: false });
+  await Promise.all([a, b]);
+  assert.equal(finish, undefined);
+  const c = page.onCopy();
+  modals[1].success({ confirm: true });
+  await Promise.resolve();
+  page.onHide();
+  finish({ shareId: s, text: "同行报价" });
+  await c;
+  assert.equal(written, 0);
+});
+
+test("小程序码服务不可用时重新核对商品图；无照片也能展示说明，电池 0 不被忽略", async t => {
+  const s = id();
+  const { page } = setup(t, "shop/poster", { s });
+  const kinds = [];
+  share.poster = async (sid, format) => {
+    kinds.push(format);
+    if (format === "code") throw Object.assign(Error(), { code: 503 });
+    return { ...posterReply(sid), qrcodeStatus: "omitted", posterAvailable: true };
+  };
+  await page.onShow();
+  assert.deepEqual(kinds, ["code", "photo"]);
+  assert.equal(page.data.withCode, false);
+  assert.equal(page.data.codePossible, true);
+  assert.match(page.data.issue, /普通商品图/);
+  const { specs } = require("../../miniprogram/packages/shop/poster/art");
+  assert.equal(specs({ battery: 0, color: "白色" }, true), "白色 · 电池 0%");
 });
