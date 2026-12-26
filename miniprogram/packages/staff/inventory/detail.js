@@ -16,9 +16,9 @@ const DESCRIPTION_FIELDS = [
 createPage({
   requireStaff: true, permission: PERM.INVENTORY_VIEW,
   data: { id: '', detail: null, loading: false, error: '', mutating: false, album: 'public', detailsEditor: null, canEditDetails: false, priceEditor: null, priceConflict: false, recheckEditor: null, busy: 0,
-    ledger: [], ledgerPage: 0, ledgerMore: true, ledgerLoading: false, ledgerError: '', canPrice: false, canShare: false, canLabel: false, canRecheck: false, canRepair: false, canRemove: false, canRestock: false,
+    ledger: [], ledgerPage: 0, ledgerMore: true, ledgerLoading: false, ledgerError: '', canPrice: false, canShare: false, canLabel: false, canRecheck: false, canRepair: false, canRemove: false, canSetWithdrawal: false, canRestock: false,
     priceLabels: { retail: '零售价', wholesale: '批发价', agentBase: '代理底价' },
-    docLabels: { inbound: '独立入库', acceptance: '采购验收', recheck: '库存复检', inventory_void: '删除库存设备', restock: '重新入库', loan_void: '删除借还记录' },
+    docLabels: { inbound: '独立入库', acceptance: '采购验收', recheck: '库存复检', inventory_void: '删除库存设备', inventory_withdrawal: '可售库存调整', restock: '重新入库', loan_void: '删除借还记录' },
     loanTypeLabels: { loan_out: '出借单', borrow_in: '借入单' }, canLoan: false, canLoanOut: false },
   onLot() { if (this.data.detail && this.data.detail.lotId) this.$go(ROUTES.INVENTORY, { lotId: this.data.detail.lotId }); },
   onLoad(query) { this.setData({ id: query.id, statusMap: UNIT_STATUS }); return this.load(); },
@@ -33,9 +33,12 @@ createPage({
     try {
       const detail = await api.inventory.detail(this.data.id);
       if (this.destroyed) return;
-      this.setData({ detail, canPrice: can(this.data.user, PERM.PRICE_EDIT), canShare: can(this.data.user, PERM.SHARE), canLabel: can(this.data.user, PERM.LABEL_PRINT),
-        canEditDetails: detail.status === 'in_stock' && detail.ownership === 'own'
-          && (can(this.data.user, PERM.INBOUND) || (detail.cost !== undefined && can(this.data.user, PERM.PRICE_EDIT))),
+      const sold = detail.status === 'sold' && detail.ownership === 'own';
+      const canManageSold = sold && this.data.user?.role === 'boss';
+      const canEditDetails = canManageSold && can(this.data.user, PERM.INBOUND)
+        || detail.status === 'in_stock' && detail.ownership === 'own'
+          && (can(this.data.user, PERM.INBOUND) || (detail.cost !== undefined && can(this.data.user, PERM.PRICE_EDIT)));
+      this.setData({ detail, canSetWithdrawal: typeof detail.withdrawalCycle === 'string', canManageSold: canManageSold && typeof detail.soldArchiveToken === 'string', canEditDetails, canPrice: can(this.data.user, PERM.PRICE_EDIT), canShare: can(this.data.user, PERM.SHARE), canLabel: can(this.data.user, PERM.LABEL_PRINT),
         canRemove: this.data.user?.role === 'boss' && (detail.availableActions || []).includes('void'),
         canRepair: can(this.data.user, PERM.REPAIR_HANDLE) && detail.status === 'in_stock' && detail.ownership !== 'borrowed',
         canLoan: can(this.data.user, PERM.LOAN_MANAGE),
@@ -69,6 +72,59 @@ createPage({
     catch (error) { this.$toast(error.message); }
   },
   onLabel() { if (this.data.canLabel) this.$go(ROUTES.INVENTORY_LABEL, { id: this.data.id }); },
+  async onSoldArchive() {
+    const { id, detail, canManageSold, loading, mutating, detailsEditor } = this.data;
+    if (!canManageSold || loading || mutating || detailsEditor) return;
+    const archived = !detail.soldArchived;
+    const title = archived ? '确认归档已售设备' : '确认恢复已售设备';
+    this.setData({ mutating: true });
+    try {
+      const confirmation = await confirmSensitive({
+        title,
+        content: archived ? '设备将移出库存和已售列表，成交、退款和流水继续保留。'
+          : '设备将恢复到已售列表，状态仍为已售。',
+        needReason: true,
+        confirmText: archived ? '归档' : '恢复'
+      });
+      if (!confirmation.confirmed || this.destroyed) return;
+      await api.inventory.setSoldArchive(id, { archived, cycle: detail.soldArchiveToken, reason: confirmation.reason });
+      events.emit('inventory:changed', { id });
+      if (!this.destroyed) {
+        this.$toast(archived ? '已归档' : '已恢复', 'success');
+        await this.load();
+      }
+    } catch (error) {
+      if (!this.destroyed && [404, 409].includes(Number(error.code))) await this.load();
+    } finally {
+      if (!this.destroyed) this.setData({ mutating: false });
+    }
+  },
+  async onSetWithdrawal() {
+    const { id, detail, canSetWithdrawal, loading, mutating, priceEditor, recheckEditor, detailsEditor } = this.data;
+    if (!canSetWithdrawal || loading || mutating || priceEditor || recheckEditor || detailsEditor) return;
+    const withdrawn = detail.status === 'in_stock';
+    this.setData({ mutating: true });
+    try {
+      const confirmation = await confirmSensitive({
+        title: withdrawn ? '确认移出可售库存' : '确认恢复可售库存',
+        content: withdrawn ? '设备将从收银选机和店铺下架，销售、退款和盘点记录仍会保留。'
+          : '设备可重新用于收银。店铺展示和转发可在详情中重新开启。',
+        needReason: true,
+        confirmText: withdrawn ? '移出' : '恢复'
+      });
+      if (!confirmation.confirmed || this.destroyed) return;
+      await api.inventory.setWithdrawal(id, { withdrawn, cycle: detail.withdrawalCycle, reason: confirmation.reason });
+      events.emit('inventory:changed', { id });
+      if (!this.destroyed) {
+        this.$toast(withdrawn ? '已移出可售库存' : '已恢复可售库存', 'success');
+        await this.load();
+      }
+    } catch (error) {
+      if (!this.destroyed && [404, 409].includes(Number(error.code))) await this.load();
+    } finally {
+      if (!this.destroyed) this.setData({ mutating: false });
+    }
+  },
   async onRemove() {
     const { id, detail, canRemove, loading, mutating, priceEditor, recheckEditor, detailsEditor } = this.data;
     if (!canRemove || this.data.user?.role !== 'boss' || loading || mutating || priceEditor || recheckEditor || detailsEditor) return;
@@ -76,7 +132,7 @@ createPage({
     try {
       const confirmation = await confirmSensitive({
         title: '确认删除库存设备',
-        content: (detail.name || '这台设备') + '将从库存和商品展示移除。原流水与审计记录会保留。',
+        content: (detail.name || '这台设备') + '将从库存删除并释放原串码，原流水与盘点记录仍会保留。',
         needReason: true,
         confirmText: '删除'
       });
@@ -207,7 +263,7 @@ createPage({
       const confirm = await confirmSensitive({ title: '确认修改单机价格', content: '填写改价原因，将记录原价与新价', needReason: true });
       if (!confirm.confirmed) return;
       const detail = await api.inventory.updatePrice(this.data.id, { ...prices, priceVersion: draft.priceVersion, reason: confirm.reason });
-      this.setData({ detail, priceEditor: null, priceConflict: false }); events.emit('inventory:changed', { id: detail.id });
+      this.setData({ detail: { ...this.data.detail, ...detail }, priceEditor: null, priceConflict: false }); events.emit('inventory:changed', { id: detail.id });
     } catch (e) { if (Number(e.code) === 409) this.setData({ priceConflict: true }); this.$toast(e.message); }
     finally { this.setData({ mutating: false }); }
   },

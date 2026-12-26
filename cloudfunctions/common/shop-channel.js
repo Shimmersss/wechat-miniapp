@@ -77,11 +77,20 @@ async function list(ctx, user) {
       q.sort === "price_asc" ? a.price - b.price : b.price - a.price,
     );
   return {
+    stamp: shareStamp(units),
     list: rows.slice((page - 1) * pageSize, page * pageSize),
     total: rows.length,
     page,
     pageSize,
   };
+}
+function shareStamp(units) {
+  return require("./gateway").hash(JSON.stringify(units.map(u => [u.id, u.price])));
+}
+async function availability(ctx, user) {
+  if (!sid(ctx)) return { stamp: await rpc("api_shop_stamp", { p_peer: user?.role === "peer" }) };
+  const { units } = await share(ctx, user, "home");
+  return { stamp: shareStamp(units), items: units.map(({ id, price }) => ({ id, price })) };
 }
 async function home(ctx, user) {
   const { units, brands } = await share(ctx, user, "home");
@@ -104,8 +113,8 @@ async function detail(ctx, user) {
     if (!r) fail(404, "商品不在本分享内");
     return r;
   }
-  const r = await rpc("agent_shop_unit", { p_id: ctx.params.id, p_user: user });
+  const r = await rpc("api_shop_live_unit", { p_id: ctx.params.id, p_user: user });
   await resolveFiles(r, user);
-  return publicView(r, user?.role === "peer" ? "peer" : "customer");
+  return { ...publicView(r, user?.role === "peer" ? "peer" : "customer"), stamp: r.stamp };
 }
-module.exports = { sid, list, home, detail };
+module.exports = { sid, list, home, detail, availability };

@@ -57,7 +57,7 @@ function plainText(value) {
 }
 
 /** 一格内容：按格子里的顺序拼接字段，字段之间空两格。 */
-function cellText(label, cell, config, brandName) {
+function cellText(label, cell, config, brandName, today) {
   const prefixed = (key, value) => (config.prefixes[key] ? `${config.prefixes[key]}:${value}` : value);
   const parts = cell.fields.map((key) => {
     switch (key) {
@@ -72,10 +72,30 @@ function cellText(label, cell, config, brandName) {
         const value = plainText(label.battery).replace(/%$/, '');
         return value ? prefixed('battery', value + '%') : '';
       }
-      case 'warranty': {
-        const value = plainText(label.shopWarranty);
-        return value ? prefixed('warranty', value + '天') : '';
+      case 'warranty':
+      case 'officialWarranty':
+      case 'shopWarranty': {
+        const until = plainText(label.warrantyUntil);
+        const days = plainText(label.shopWarranty);
+        const official = /^\d{4}-\d{2}-\d{2}$/.test(until) ? prefixed('officialWarranty', until) : '';
+        const shop = Number(days) > 0 ? prefixed('warranty', days + '天') : '';
+        if (key === 'officialWarranty') return official;
+        if (key === 'shopWarranty') return shop;
+        return official && until >= today ? official : shop;
       }
+      case 'officialWarrantyDays': {
+        const until = plainText(label.warrantyUntil);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < today) return '';
+        // 先确定北京时间的日期，再按 UTC 日历日相减，避免时区和时分秒影响天数。
+        const expiry = new Date(until + 'T00:00:00Z');
+        if (!Number.isFinite(expiry.getTime()) || expiry.toISOString().slice(0, 10) !== until) return '';
+        const remaining = (expiry.getTime() - Date.parse(today + 'T00:00:00Z')) / 86400000;
+        return prefixed('officialWarranty', remaining + '天');
+      }
+      case 'condition': return { new: '全新', used: '二手' }[label.condition] || '';
+      case 'activation':
+      case 'networkLock':
+      case 'repairStatus': return plainText(label[key]);
       case 'system': {
         const value = plainText(label.system);
         return value ? prefixed('system', value) : '';
@@ -95,6 +115,7 @@ function cellText(label, cell, config, brandName) {
 
 /** 在 720 × 480 画布上按布局从上到下排版文字与分隔线，返回条形码位置（毫米，左上为原点）。 */
 function layoutLabel(ctx, label, config, brandName) {
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   const k = FONT_SCALE[config.fontSize] || 1;
   const sizes = Object.fromEntries(SIZE_OPTIONS.map(option => [option.value, option]));
   const right = W - MARGIN;
@@ -144,7 +165,7 @@ function layoutLabel(ctx, label, config, brandName) {
       const cells = {};
       let height = 0;
       for (const cell of item.cells) {
-        const text = cellText(label, cell, config, brandName);
+        const text = cellText(label, cell, config, brandName, today);
         if (!text) continue;
         const size = sizes[cell.size] || sizes.m;
         cells[cell.align] = { text, size: size.font * k, bold: true };

@@ -4,7 +4,7 @@ const { PERM } = require('../../../constants/roles');
 const events = require('../../../utils/events');
 const { renderLabelPreview } = require('./label-pdf');
 const {
-  FIELDS, SIZE_OPTIONS, ALIGN_OPTIONS, FONT_OPTIONS, ROW_TYPES, LIMITS, DEFAULT_LABEL_TEMPLATE,
+  FIELDS, PREFIX_KEYS, SIZE_OPTIONS, ALIGN_OPTIONS, FONT_OPTIONS, ROW_TYPES, LIMITS, DEFAULT_LABEL_TEMPLATE,
   mergeLabelTemplate, prepareForSave
 } = require('./label-template-config');
 
@@ -34,7 +34,7 @@ createPage({
     tab: 'layout',
     tabs: [{ value: 'layout', label: '内容与位置' }, { value: 'style', label: '字号与前缀' }],
     fields: FIELDS, sizeOptions: SIZE_OPTIONS, alignOptions: ALIGN_OPTIONS, fontOptions: FONT_OPTIONS, rowTypes: ROW_TYPES, limits: LIMITS,
-    prefixFields: FIELDS.filter(field => field.prefix),
+    prefixFields: PREFIX_KEYS.map(key => ({ key, label: key === 'warranty' ? '店保期限' : FIELDS.find(field => field.key === key).label })),
     config: null, rows: [], active: -1, hasBarcode: false, version: 0, canEdit: false, dirty: false, loading: true, saving: false, error: '',
     sample: null, previewSrc: '', previewError: ''
   },

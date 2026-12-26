@@ -69,7 +69,7 @@ async function rpc(name, params) {
     },
   );
   const body = await res.text();
-  console.log(`[rpc] ${name} ${res.status} ${Date.now() - started}ms`);
+  if (!res.ok || Date.now() - started >= 1000) console.log(`[rpc] ${name} ${res.status} ${Date.now() - started}ms`);
   const parsed = body ? JSON.parse(body) : null;
   if (!res.ok) {
     // 网关把数据库错误码包成 DATABASE_<SQLSTATE>
@@ -105,6 +105,7 @@ function createHandler(routes) {
     const started = Date.now();
     const method = String(event?.method || "GET").toUpperCase();
     const path = String(event?.path || "");
+    let failed = false;
     let params = {};
     const route = routes.find(([m, pattern]) => {
       if (m !== method) return false;
@@ -134,6 +135,7 @@ function createHandler(routes) {
       });
       return { code: 0, data: data === undefined ? null : data, message: "ok" };
     } catch (e) {
+      failed = true;
       const status = e instanceof HttpError ? e.statusCode : 500;
       if (status >= 500) console.error(`[api] ${method} ${path}`, e);
       return {
@@ -142,7 +144,7 @@ function createHandler(routes) {
         message: status >= 500 && !(e instanceof HttpError) ? "服务异常" : e.message,
       };
     } finally {
-      console.log(`[api] ${method} ${path} ${Date.now() - started}ms`);
+      if (failed || Date.now() - started >= 1000) console.log(`[api] ${method} ${route?.[1] || "unknown"} ${Date.now() - started}ms`);
     }
   }
 

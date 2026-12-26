@@ -19,8 +19,12 @@
     <view wx:if="{{canStocktake}}" class="action stocktake-entry" bindtap="onStocktake"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/list.svg" /></view><text>库存盘点</text></view>
   </view>
   <view wx:else class="notice row"><text class="flex-1">{{pickMode === 'label' ? '勾选要打印标签的设备（一次最多 ' + labelLimit + ' 台），按勾选顺序导出到同一个 PDF。' : pickMode === 'agent' ? '勾选在库可售设备，批量开启或关闭“允许代理转发”。' : pickFor === 'loan' ? '勾选要出借的在库自有设备（可多选），确认后带回出借单。' : pickFor === 'pin' ? '勾选要在商城置顶的在库设备，确认后按勾选顺序加到置顶列表末尾。' : '勾选要出库的在库设备（可多选），确认后进入收银登记实收并扣库。'}}</text><button wx:if="{{pickMode === 'label' && canEditTemplate}}" class="btn btn-line btn-sm" bindtap="onEditTemplate">编辑样式</button><button class="btn btn-line btn-sm" bindtap="onSelectAll">全选本页</button></view>
-  <view class="row gap-sm mb"><input class="search-bar flex-1" placeholder="型号 / 完整 IMEI / 设备编号" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" /><button class="btn btn-line btn-sm" bindtap="onScan">扫码</button><button class="btn btn-line btn-sm" bindtap="onToggleFilter">筛选</button></view>
+  <button wx:if="{{!picking && canSoldLedger}}" class="btn btn-line btn-block mb" bindtap="onSoldLedger">已售设备</button>
+  <view class="row gap-sm mb"><input class="search-bar flex-1" placeholder="型号、规格、串码或尾号" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" /><button class="btn btn-line btn-sm" bindtap="onScan">扫码</button><button class="btn btn-line btn-sm" bindtap="onToggleFilter">筛选</button></view>
   <view wx:if="{{filterOpen}}" class="card">
+    <view class="chips mb">
+      <view wx:for="{{statusChoices}}" wx:key="value" class="chip {{activeFilter === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilterTap">{{item.label}}</view>
+    </view>
     <button class="btn btn-soft btn-block mb" bindtap="onChooseModel">{{model ? model.name : '按型号筛选'}}</button>
     <view class="field"><view class="field-label">库龄不少于（天）</view><input class="input" type="number" value="{{ageingOver}}" data-field="ageingOver" bindinput="onFilterInput" /></view>
     <view class="grid-2"><view><view class="field-label">最低零售价（元）</view><input class="input" type="digit" value="{{minPrice}}" data-field="minPrice" bindinput="onFilterInput" /></view><view><view class="field-label">最高零售价（元）</view><input class="input" type="digit" value="{{maxPrice}}" data-field="maxPrice" bindinput="onFilterInput" /></view></view>

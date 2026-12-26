@@ -2,8 +2,12 @@
 const { http } = require('../../utils/request');
 
 module.exports = {
-  /** { status?, keyword?, imei?, modelId?, category?, lotId?, noSerial?, ageingOver?, minPrice?, maxPrice?, page?, pageSize? } → { list, total, counts, summary:{ inStock, retailTotal, costTotal? } }；summary 为全库在库（in_stock）汇总，不随筛选变化，costTotal 仅成本可见角色返回；串码仅完整精确匹配，keyword 也可按序列号精确匹配；lotId 为按数量入库的同批，noSerial 只看无 IMEI 也无序列号的设备 */
+  /** 切换已售自有设备归档 {archived, cycle, reason} → {id, archived}，仅老板 */
+  setSoldArchive: (id, data) => http.patch(`/units/${id}/sold-archive`, data, { loading: true }),
+  /** { status?, keyword?, imei?, modelId?, category?, lotId?, noSerial?, ageingOver?, minPrice?, maxPrice?, page?, pageSize? } → { list, total, counts, summary:{ inStock, retailTotal, costTotal? } }；summary 为全库在库（in_stock）汇总，不随筛选变化，costTotal 仅成本可见角色返回；keyword 支持型号、规格、可见串码及尾号；lotId 为按数量入库的同批，noSerial 只看无 IMEI 也无序列号的设备 */
   list: (params) => http.get('/units', params),
+  /** { withdrawn, cycle, reason } → { id, status }；仅老板可移出或恢复自有可售设备 */
+  setWithdrawal: (id, data) => http.patch(`/units/${id}/withdrawal`, data, { loading: true }),
   /** 单台档案；有借还权限且设备在未完结借还单中时带 loan{id,no,type} */
   detail: (id) => http.get(`/units/${id}`),
   /** { reason } → { id, deleted }；仅老板可作废未关联业务单据的独立入库设备 */
@@ -21,10 +25,10 @@ module.exports = {
   /** 库存流水 */
   ledger: (id, params) => http.get(`/units/${id}/ledger`, params),
   /** 标签数据（打印用） */
-  /** 单台标签数据 → { unitId, qrcodeText, name, storage, ram, grade, color, battery, shopWarranty, system, version, retail, wholesale?, imei1?, imeiMasked, serialMasked }；批发价与完整 IMEI 按权限返回 */
+  /** 单台标签数据 → { unitId, qrcodeText, name, storage, ram, grade, color, battery, warrantyUntil, shopWarranty, condition, activation, networkLock, repairStatus, system, version, retail, wholesale?, imei1?, imeiMasked, serialMasked }；批发价与完整 IMEI 按权限返回 */
   label: (id) => http.get(`/units/${id}/label`),
   /** 全店标签样式 → { config, version }；未保存过时 config 为 {}、version 为 0 */
-  labelTemplate: () => http.get('/label-template'),
+  labelTemplate: () => http.get('/label-template', { layout: 2 }),
   /** 保存标签样式（仅老板） { config, version } → { config, version } */
   saveLabelTemplate: (data) => http.put('/label-template', data, { loading: true }),
   /** 商城综合排序设置（仅老板） → { config, version, brands: [{ value, label }], pins: [{ unitId, name, storage, color, status, imeiMasked }] } */

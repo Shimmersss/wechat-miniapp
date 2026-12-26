@@ -13,21 +13,18 @@ async function handle(action, ctx) {
     (!u.staffNo || !u.permissions.includes("consult:manage"))
   )
     fail(403, "仅有顾客跟进权限的员工可操作");
-  const limit =
-    action === "visits" ? 60 : action.endsWith(".create") ? 10 : null;
-  if (
-    limit &&
-    !(await rpc("agent_rate_limit", {
-      p_actor: u?.id || hash("customer-rate:" + ctx.openid),
-      p_kind: action === "visits" ? "visits.batch" : action,
-      p_max: limit,
-    }))
-  )
-    fail(429, "请求频繁，请稍后再试");
   if (action === "visits") {
-    const d = visit.prepare(ctx.data, ctx.headers);
-    return rpc("api_visits", { p_data: d, p_user: u });
+    const result = await rpc("api_visit_batch", {
+      p_actor: u?.id || hash("customer-rate:" + ctx.openid),
+      p_data: visit.prepare(ctx.data, ctx.headers),
+      p_user: u,
+    });
+    if (result.limited) fail(429, "请求频繁，请稍后再试");
+    return result;
   }
+  if (action.endsWith(".create") && !(await rpc("agent_rate_limit", {
+    p_actor: u.id, p_kind: action, p_max: 10,
+  }))) fail(429, "请求频繁，请稍后再试");
   const { d, p } = input.prepare(action, ctx.data, ctx.params, ctx.headers);
   if (
     action === "order.create" &&

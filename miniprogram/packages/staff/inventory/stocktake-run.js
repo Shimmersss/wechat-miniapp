@@ -87,7 +87,7 @@ createPage({
     const rest = s.expectedCount - s.scannedCount;
     wx.showModal({
       title: '结束盘点',
-      content: `应盘 ${s.expectedCount} 台，已盘 ${s.scannedCount} 台。` + (rest ? `未盘的 ${rest} 台将记为缺失（盘点期间已售出、出借的单独列出）。` : '') + '结束后不能继续扫码。',
+      content: `应盘 ${s.expectedCount} 台，已盘 ${s.scannedCount} 台。` + (rest ? `还有 ${rest} 台未扫码。已离开盘点范围的设备会单列为状态变化，其余记为缺失。` : '') + '结束后不能继续扫码。',
       confirmText: '结束盘点',
       success: r => { if (r.confirm) this.close(); }
     });

@@ -57,6 +57,18 @@
   --c-blue: #2F6BEA;
   --c-blue-soft: #EEF3FF;
 
+  /* 顾客端首页海报 */
+  --c-poster-paper: #F8EFE2;
+  --c-poster-paper-light: #E9C99F;
+  --c-poster-paper-ink: #302319;
+  --c-poster-paper-text: #5A4030;
+  --c-poster-paper-trim: #9C683A;
+  --c-poster-accent: #202422;
+  --c-poster-accent-light: #604830;
+  --c-poster-accent-ink: #FFF2DC;
+  --c-poster-accent-text: #E9DAC4;
+  --c-poster-accent-trim: #BA8B56;
+
   /* 工作台主块：三套主题都是深底白字，只换色相 */
   --hero-bg: linear-gradient(135deg, #2C3A63 0%, #161A2B 100%);
   --hero-ink: #FFFFFF;
@@ -154,6 +166,11 @@
  * 用比页面底更亮的灰黑来表达「抬高」，凹槽反而比卡片更亮一点点，
  * 靠投影 + 内高光边维持层次，和浅色版的物理直觉保持一致。 */
 .theme-dark {
+  --c-poster-paper: #29241F;
+  --c-poster-paper-light: #604830;
+  --c-poster-paper-ink: #FFF2DC;
+  --c-poster-paper-text: #E9DAC4;
+  --c-poster-paper-trim: #BA8B56;
   --hero-bg: linear-gradient(135deg, #3B4288 0%, #1D1F3D 100%);
   --c-bg: #0B0C0F;
   --c-surface: #17191E;
@@ -302,6 +319,13 @@ page {
  * 主块（.glass / dark 属性）在本主题里渲染成深绿实心，而不是半透明玻璃——
  * 这是方案 A 的做法，也是它比雾白版更「实」的原因。 */
 .theme-retail {
+  --c-poster-paper: #F2F4EC;
+  --c-poster-paper-light: #D2DEC8;
+  --c-poster-paper-ink: #1C2B20;
+  --c-poster-paper-text: #395241;
+  --c-poster-paper-trim: #6A815E;
+  --c-poster-accent: #1C2B20;
+  --c-poster-accent-light: #4B583C;
   --c-bg: #F7F8F7;
   --c-surface: #FFFFFF;
   --c-surface-soft: #F2F4F2;

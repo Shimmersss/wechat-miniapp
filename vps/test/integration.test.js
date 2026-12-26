@@ -13,7 +13,7 @@ const { createApp } = require("../src/app");
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const origin = "https://127.0.0.1:3443";
-const today = new Date().toISOString().slice(0, 10);
+const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 const fixturePhone = "19900001234";
 
 function testUrl(name) {
@@ -188,14 +188,50 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal((await sharp(preview.rawPayload).metadata()).width, 360);
   });
 
-  await t.test("标签自定义布局与顾客端首页自定义内容", async () => {
+  await t.test("标签自定义布局与顾客端首页自定义内容", async (testContext) => {
+    const { layoutLabel } = require("../../miniprogram/packages/staff/inventory/label-pdf");
+    const { mergeLabelTemplate } = require("../../miniprogram/packages/staff/inventory/label-template-config");
+    const printedText = [];
+    const canvas = {
+      measureText: (value) => ({ width: value.length * 12 }),
+      fillRect() {},
+      fillText: (value) => printedText.push(value),
+    };
+    const print = (values, config) => {
+      printedText.length = 0;
+      layoutLabel(canvas, { name: "标签样机", retail: 1000, ...values }, config, "测试店");
+      return [...printedText];
+    };
+    const legacy = mergeLabelTemplate({ showBarcode: false, price: "retail" });
+    assert.ok(print({ warrantyUntil: "2090-12-31", shopWarranty: 30 }, legacy).includes("官保:2090-12-31"));
+    const expired = print({ warrantyUntil: "2000-01-01", shopWarranty: 30 }, legacy);
+    assert.ok(expired.includes("店保:30天"));
+    assert.ok(!expired.some(value => value.includes("官保")));
+    const explicit = structuredClone(legacy);
+    explicit.rows[0].cells[1].fields = ["officialWarranty", "shopWarranty"];
+    explicit.prefixes.officialWarranty = "官方";
+    assert.ok(print({ warrantyUntil: "2090-12-31", shopWarranty: 30 }, explicit).includes("官方:2090-12-31  店保:30天"));
+
+    const remaining = structuredClone(legacy);
+    remaining.rows[0].cells[1].fields = ["officialWarrantyDays"];
+    const fixedClock = testContext.mock.method(Date, "now", () => Date.UTC(2026, 11, 9, 16));
+    try {
+      assert.ok(print({ warrantyUntil: "2026-12-10" }, remaining).includes("官保:0天"));
+      assert.ok(print({ warrantyUntil: "2026-12-12" }, remaining).includes("官保:2天"));
+      for (const warrantyUntil of [undefined, "2026-12-09", "2027-02-30"]) {
+        assert.ok(!print({ warrantyUntil, shopWarranty: 30 }, remaining).some(value => value.includes("官保")));
+      }
+    } finally {
+      fixedClock.mock.restore();
+    }
+
     const template = await call("GET", "/label-template", {}, boss.token);
     const layout = {
       layout: 2, paper: "60x40", fontSize: "standard",
       prefixes: { battery: "电池", warranty: "店保", wholesale: "批发价", retail: "零售价", system: "" },
       rows: [
         { type: "text", cells: [
-          { align: "right", size: "s", fields: ["text"], text: " 柜台A " },
+          { align: "right", size: "s", fields: ["text", "officialWarrantyDays"], text: " 柜台A " },
           { align: "left", size: "l", fields: ["model", "capacity"], text: "" },
         ] },
         { type: "divider" },
@@ -205,8 +241,21 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     };
     const saved = await call("PUT", "/label-template", { config: layout, version: template.version }, boss.token);
     assert.equal(saved.config.rows[0].cells[0].text, "柜台A");
+    assert.ok(saved.config.rows[0].cells[0].fields.includes("officialWarrantyDays"));
+    assert.equal(saved.config.prefixes.officialWarranty, "官保");
     assert.equal(saved.config.rows[3].cells[0].text, "");
-    assert.equal((await call("GET", "/label-template", {}, boss.token)).version, saved.version);
+    assert.equal((await call("GET", "/label-template", { layout: 2 }, boss.token)).version, saved.version);
+    const legacyConfig = {
+      paper: "60x40", price: "retail", fontSize: "standard", priceLabel: "零售价", systemLabel: "版本",
+      customText: "", showBrand: false, showModel: true, showWarranty: true, showCapacity: true,
+      showColor: true, showBattery: true, showGrade: false, showDivider: true, showBarcode: true,
+      showCodeText: true, showVersion: true, showSystem: true,
+    };
+    const legacySaved = await call("PUT", "/label-template", { config: legacyConfig, version: saved.version }, boss.token);
+    assert.deepEqual((await call("GET", "/label-template", {}, boss.token)).config, legacyConfig);
+    const layoutRead = await call("GET", "/label-template", { layout: 2 }, boss.token);
+    assert.deepEqual(layoutRead.config, saved.config);
+    assert.equal(layoutRead.version, legacySaved.version);
     await call("PUT", "/label-template", { config: layout, version: saved.version }, sales.token, 403);
     await call("PUT", "/label-template", { config: layout, version: template.version }, boss.token, 409);
     await call("PUT", "/label-template", { config: { showBrand: true }, version: saved.version }, boss.token, 400);
@@ -227,7 +276,12 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       { id: "img1abc", type: "image", enabled: true, position: "middle", fileId: banner.fileId, caption: "门店" },
       { id: "off1abc", type: "text", enabled: false, position: "top", title: "", body: "暂不显示", tone: "plain" },
     ];
+    const initialFeed = await call("GET", "/shop/units", { includeHome: true });
+    assert.deepEqual(initialFeed.blocks, []);
     const home = await call("PUT", "/shop-home", { config: { blocks }, version: empty.version }, boss.token);
+    const changedFeed = await call("GET", "/shop/units", { includeHome: true });
+    assert.notEqual(changedFeed.stamp, initialFeed.stamp);
+    assert.deepEqual(changedFeed.blocks.map(b => b.id), ["txt1abc", "img1abc"]);
     assert.equal(home.config.blocks[0].title, "营业时间");
     assert.equal(home.config.blocks[0].body, "每天 10:00–21:00\n\n欢迎到店验机");
     assert.equal(new URL(home.config.blocks[1].imageUrl).origin, origin);
@@ -256,6 +310,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     const attributes = {
       version: "国行", networkLock: "无锁", storage: "256G", color: "黑色", grade: "99新",
       activation: "已激活", idLock: "已退出（无锁）", repairStatus: "无拆修", battery: 95,
+      warrantyUntil: "2090-12-31", shopWarranty: 30,
     };
     const po = await stock("POST", "/purchase-orders", {
       supplierId: supplier.id, expectedAt: today, lines: [{ modelId, quantity: 1, unitCost: 650, attributes }],
@@ -275,6 +330,9 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     });
     const label = await stock("GET", `/units/${id}/label`, {});
     assert.equal(label.unitId, id);
+    assert.equal(label.warrantyUntil, "2090-12-31");
+    assert.equal(label.shopWarranty, 30);
+    assert.equal(label.activation, "已激活");
     const edit = await stock("GET", `/units/${id}/edit-form`, {});
     const change = { editVersion: edit.editVersion, reason: "成本机况编辑验证", cost: 730, attributes: { battery: 93 } };
     await stock("PATCH", `/units/${id}/details`, change, sales.token, 403);
@@ -286,6 +344,41 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     const visible = await stock("GET", `/units/${id}`, {}, sales.token);
     assert.equal(visible.cost, undefined);
     assert.equal(visible.imei1, undefined);
+    const blockContent = ({ blocks }) => blocks.map(({ imageUrl, ...block }) =>
+      ({ ...block, signed: Boolean(imageUrl) }));
+    assert.deepEqual(blockContent(await call("GET", "/shop/home", { blocksOnly: true })),
+      blockContent(await call("GET", "/shop/home")));
+    const feed = () => call("GET", "/shop/units", { page: 1, pageSize: 20, includeHome: true });
+    const firstPage = await feed();
+    const query = { audience: "customer", flag: "showInShop", limit: 20, offset: 0 };
+    const readFeed = p_known => rpc("api_shop_feed", { p: query, p_known, p_home: false });
+    const initial = await readFeed(null);
+    const compact = await readFeed(initial.tag);
+    assert.equal(compact.rows, undefined);
+    assert.deepEqual(Object.keys(compact.live[0]).sort(), ["id", "lot_count", "price"]);
+    const stamp = async () => (await call("GET", "/shop/availability")).stamp;
+    assert.match(firstPage.stamp, /^[a-f0-9]{64}$/);
+    assert.equal(await stamp(), firstPage.stamp);
+    assert.equal((await call("GET", `/shop/units/${id}`)).stamp, firstPage.stamp);
+    const card = async () => (await feed()).list.find(row => row.id === id);
+    assert.deepEqual(blockContent(firstPage), blockContent(await call("GET", "/shop/home")));
+    assert.deepEqual(await card(), firstPage.list.find(row => row.id === id));
+    assert.equal((await card()).price, 1000);
+    assert.equal((await card()).cost, undefined);
+    assert.ok(!JSON.stringify(firstPage).includes(imei));
+    // 先命中同一页的静态缓存，再从员工端改价，过时版本必须冲突。
+    const reprice = (retail, priceVersion, expected) => stock("PATCH", `/units/${id}/price`,
+      { retail, priceVersion, reason: "验证公开在售价格" }, boss.token, expected);
+    const raised = await reprice(1088, unit.priceVersion);
+    await reprice(998, unit.priceVersion, 409);
+    assert.notEqual(await stamp(), firstPage.stamp);
+    assert.equal((await card()).price, 1088);
+    assert.equal(Number((await readFeed(initial.tag)).live.find(row => row.id === id).price), 1088);
+    const repriced = await reprice(1000, raised.priceVersion);
+    assert.equal((await card()).price, 1000);
+    const previewCount = await call("GET", "/shop/units", { countOnly: true });
+    assert.deepEqual(previewCount.list, []);
+    assert.equal(previewCount.total, (await call("GET", "/shop/units")).total);
     const publicView = await call("GET", `/shop/units/${id}`);
     assert.equal(publicView.price, 1000);
     assert.equal(publicView.cost, undefined);
@@ -297,6 +390,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       reason: "库存出借验证", requestKey: randomUUID(), unitIds: [id],
     }, boss.token);
     assert.equal((await stock("GET", `/units/${id}`, {})).status, "loaned_out");
+    assert.equal(await card(), undefined);
     await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, warehouse.token, 403);
     assert.equal((await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, boss.token)).deleted, true);
     assert.equal((await stock("GET", `/units/${id}`, {})).status, "in_stock");
@@ -308,18 +402,179 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     const refundItem = (sale, expected) => call("POST", `/sales-orders/${sale.id}/refund`, {
       requestKey: randomUUID(), reason: "销售退款验证", items: [{ itemId: sale.items[0].id }],
     }, boss.token, expected);
-    const sale = await sell(unit.priceVersion);
+    const sale = await sell(repriced.priceVersion);
     assert.equal(sale.amount, 1000);
+    assert.notEqual(await stamp(), firstPage.stamp);
+    assert.equal(await card(), undefined);
+    assert.ok(!(await readFeed(initial.tag)).rows.some(row => row.id === id));
     assert.equal(sale.items[0].cost, undefined);
     const sold = await stock("GET", `/units/${id}`, {});
     assert.equal(sold.status, "sold");
-    await stock("POST", `/units/${id}/restock`, { restockToken: sold.restockToken, reason: "库存回库验证" });
+    const todayList = () => stock("GET", "/units", { status: "today_sold", keyword: imei });
+    const soldToday = await todayList();
+    assert.equal(soldToday.list[0].id, id);
+    assert.equal(soldToday.counts.today_sold, 1);
+    const bundle = await stock("GET", "/stats/bundle", { dimension: "model" });
+    for (const part of ["overview", "visits", "trend", "visit-trend", "breakdown"])
+      assert.deepEqual(bundle[part], await stock("GET", "/stats/" + part, {}));
+    await call("GET", "/stats/bundle", { dimension: "invalid" }, boss.token, 400);
+    const ledger = (mode, token = boss.token, day = today) => call("GET", "/sales/units",
+      mode === "day" ? { mode, day } : { mode }, token);
+    const archive = (archived, token = boss.token, expected, cycle = sold.soldArchiveToken) => stock("PATCH", `/units/${id}/sold-archive`,
+      { archived, cycle, reason: "已售归档验证" }, token, expected);
+    await call("GET", "/sales/units", { mode: "day", day: "2026-02-30" }, boss.token, 400);
+    await call("GET", "/sales/units", { mode: "sold" }, warehouse.token, 403);
+    await call("GET", "/sales/units", { mode: "day", day: today }, customer.token, 403);
+    const daily = (await ledger("day", sales.token)).list.find(row => row.unitId === id);
+    assert.equal(daily.orderId, sale.id);
+    assert.equal(daily.price, 1000);
+    assert.equal(daily.imei1, undefined);
+    assert.equal(daily.cost, undefined);
+    assert.ok(daily.imeiMasked);
+    assert.equal((await ledger("sold")).list.find(row => row.unitId === id).imei1, imei);
+
+    const editSold = await stock("GET", `/units/${id}/edit-form`, {});
+    assert.equal(editSold.cost, undefined);
+    await stock("GET", `/units/${id}/edit-form`, {}, warehouse.token, 403);
+    await stock("PATCH", `/units/${id}/details`, { editVersion: editSold.editVersion, reason: "已售编辑验证", cost: 0 }, boss.token, 403);
+    await stock("PATCH", `/units/${id}/details`, { editVersion: editSold.editVersion, reason: "已售编辑验证", attributes: { battery: 92 } });
+    assert.equal((await stock("GET", `/units/${id}`, {})).battery, 92);
+    assert.equal((await call("GET", `/sales-orders/${sale.id}`, {}, boss.token)).items[0].price, 1000);
+    await archive(true, sales.token, 403);
+    assert.equal((await archive(true)).archived, true);
+    await archive(true);
+    assert.equal((await todayList()).counts.today_sold, 0);
+    assert.equal((await ledger("sold")).list.some(row => row.unitId === id), false);
+    assert.equal((await ledger("archived")).list.find(row => row.unitId === id).orderId, sale.id);
+    assert.equal((await ledger("day")).list.find(row => row.unitId === id).archived, true);
+    assert.equal((await stock("GET", "/units", { status: "sold", keyword: imei })).total, 0);
+    assert.equal((await archive(false)).archived, false);
+    assert.equal((await stock("GET", "/units", { status: "sold", keyword: imei })).total, 1);
+    assert.equal((await archive(true)).archived, true);
+
+    // 16:00 UTC is the next calendar day in China.
+    await owner.query("UPDATE sales_orders SET created_at = '2026-02-01 16:00:00+00' WHERE id = $1", [sale.id]);
+    assert.equal((await ledger("day", boss.token, "2026-02-01")).total, 0);
+    const midnightSale = (await ledger("day", boss.token, "2026-02-02")).list[0];
+    assert.equal(midnightSale.orderId, sale.id);
+    assert.equal(midnightSale.soldAt, "2026-02-02 00:00");
+    await archive(false);
+    assert.equal((await todayList()).total, 0);
+    assert.equal((await stock("GET", "/units", { status: "sold", keyword: imei })).total, 1);
+    await archive(true);
+    const archivedUnit = await stock("GET", `/units/${id}`, {});
+    await stock("POST", `/units/${id}/restock`, { restockToken: archivedUnit.restockToken, reason: "库存回库验证" });
     const restocked = await stock("GET", `/units/${id}`, {});
     assert.equal(restocked.status, "in_stock");
+    assert.equal(await card(), undefined); // 回库不等于重新上架
+    assert.equal(restocked.soldArchived, undefined);
     const secondSale = await sell(restocked.priceVersion);
+    assert.equal((await todayList()).total, 1);
+    const byDate = { mode: "sold", from: today, to: today, keyword: "AIR 256 黑色" };
+    const filtered = await stock("GET", "/sales/units", byDate);
+    assert.equal(filtered.total, 1);
+    assert.deepEqual(filtered.summary, { gross: 1000, refund: 0, net: 1000 });
+    assert.equal((await stock("GET", "/sales/units", { ...byDate, from: "2026-02-02", to: "2026-02-02" })).total, 0);
+    await stock("GET", "/sales/units", { ...byDate, to: "2025-01-01" }, boss.token, 400);
+    const tail = imei.slice(-4);
+    assert.equal((await stock("GET", "/units", { status: "sold", keyword: tail }, sales.token)).list[0].id, id);
+    assert.equal((await stock("GET", "/units", { status: "in_stock", keyword: tail })).total, 0);
+    assert.equal((await stock("GET", "/units", { keyword: "iPhoneAir 黑色 256" })).list[0].id, id);
+    const orders = await stock("GET", "/sales-orders", { keyword: tail, pageSize: 1 });
+    assert.equal(orders.list.length, 1);
+    assert.deepEqual(orders.summary, { qty: 2, gross: 2000, refund: 0, net: 2000 });
+    const currentSold = (await ledger("sold")).list.filter(row => row.unitId === id);
+    assert.equal(currentSold.length, 1);
+    assert.equal(currentSold[0].orderId, secondSale.id);
+    await archive(true, boss.token, 409);
+    const currentCycle = (await stock("GET", `/units/${id}`, {})).soldArchiveToken;
+    await archive(true, boss.token, 200, currentCycle);
     await refundItem(sale, 409);
     assert.equal((await refundItem(secondSale)).status, "refunded");
-    assert.equal((await stock("GET", `/units/${id}`, {})).status, "recheck");
+    const recheck = await stock("GET", `/units/${id}`, {});
+    assert.equal(recheck.status, "recheck");
+    assert.equal(recheck.soldArchived, undefined);
+    assert.equal((await todayList()).total, 0);
+    const refundedRow = (await ledger("day")).list.find(row => row.orderId === secondSale.id);
+    assert.equal(refundedRow.returned, true);
+    assert.equal(refundedRow.net, 0);
+    assert.deepEqual((await ledger("day")).summary, { gross: 1000, refund: 1000, net: 0 });
+    assert.equal((await ledger("archived")).list.some(row => row.unitId === id), false);
+    const archiveLogs = await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE object_id = $1 AND action IN ('归档已售设备','恢复已售设备')", [id]);
+    assert.equal(archiveLogs.rows[0].n, 6);
+
+    const recheckForm = await stock("GET", `/units/${id}/recheck-form`, {});
+    await stock("POST", `/units/${id}/recheck`, {
+      result: "pass", inspectionVersion: recheckForm.inspectionVersion, reason: "退款后复检验证",
+    });
+    await stock("PATCH", `/units/${id}/share-flags`, { showInShop: true, sharePeer: true, shareAgent: true });
+    assert.equal((await call("GET", `/shop/units/${id}`)).price, 1000);
+    assert.equal((await card()).price, 1000);
+    const available = await stock("GET", `/units/${id}`, {});
+    const pristinePrefix = "99100000" + String(randomInt(1_000_000)).padStart(6, "0");
+    const pristineImei = Array.from({ length: 10 }, (_, i) => pristinePrefix + i).find(isImei);
+    const pristineInput = {
+      modelId, supplierId: supplier.id, templateVersion: form.version, imei1: pristineImei, attributes,
+      cost: 700, retail: 1000, wholesale: 900, agentBase: 950, inspectionConfirmed: true,
+    };
+    const pristine = await stock("POST", "/inbound/units", pristineInput);
+    const count = await stock("POST", "/stocktake-sessions", {
+      requestKey: randomUUID(), modelId, statuses: ["in_stock"], note: "进行中盘点内移出与删除验证",
+    });
+    const pending = () => stock("GET", `/stocktake-sessions/${count.id}/units`, { state: "pending", pageSize: 100 });
+    assert.ok((await pending()).list.some(row => row.id === id && row.status === "in_stock"));
+    assert.ok((await pending()).list.some(row => row.id === pristine.id));
+    const changeAvailability = (withdrawn, cycle, token = boss.token, expected) =>
+      stock("PATCH", `/units/${id}/withdrawal`, { withdrawn, cycle, reason: "可售库存调整验证" }, token, expected);
+    assert.equal((await stock("GET", `/units/${id}`, {}, sales.token)).withdrawalCycle, undefined);
+    await changeAvailability(true, available.withdrawalCycle, sales.token, 403);
+    await stock("DELETE", `/units/${id}`, { reason: "保留销售单" }, boss.token, 409);
+    assert.equal((await changeAvailability(true, available.withdrawalCycle)).status, "withdrawn");
+    assert.equal((await stock("DELETE", `/units/${pristine.id}`, { reason: "删除盘点中误录设备" })).deleted, true);
+    await stock("GET", `/units/${pristine.id}`, {}, boss.token, 404);
+    const removed = await stock("GET", `/units/${id}`, {});
+    assert.equal(removed.imei1, imei);
+    assert.deepEqual(removed.flags, { showInShop: false, sharePeer: false, shareAgent: false });
+    assert.equal((await stock("GET", "/units", { keyword: imei })).total, 0);
+    const removedList = await stock("GET", "/units", { status: "withdrawn", keyword: imei });
+    assert.equal(removedList.list[0].id, id);
+    assert.ok(removedList.counts.withdrawn >= 1);
+    await call("GET", `/shop/units/${id}`, {}, undefined, 404);
+    assert.equal(await card(), undefined);
+    await call("GET", "/sales/lookup", { code: imei }, sales.token, 409);
+    await stock("PATCH", `/units/${id}/share-flags`, { showInShop: true }, boss.token, 409);
+    assert.equal((await ledger("day")).list.find(row => row.orderId === secondSale.id).refunded, 1000);
+    assert.ok((await pending()).list.some(row => row.id === id && row.status === "withdrawn"));
+    const closed = await stock("POST", `/stocktake-sessions/${count.id}/close`, {});
+    assert.equal(closed.expectedCount, count.expectedCount);
+    assert.ok(closed.changed.some(row => row.id === id && row.from === "in_stock" && row.to === "withdrawn"));
+    assert.ok(closed.changed.some(row => row.id === pristine.id && row.to === "voided"));
+    assert.ok(!closed.missingIds.includes(id) && !closed.missingIds.includes(pristine.id));
+    assert.notEqual((await stock("POST", "/inbound/units", pristineInput)).id, pristine.id);
+    await changeAvailability(false, available.withdrawalCycle, boss.token, 409);
+    assert.equal((await changeAvailability(false, removed.withdrawalCycle)).status, "in_stock");
+    const restored = await stock("GET", "/sales/lookup", { code: imei });
+    assert.equal(restored.id, id);
+    assert.deepEqual(restored.flags, removed.flags);
+    assert.ok(restored.priceVersion > available.priceVersion);
+    assert.equal((await stock("GET", `/units/${id}/ledger`, {})).list
+      .filter(row => row.docType === "inventory_withdrawal").length, 2);
+
+    const refundedOrders = await stock("GET", "/sales-orders", {
+      status: "refunded", keyword: "air 256", from: today, to: today, sellerId: sales.user.id,
+    });
+    assert.deepEqual(refundedOrders.summary, { qty: 1, gross: 1000, refund: 1000, net: 0 });
+    const removeSupplier = (token, expected) => stock("DELETE", `/suppliers/${supplier.id}`, { reason: "删除验证" }, token, expected);
+    await removeSupplier(warehouse.token, 403);
+    assert.equal((await removeSupplier(boss.token)).deleted, true);
+    await removeSupplier(boss.token);
+    assert.equal((await stock("GET", "/suppliers", { keyword: supplier.name })).total, 0);
+    assert.equal((await stock("GET", `/units/${id}`, {})).supplier, supplier.name);
+    await stock("PUT", `/suppliers/${supplier.id}`, { name: supplier.name }, boss.token, 404);
+    await stock("POST", "/purchase-orders", {
+      supplierId: supplier.id, expectedAt: today, lines: [{ modelId, quantity: 1, unitCost: 650, attributes }],
+    }, boss.token, 400);
+    assert.notEqual((await stock("POST", "/suppliers", { name: supplier.name })).id, supplier.id);
 
     const report = await call("POST", "/stats/export", { reason: "导出验证", requestKey: randomUUID() }, boss.token);
     const csv = await call("GET", `/stats/exports/${report.id}`, {}, boss.token);
@@ -329,6 +584,18 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.match(file.headers["content-type"], /text\/csv/);
     const logs = await call("GET", "/audit-logs", {}, boss.token);
     assert.ok(logs.total > 0);
+  });
+
+  await t.test("访客批量写入、重复投递与无效记录裁剪", async () => {
+    const visitorId = randomUUID();
+    const item = () => ({ type: "pv", eventId: randomUUID(), route: "pages/shop/index" });
+    const a = item();
+    const events = [a, a, { ...item(), unitId: "invalid" }, { ...item(), route: "packages/staff/inventory/list" }, item()];
+    const send = () => call("POST", "/visits/batch", { visitorId, events });
+    assert.deepEqual(await send(), { accepted: 2, ignored: 3 });
+    assert.deepEqual(await send(), { accepted: 0, ignored: 5 });
+    assert.deepEqual(await call("POST", "/visits/batch", { visitorId, events: Array.from({ length: 100 }, item) }),
+      { accepted: 100, ignored: 0 });
   });
 
   await t.test("代理申请、审核、维修与数据库备份", async () => {
@@ -353,6 +620,10 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal(result.data.backupComplete, true);
     assert.equal(result.data.gcComplete, true);
     const marker = await maintenance.bytesFrom("xiamu-backups", `daily/${result.data.day}/complete.json`);
+    const completeKey = `daily/${result.data.day}/complete.json`;
+    await maintenance.put(completeKey, marker);
+    await assert.rejects(maintenance.put(completeKey, Buffer.from("{}")), /拒绝覆盖/);
+    assert.deepEqual(await maintenance.bytesFrom("xiamu-backups", completeKey), marker);
     const { manifestKey, manifestSha } = JSON.parse(marker);
     assert.equal(sha(await maintenance.bytesFrom("xiamu-backups", manifestKey)), manifestSha);
   });

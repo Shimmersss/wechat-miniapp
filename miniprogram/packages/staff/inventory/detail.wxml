@@ -4,6 +4,7 @@
  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm" bindtap="load">重试</button></view>
  <block wx:if="{{detail}}">
   <view class="card"><view class="h2">{{detail.name}} {{detail.storage}}<text wx:if="{{detail.ram}}"> · 运行内存 {{detail.ram}}</text></view><status-pill text="{{f.label(statusMap,detail.status)}}" tone="{{f.tone(statusMap,detail.status)}}" /><view class="small mt-sm">{{f.code(detail, true)}}</view><view wx:if="{{detail.imei2}}" class="small">IMEI2 {{detail.imei2}}</view><view wx:if="{{(detail.imei1 || detail.imeiMasked) && (detail.serialNo || detail.serialMasked)}}" class="small">SN {{detail.serialNo || detail.serialMasked}}</view><view wx:if="{{detail.noSerialReason}}" class="small muted">无序列号：{{detail.noSerialReason}}</view><view wx:if="{{detail.lotId}}" class="small gold" bindtap="onLot">同批按数量入库，查看同批 ›</view><view class="small muted">库龄 {{detail.ageDays}} 天 · {{detail.color}} · {{detail.grade}}</view></view>
+  <view wx:if="{{detail.soldArchived}}" class="notice mb">已归档 · 成交和退款记录可在每日销售明细查看</view>
   <button wx:if="{{canRestock}}" class="btn btn-primary btn-block mb" bindtap="onRestock" disabled="{{loading || mutating || detailsEditor || priceEditor || recheckEditor}}">重新入库</button>
   <section-card title="价格与货源">
    <view class="list-item"><text>成本</text><text>{{detail.cost !== undefined ? '¥'+f.maskMoney(detail.cost,privacy) : '无权限查看'}}</text></view>
@@ -48,6 +49,8 @@
   <view wx:if="{{canLoan && detail.loan}}" class="card" bindtap="onOpenLoan"><view class="row"><view><view class="h3">{{loanTypeLabels[detail.loan.type]}} {{detail.loan.no}}</view><view class="tiny muted mt-sm">{{detail.status === 'recheck' ? '已归还，复检通过后到单据里完结' : '归还在单据里逐台登记'}}</view></view><image lazy-load="{{true}}" class="loan-chevron" src="/assets/icons/chevron-gray.svg" /></view></view>
   <button wx:if="{{canLoanOut}}" class="btn btn-line btn-block mb" bindtap="onLoanOut" disabled="{{mutating}}">出借给同行</button>
   <view class="row gap-sm mb"><button wx:if="{{canLabel}}" class="btn btn-line flex-1" bindtap="onLabel">标签</button><button wx:if="{{canShare && detail.status === 'in_stock'}}" class="btn btn-line flex-1" bindtap="onShare">分享</button></view>
+  <button wx:if="{{canManageSold}}" class="btn btn-line btn-block mb" bindtap="onSoldArchive" disabled="{{loading || mutating || detailsEditor}}">{{detail.soldArchived ? '恢复到已售列表' : '从库存归档'}}</button>
+  <button wx:if="{{canSetWithdrawal}}" class="btn btn-line btn-block mb" bindtap="onSetWithdrawal" disabled="{{loading || mutating || priceEditor || recheckEditor || detailsEditor}}">{{detail.status === 'withdrawn' ? '恢复可售库存' : '移出可售库存'}}</button>
   <button wx:if="{{canRemove && user.role === 'boss'}}" class="btn btn-danger btn-block mb" bindtap="onRemove" disabled="{{loading || mutating || priceEditor || recheckEditor || detailsEditor}}">删除库存设备</button>
  </block>
  <block wx:if="{{detailsEditor}}">

@@ -3,6 +3,7 @@ const api = require('../../../api/index');
 const { ROUTES } = require('../../../utils/router');
 const { PERM } = require('../../../constants/roles');
 const { can } = require('../../../utils/permission');
+const { confirmSensitive } = require('../../../utils/confirm');
 const events = require('../../../utils/events');
 createPage({
   requireStaff: true, permission: PERM.SUPPLIER_VIEW,
@@ -45,6 +46,27 @@ createPage({
       if (wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0, duration: 200 });
     } catch (e) { this.$toast(e.message); }
     finally { this.setData({ saving: false }); }
+  },
+  async onDelete(e) {
+    if (this.data.saving || this.data.user.role !== 'boss' || !this.data.canManage) return;
+    const supplier = this.data.list.find(row => row.id === e.currentTarget.dataset.id);
+    if (!supplier) return;
+    this.setData({ saving: true });
+    try {
+      const { confirmed, reason } = await confirmSensitive({
+        title: '确认删除供应商', needReason: true, confirmText: '删除',
+        content: '删除“' + supplier.name + '”后，新采购和入库将无法选择该供应商，历史单据仍会保留。'
+      });
+      if (!confirmed) return;
+      await api.supplier.remove(supplier.id, { reason });
+      if (this.data.editor?.id === supplier.id) this.setData({ editor: null });
+      this.setData({ list: this.data.list.filter(row => row.id !== supplier.id) });
+      await this.load(true);
+    } catch (error) {
+      this.$toast(error.message);
+    } finally {
+      this.setData({ saving: false });
+    }
   },
   onOrders(e) { this.$go(ROUTES.PURCHASE_LIST, { supplierId: e.currentTarget.dataset.id }); }
 });

@@ -6,5 +6,7 @@ module.exports = {
   list: (params) => http.get('/suppliers', params),
   /** { name, contact?, phone?, settle?, note?, active? } → 供应商档案 */
   create: (data) => http.post('/suppliers', data, { loading: true }),
+  /** {reason} → {id, deleted}，保留历史引用 */
+  remove: (id, data) => http.del(`/suppliers/${id}`, data, { loading: true }),
   update: (id, data) => http.put(`/suppliers/${id}`, data, { loading: true })
 };

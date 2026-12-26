@@ -7,8 +7,8 @@
   </view>
   <block wx:elif="{{loaded}}">
     <view class="card">
-      <view class="row"><text class="h3 flex-1">首页自定义内容</text><text class="tiny muted">{{blocks.length}}/{{limits.blocks}}</text></view>
-      <view class="tiny muted mt-sm mb">可放文字（公告、营业时间、活动说明）或图片（活动海报、门店照片）。同一位置按列表先后显示；关闭后暂不显示但保留内容。保存后顾客重新打开首页即可看到。</view>
+      <view class="row"><text class="h3 flex-1">首页轮播海报</text><text class="tiny muted">{{blocks.length}}/{{limits.blocks}}</text></view>
+      <view class="tiny muted mt-sm mb">文字和图片按列表顺序在顾客首页轮播。关闭后保留内容，保存后生效。</view>
 
       <view wx:for="{{blocks}}" wx:key="id" class="sh-block {{item.enabled ? '' : 'off'}}">
         <view class="row" data-index="{{index}}" bindtap="onSelect">
@@ -16,7 +16,7 @@
           <image wx:if="{{item.type === 'image' && item.imageUrl}}" class="sh-thumb" src="{{item.imageUrl}}" mode="aspectFill" />
           <view class="flex-1 sh-min">
             <view class="small sh-line">{{item.type === 'image' ? (item.caption || '图片') : (item.title || item.body || '文字（未填写）')}}</view>
-            <view class="tiny muted">{{item.type === 'image' ? '图片' : '文字'}} · {{positionLabels[item.position]}}{{item.enabled ? '' : ' · 已关闭'}}</view>
+            <view class="tiny muted">{{item.type === 'image' ? '图片' : '文字'}}{{item.enabled ? '' : ' · 已关闭'}}</view>
           </view>
           <text class="tiny muted">{{active === index ? '收起' : '编辑'}}</text>
         </view>
@@ -47,10 +47,6 @@
               <input class="input" value="{{item.caption}}" maxlength="{{limits.caption}}" data-index="{{index}}" data-key="caption" bindinput="onInput" />
             </view>
           </block>
-          <view class="field-label">显示位置</view>
-          <view class="chips mb">
-            <view wx:for="{{positionOptions}}" wx:for-item="opt" wx:for-index="oi" wx:key="value" class="chip {{item.position === opt.value ? 'active' : ''}}" data-index="{{index}}" data-key="position" data-value="{{opt.value}}" bindtap="onPick">{{opt.label}}</view>
-          </view>
           <view class="chips"><view class="chip {{item.enabled ? 'active' : ''}}" data-index="{{index}}" bindtap="onToggle">{{item.enabled ? '显示中' : '已关闭'}}</view></view>
           <view class="sh-moves mt">
             <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMove" disabled="{{index === 0}}">上移</button>

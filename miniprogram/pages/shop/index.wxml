@@ -1,11 +1,20 @@
-<template name="home-block">
-  <view wx:if="{{block.type === 'text'}}" class="home-block home-text {{block.tone === 'accent' ? 'accent' : ''}}">
-    <view wx:if="{{block.title}}" class="home-text-title">{{block.title}}</view>
-    <text class="home-text-body" user-select="{{true}}">{{block.body}}</text>
+<template name="home-poster-slide">
+  <view wx:if="{{item.type === 'text'}}" class="home-poster home-poster-text {{item.tone === 'accent' ? 'accent' : ''}}">
+    <view class="home-poster-orbit" aria-hidden="true"></view>
+    <scroll-view scroll-y="{{true}}" class="home-text">
+      <view class="home-text-inner">
+        <view wx:if="{{item.title}}" class="home-text-title">{{item.title}}</view>
+        <text class="home-text-body">{{item.body}}</text>
+      </view>
+    </scroll-view>
   </view>
-  <view wx:else class="home-block home-image">
-    <image class="home-image-img" src="{{block.imageUrl}}" mode="widthFix" lazy-load="{{true}}" data-url="{{block.imageUrl}}" bindtap="onBlockImage" />
-    <view wx:if="{{block.caption}}" class="home-image-caption">{{block.caption}}</view>
+  <view wx:else class="home-poster home-image {{item.caption ? 'has-caption' : 'image-only'}}">
+    <image wx:if="{{item.caption}}" class="home-image-img" src="{{item.imageUrl}}" mode="aspectFit" data-url="{{item.imageUrl}}" bindtap="onBlockImage" />
+    <image wx:else class="home-image-img {{homeImageWidths[item.fileId || item.id] ? 'fitted' : ''}}" src="{{item.imageUrl}}"
+      mode="{{homeImageWidths[item.fileId || item.id] ? 'widthFix' : 'aspectFit'}}"
+      style="{{homeImageWidths[item.fileId || item.id] ? 'max-width:' + homeImageWidths[item.fileId || item.id] + 'rpx' : ''}}"
+      data-file="{{item.fileId || item.id}}" data-url="{{item.imageUrl}}" bindload="onHomeImageLoad" bindtap="onBlockImage" />
+    <view wx:if="{{item.caption}}" class="home-image-caption">{{item.caption}}</view>
   </view>
 </template>
 <theme-shell>
@@ -17,7 +26,19 @@
   <view wx:if="{{scoped}}" class="notice">当前查看分享内商品<button class="btn btn-line btn-sm" bindtap="onBrowseAll">浏览全部现货</button></view>
 
   <block wx:else>
-    <block wx:for="{{homeBlocks}}" wx:for-item="block" wx:key="id"><template wx:if="{{block.position === 'top'}}" is="home-block" data="{{block}}" /></block>
+    <view wx:if="{{homeBlocks.length}}" class="home-posters">
+      <view class="home-poster-frame" style="height:{{homePosterHeight}}rpx">
+        <template wx:if="{{homeBlocks.length === 1}}" is="home-poster-slide" data="{{item: homeBlocks[0], homeImageWidths: homeImageWidths}}" />
+        <swiper wx:else class="home-poster-swiper" current="{{homeSlide}}" bindchange="onHomeSlide" autoplay="{{true}}" circular="{{true}}" interval="5000">
+          <swiper-item wx:for="{{homeBlocks}}" wx:key="id">
+            <template is="home-poster-slide" data="{{item: item, homeImageWidths: homeImageWidths}}" />
+          </swiper-item>
+        </swiper>
+      </view>
+      <view wx:if="{{homeBlocks.length > 1}}" class="home-poster-dots" aria-hidden="true">
+        <view wx:for="{{homeBlocks}}" wx:key="id" class="home-poster-dot {{homeSlide === index ? 'on' : ''}}"></view>
+      </view>
+    </view>
     <swiper class="brand-swiper" current="{{tilePage}}" bindchange="onTilePage">
       <swiper-item wx:for="{{tilePages}}" wx:for-item="pageItem" wx:key="index">
         <view class="brand-grid">
@@ -34,7 +55,6 @@
     <view wx:if="{{tilePages.length > 1}}" class="brand-dots">
       <view wx:for="{{tilePages}}" wx:key="index" class="brand-dot {{tilePage === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onTileDot"></view>
     </view>
-    <block wx:for="{{homeBlocks}}" wx:for-item="block" wx:key="id"><template wx:if="{{block.position === 'middle'}}" is="home-block" data="{{block}}" /></block>
   </block>
 
   <view id="filter-anchor"></view>

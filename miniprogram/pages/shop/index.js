@@ -1,28 +1,87 @@
 const {createPage}=require('../../utils/page');
 const api=require('../../api/index');
 const { brandAssetsBaseUrl, brand, brandTitle } = require('../../config/index');
+const live=require('../../utils/shop-live');
+const events=require('../../utils/events');
+const {snapshot,save}=require('../../utils/shop-snapshot');
 const channel=require('../../utils/channel');
 const {ROUTES}=require('../../utils/router');
 const {EMPTY_FILTERS,brandTiles,applyBrandTile,toQuery}=require('../../utils/shop-filter');
 createPage({
- data:{homeBlocks:[],tilePages:brandTiles(brandAssetsBaseUrl),brandImagesReady:{},tilePage:0,filters:EMPTY_FILTERS,filterRaised:false,list:[],page:1,hasMore:true,loading:false,error:'',scoped:false},
- onLoad(){wx.setNavigationBarTitle({title:brand.name});this._context=channel.getHeaderValue();return this.refresh();},
- onShow(){const source=channel.getHeaderValue();if(source!==this._context){this._context=source;this._units=(this._units||0)+1;this.setData({loading:false,filters:EMPTY_FILTERS,list:[]});return this.refresh();}},
- onHide(){const filter=this.selectComponent('#filter');if(filter)filter.close();},
- onUnload(){this._units=(this._units||0)+1;this._home=(this._home||0)+1;},
+ data:{homeBlocks:[],homeSlide:0,homePosterHeight:304,homeImageWidths:{},tilePages:brandTiles(brandAssetsBaseUrl),brandImagesReady:{},tilePage:0,filters:EMPTY_FILTERS,filterRaised:false,list:[],page:1,hasMore:true,loading:false,error:'',scoped:false},
+ onLoad(){
+  const invalidate=()=>{
+   this._dirty=true;
+   save('banners',null);
+   if(this._visible)this.refresh();
+  };
+  this._offShop=['auth:changed','business:changed'].map(name=>events.on(name,invalidate));
+  wx.setNavigationBarTitle({title:brand.name});this._context=channel.getHeaderValue();
+  if(!this._context)this.setData({homeBlocks:snapshot('banners')||[]});
+  return this.refresh();
+ },
+ onShow(){
+  live.show(this);this._visible=true;
+  const source=channel.getHeaderValue();
+  if(source!==this._context){
+   this._context=source;
+   this.setData({filters:EMPTY_FILTERS,homeBlocks:[],homeSlide:0});
+   return this.refresh();
+  }
+  if(this._dirty||this._returning){this._returning=false;return this.refresh();}
+ },
+ onHide(){
+  live.hide(this);this._visible=false;this._returning=true;
+  const filter=this.selectComponent('#filter');if(filter)filter.close();
+ },
+ onUnload(){live.hide(this);this._offShop?.forEach(off=>off());this._units=(this._units||0)+1;},
  onPullDownRefresh(){return this.refresh().finally(()=>wx.stopPullDownRefresh());},
- refresh(){this.setData({error:'',scoped:!!channel.getHeaderValue()});return Promise.all([this.loadHome(),this.loadUnits(true)]);},
+ refresh(){
+  this._dirty=false;this._returning=false;
+  this.setData({scoped:!!channel.getHeaderValue()});
+  return this.loadUnits(true);
+ },
  onReachBottom(){if(this.data.hasMore)this.loadUnits(false);},
- /** 首页入口为固定常量；首页接口返回老板设置的自定义内容，并确认接口可用（分享失效等错误要提示） */
- async loadHome(){const revision=this._home=(this._home||0)+1;try{const r=await api.shop.home();if(revision===this._home)this.setData({homeBlocks:Array.isArray(r&&r.blocks)?r.blocks:[]});}catch(e){if(revision===this._home)this.setData({error:e.message});}},
+ applyBanners(blocks){
+  const homeBlocks=Array.isArray(blocks)?blocks:[];
+  save('banners',homeBlocks);
+  this.setData({homeBlocks,homeSlide:Math.min(this.data.homeSlide,Math.max(0,homeBlocks.length-1))});
+ },
+ onHomeSlide(e){this.setData({homeSlide:e.detail.current});},
+ onHomeImageLoad(e){
+  const {file}=e.currentTarget.dataset;
+  const {width,height}=e.detail;
+  const ratio=width/height;
+  if(!file||!Number.isFinite(ratio)||ratio<=0)return;
+  const displayWidth=Math.max(1,Math.floor(this.data.homePosterHeight*ratio));
+  if(this.data.homeImageWidths[file]===displayWidth)return;
+  this.setData({homeImageWidths:{...this.data.homeImageWidths,[file]:displayWidth}});
+ },
  /** 首页图片点击放大，可左右切换同一页的其他图片 */
  onBlockImage(e){const urls=this.data.homeBlocks.filter(b=>b.type==='image'&&b.imageUrl).map(b=>b.imageUrl);if(urls.length)wx.previewImage({current:e.currentTarget.dataset.url,urls});},
  async loadUnits(reset){
- if(this.data.loading&&!reset)return;
- const revision=this._units=(this._units||0)+1,page=reset?1:this.data.page+1;
- this.setData({loading:true,error:'',...(reset?{list:[]}:{} )});
- try{const r=await api.shop.units({...toQuery(this.data.filters),page,pageSize:20});if(revision!==this._units)return;const list=reset?r.list:this.data.list.concat(r.list);this.setData({list,page,hasMore:list.length<r.total});}
- catch(e){if(revision===this._units)this.setData({error:e.message});}finally{if(revision===this._units)this.setData({loading:false});}
+  if(this.data.loading&&!reset)return;
+  const oldStamp=this._watch?.stamp;
+  live.stop(this);
+  const revision=this._units=(this._units||0)+1,page=reset?1:this.data.page+1;
+  const includeHome=reset&&!channel.getHeaderValue();
+  this.setData({loading:true,error:'',...(reset?{list:[]}:{} )});
+  try{
+   const r=await api.shop.units({...toQuery(this.data.filters),page,pageSize:20,...(includeHome?{includeHome:true}:{})});
+   if(revision!==this._units)return;
+   if(!reset&&oldStamp&&oldStamp!==r.stamp)return this.refresh();
+   live.watch(this,r.stamp,()=>this.refresh());
+   const list=reset?r.list:this.data.list.concat(r.list);
+   this.setData({list,page,hasMore:list.length<r.total});
+   if(includeHome){
+    // 兼容尚未升级的网关。海报失败不影响在售列表。
+    try{
+     const blocks=r.blocks||(await api.shop.home({blocksOnly:true})).blocks;
+     if(revision===this._units)this.applyBanners(blocks);
+    }catch(_){if(revision===this._units)this.applyBanners([]);}
+   }
+  }catch(e){if(revision===this._units)this.setData({error:e.message});}
+  finally{if(revision===this._units)this.setData({loading:false});}
  },
  /** 首页入口再点一次取消；入口、品牌、分类、型号互斥 */
  onBrandTap(e){this.setData({filters:applyBrandTile(this.data.filters,e.currentTarget.dataset.key)});return this.loadUnits(true);},

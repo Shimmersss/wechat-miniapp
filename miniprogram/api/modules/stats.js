@@ -2,6 +2,8 @@
 const { http } = require('../../utils/request');
 
 module.exports = {
+  /** 同一时段的经营概览、访问、销售趋势、访问趋势与维度拆分 */
+  bundle: params => http.get('/stats/bundle', params),
   /** { range: 'day'|'week'|'month', from, to } */
   overview: (params) => http.get('/stats/overview', params),
   /** 按型号 / 员工 / 门店维度 { dimension, range } */

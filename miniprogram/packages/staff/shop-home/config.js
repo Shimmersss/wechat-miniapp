@@ -1,9 +1,5 @@
 /** 顾客端首页自定义内容：字段与限制和服务端 cloudfunctions/common/shop-home.js 一致。 */
 const LIMITS = { blocks: 10, title: 20, body: 300, caption: 30 };
-const POSITION_OPTIONS = [
-  { value: 'top', label: '搜索框下方' },
-  { value: 'middle', label: '品牌入口下方' }
-];
 const TONE_OPTIONS = [
   { value: 'plain', label: '普通' },
   { value: 'accent', label: '醒目' }
@@ -30,12 +26,12 @@ function prepareForSave(blocks) {
     if (block.type === 'text') {
       const body = block.body.trim();
       if (!body) return { error: `第 ${i + 1} 块文字还没有填写正文` };
-      out.push({ id: block.id, type: 'text', enabled: block.enabled, position: block.position, title: block.title.trim(), body, tone: block.tone });
+      out.push({ id: block.id, type: 'text', enabled: block.enabled, position: 'top', title: block.title.trim(), body, tone: block.tone });
     } else {
-      out.push({ id: block.id, type: 'image', enabled: block.enabled, position: block.position, fileId: block.fileId, caption: block.caption.trim() });
+      out.push({ id: block.id, type: 'image', enabled: block.enabled, position: 'top', fileId: block.fileId, caption: block.caption.trim() });
     }
   }
   return { blocks: out };
 }
 
-module.exports = { LIMITS, POSITION_OPTIONS, TONE_OPTIONS, newTextBlock, newImageBlock, prepareForSave };
+module.exports = { LIMITS, TONE_OPTIONS, newTextBlock, newImageBlock, prepareForSave };

@@ -9,8 +9,10 @@ module.exports = {
   quote: data => http.post('/sales/quote', data),
   /** 开单 {requestKey,items,payMethod,paymentConfirmed:true,customer?,phone?,remark?,priceReason?,customerRequestId?} → 订单快照；改价需权限和原因 */
   create: (data) => http.post('/sales-orders', data, { loading: true }),
-  /** {page,pageSize,status?,sellerId?,keyword?,from?,to?} → 分页销售单 */
+  /** {page,pageSize,status?,sellerId?,keyword?,from?,to?} → 分页销售单及全部匹配订单的台次、成交、退款和净收 */
   list: (params) => http.get('/sales-orders', params),
+  /** {mode: day|sold|archived, day?, from?, to?, keyword?, page, pageSize} → 逐台成交快照及全部匹配设备汇总 */
+  units: params => http.get('/sales/units', params),
   /** 销售单里出现过的销售员 → [{id,name}]，用于列表筛选 */
   sellers: () => http.get('/sales-orders/sellers'),
   /** 销售单详情；agentSources:[{orderId,unitId,agentName,sharePrice,markup?,earnings?:[{kind,amount,status,settledAt}]}]，加价与收益仅代理审核/收益转账权限返回 */

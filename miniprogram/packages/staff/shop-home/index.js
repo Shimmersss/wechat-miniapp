@@ -2,16 +2,14 @@ const { createPage } = require('../../../utils/page');
 const api = require('../../../api/index');
 const { PERM } = require('../../../constants/roles');
 const media = require('../../../utils/media');
-const { LIMITS, POSITION_OPTIONS, TONE_OPTIONS, newTextBlock, newImageBlock, prepareForSave } = require('./config');
-
-const POSITION_LABELS = Object.fromEntries(POSITION_OPTIONS.map(option => [option.value, option.label]));
+const { LIMITS, TONE_OPTIONS, newTextBlock, newImageBlock, prepareForSave } = require('./config');
 
 /** 顾客端首页自定义内容（仅老板）：编排文字块、图片块，保存后顾客打开首页即可看到。 */
 createPage({
   requireStaff: true,
   permission: PERM.SHARE,
   data: {
-    limits: LIMITS, positionOptions: POSITION_OPTIONS, toneOptions: TONE_OPTIONS, positionLabels: POSITION_LABELS,
+    limits: LIMITS, toneOptions: TONE_OPTIONS,
     blocks: [], version: 0, active: -1, loaded: false, loading: true, saving: false, uploading: false, dirty: false, error: ''
   },
 
@@ -36,7 +34,7 @@ createPage({
   },
 
   edit(index, patch) {
-    if (this.data.saving) return;
+    if (this.data.saving || !this.data.blocks[index]) return;
     this.setData({ [`blocks[${index}]`]: { ...this.data.blocks[index], ...patch }, dirty: true });
   },
   setBlocks(blocks, active = this.data.active) {
@@ -48,6 +46,7 @@ createPage({
     this.setData({ active: this.data.active === index ? -1 : index });
   },
   onAddText() {
+    if (this.data.uploading || this.data.saving) return;
     if (this.data.blocks.length >= LIMITS.blocks) return this.$toast(`最多 ${LIMITS.blocks} 块内容`);
     const blocks = this.data.blocks.concat(newTextBlock());
     this.setBlocks(blocks, blocks.length - 1);
@@ -82,14 +81,16 @@ createPage({
     }
   },
   onMove(e) {
+    if (this.data.uploading || this.data.saving) return;
     const index = Number(e.currentTarget.dataset.index);
     const target = index + Number(e.currentTarget.dataset.delta);
     if (target < 0 || target >= this.data.blocks.length) return;
     const blocks = this.data.blocks.slice();
     [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
-    this.setBlocks(blocks, this.data.active === index ? target : this.data.active);
+    this.setBlocks(blocks, target);
   },
   onRemove(e) {
+    if (this.data.uploading || this.data.saving) return;
     const index = Number(e.currentTarget.dataset.index);
     this.setBlocks(this.data.blocks.filter((_, i) => i !== index), -1);
   },

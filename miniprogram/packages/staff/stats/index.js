@@ -5,6 +5,8 @@ const { writeReport, shareReport } = require("../../../utils/report-file");
 const { PERM } = require("../../../constants/roles"),
   { can } = require("../../../utils/permission"),
   { ROUTES } = require("../../../utils/router");
+const shanghaiToday = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+
 createPage({
   requireStaff: true,
   permission: [PERM.STATS_VIEW, PERM.DASHBOARD_VIEW],
@@ -20,6 +22,7 @@ createPage({
     exportFileReady: false,
     canExport: false,
     range: "day",
+    from: shanghaiToday(), to: shanghaiToday(),
     dimension: "model",
     dimensions: [
       { value: "model", label: "型号" },
@@ -27,6 +30,15 @@ createPage({
       { value: "store", label: "门店" },
     ],
     overview: null,
+    salesOpen: false,
+    salesDay: "",
+    salesLastDay: "",
+    salesUnits: [],
+    salesPage: 0,
+    salesTotal: 0,
+    salesSummary: null,
+    salesLoading: false,
+    salesError: "",
     visits: null,
     trend: [],
     breakdown: [],
@@ -58,35 +70,37 @@ createPage({
         PERM.REPAIR_QUOTE,
         PERM.REPAIR_CASH,
       ]),
+      canSalesUnits: can(this.data.user, [PERM.STATS_VIEW, PERM.SALES_CREATE, PERM.REFUND]),
       canInventory: can(this.data.user, PERM.INVENTORY_VIEW),
       canExport: can(this.data.user, PERM.EXPORT),
       canAgent: can(this.data.user, [PERM.AGENT_SETTLE, PERM.AGENT_REVIEW]),
     });
     return this.load();
   },
+  onShow() {
+    if (this.data.salesOpen) return this.loadSalesDay();
+  },
+  onUnload() {
+    this.salesRequest = null;
+  },
   onPullDownRefresh() {
-    this.load({ refresh: true }).finally(() => wx.stopPullDownRefresh());
+    return Promise.all([
+      this.load({ refresh: true }),
+      this.data.salesOpen ? this.loadSalesDay() : null,
+    ]).finally(() => wx.stopPullDownRefresh());
   },
   async load({ refresh = false, rangeChanged = false } = {}) {
     const revision = (this.revision = (this.revision || 0) + 1),
-      params = { range: this.data.range };
-    this.setData({ loading: true, error: "" });
+      params = this.period();
+    this.setData({ loading: true, error: "", ...(rangeChanged ? { overview: null, trend: [], chartRows: [], breakdown: [], repair: null, agentReport: null, visits: null } : {}) });
     try {
       const [
-        overview,
-        visits,
-        trend,
-        visitTrend,
-        breakdown,
+        { overview, visits, trend, "visit-trend": visitTrend, breakdown },
         repair,
         agentReport,
         inventoryNow,
       ] = await Promise.all([
-        api.stats.overview(params),
-        api.stats.visits(params),
-        api.stats.trend(params),
-        api.stats.visitTrend(params),
-        api.stats.breakdown({ ...params, dimension: this.data.dimension }),
+        api.stats.bundle({ ...params, dimension: this.data.dimension }),
         this.data.canRepairStats
           ? api.repair.stats(params)
           : Promise.resolve(null),
@@ -111,6 +125,8 @@ createPage({
         agentReport,
         inventoryNow,
         trend: rows,
+        from: rows[0]?.day || params.from || shanghaiToday(),
+        to: rows[rows.length - 1]?.day || params.to || shanghaiToday(),
         breakdown: breakdown.list,
         trendMetric:
           this.data.trendMetric === "profit" && overview.profit === undefined
@@ -145,10 +161,24 @@ createPage({
   onMoreAgeing() {
     return this.loadAgeing(false);
   },
+  period() {
+    const { range, from, to } = this.data;
+    return range === "custom" ? { from, to } : { range };
+  },
+  onDateChange(e) {
+    const dates = { from: this.data.from, to: this.data.to };
+    const key = e.currentTarget.dataset.field;
+    dates[key] = e.detail.value;
+    if (dates.from > dates.to) dates[key === "from" ? "to" : "from"] = e.detail.value;
+    if (Date.parse(dates.to) - Date.parse(dates.from) >= 366 * 86400000)
+      return this.$toast("统计范围最多 366 天");
+    this.setData({ ...dates, range: "custom", salesOpen: false });
+    return this.load({ rangeChanged: true });
+  },
   onRangeTap(e) {
     const range = e.currentTarget.dataset.value;
     if (range === this.data.range) return;
-    this.setData({ range });
+    this.setData({ range, salesOpen: false });
     return this.load({ rangeChanged: true });
   },
   async onDimension(e) {
@@ -165,7 +195,7 @@ createPage({
     }
     this.setData({ error: '' });
     try {
-      const result = await api.stats.breakdown({ range: this.data.range, dimension });
+      const result = await api.stats.breakdown({ ...this.period(), dimension });
       if (this.revision === revision && this.pendingBreakdown === request) {
         this.setData({ dimension, breakdown: result.list });
       }
@@ -221,7 +251,7 @@ createPage({
         exportPending: {
           requestKey:
             "report_" + Date.now() + "_" + Math.random().toString(36).slice(2),
-          range: this.data.range,
+          ...this.period(),
           reason: confirmation.reason,
         },
       });
@@ -240,7 +270,7 @@ createPage({
         JSON.parse(JSON.stringify(input)),
       );
       this.setData({
-        exportReport: { ...report, range: input.range },
+        exportReport: { ...report, range: input.range || "custom", from: input.from || "", to: input.to || "" },
         exportPending: null,
       });
     } catch (e) {
@@ -288,6 +318,70 @@ createPage({
       agentName: name,
       status: "pending",
     });
+  },
+  onSalesList() {
+    this.$go(ROUTES.SALES_LIST, this.salesDates());
+  },
+  salesDates() {
+    const { from, to, salesOpen, salesDay } = this.data;
+    return salesOpen ? { from: salesDay, to: salesDay } : { from, to };
+  },
+  onSoldUnits() {
+    this.$go(ROUTES.SALES_UNITS, this.salesDates());
+  },
+  onToggleSalesDay() {
+    if (this.data.salesOpen) {
+      this.setData({ salesOpen: false });
+      return;
+    }
+    return this.openSalesDay(this.data.to);
+  },
+  onTrendDay(e) {
+    return this.openSalesDay(e.currentTarget.dataset.day, true);
+  },
+  onChangeSalesDay(e) {
+    return this.openSalesDay(e.detail.value);
+  },
+  openSalesDay(day, scroll = false) {
+    if (!this.data.canSalesUnits) return;
+    this.setData({ salesOpen: true, salesDay: day, salesLastDay: shanghaiToday() }, () => {
+      if (scroll) wx.pageScrollTo({ selector: "#sales-day-detail", offsetTop: -16, duration: 240 });
+    });
+    return this.loadSalesDay();
+  },
+  onReloadSalesDay() {
+    return this.loadSalesDay();
+  },
+  onMoreSalesUnits() {
+    if (!this.data.salesLoading && this.data.salesUnits.length < this.data.salesTotal) {
+      return this.loadSalesDay(false);
+    }
+  },
+  async loadSalesDay(reset = true) {
+    const request = this.salesRequest = {};
+    const { salesDay, salesPage } = this.data;
+    this.setData({
+      salesLoading: true,
+      salesError: "",
+      ...(reset ? { salesUnits: [], salesTotal: 0, salesSummary: null } : {}),
+    });
+    try {
+      const result = await api.sales.units({ mode: "day", day: salesDay, page: reset ? 1 : salesPage + 1 });
+      if (this.salesRequest !== request) return;
+      this.setData({
+        salesUnits: reset ? result.list : this.data.salesUnits.concat(result.list),
+        salesTotal: result.total,
+        salesPage: result.page,
+        salesSummary: result.summary,
+      });
+    } catch (error) {
+      if (this.salesRequest === request) this.setData({ salesError: error.message });
+    } finally {
+      if (this.salesRequest === request) this.setData({ salesLoading: false });
+    }
+  },
+  onSale(e) {
+    this.$go(ROUTES.SALES_DETAIL, { id: e.currentTarget.dataset.id });
   },
   onUnit(e) {
     this.$go(ROUTES.INVENTORY_DETAIL, { id: e.currentTarget.dataset.id });

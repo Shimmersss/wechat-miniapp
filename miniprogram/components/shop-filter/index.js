@@ -36,8 +36,16 @@ Component({
     value(v) { this.setData({ count: filterCount(v), showBattery: showBattery(v) }); }
   },
 
+  lifetimes: {
+    detached() { this.cancelPreview(); }
+  },
   methods: {
+    cancelPreview() {
+      clearTimeout(this.previewTimer);
+      this.revision = (this.revision || 0) + 1;
+    },
     close() {
+      this.cancelPreview();
       this.setData({ open: '', modelOpen: false });
       this.notifyOverlay();
     },
@@ -88,13 +96,13 @@ Component({
 
     /** 按当前草稿统计台数；连续点选时只保留最后一次结果 */
     preview() {
-      clearTimeout(this.previewTimer);
+      this.cancelPreview();
+      const revision = this.revision;
       this.previewTimer = setTimeout(async () => {
         const { draft } = this.data;
-        const revision = this.revision = (this.revision || 0) + 1;
         if (priceError(draft.priceMin, draft.priceMax)) return this.setData({ previewTotal: null });
         try {
-          const res = await api.shop.units({ ...toQuery(draft), page: 1, pageSize: 1 });
+          const res = await api.shop.units({ ...toQuery(draft), page: 1, pageSize: 1, countOnly: true });
           if (revision === this.revision) this.setData({ previewTotal: res.total });
         } catch (e) {
           if (revision === this.revision) this.setData({ previewTotal: null });

@@ -108,6 +108,28 @@ function publicView(u, audience) {
   };
 }
 
+// 仅保存已裁剪的零售资料。每次都从同一个数据库快照取在售范围、顺序、数量和价格。
+const publicPages = new Map();
+let bannerSnapshot, catalogSnapshot;
+
+async function banners(blocks) {
+  const key = JSON.stringify(blocks);
+  if (bannerSnapshot?.key === key && bannerSnapshot.until > Date.now())
+    return bannerSnapshot.value;
+  const value = await signBlocks(blocks);
+  if (value.length === blocks.length)
+    bannerSnapshot = { key, value, until: Date.now() + 120000 };
+  return value;
+}
+
+async function catalog(ctx) {
+  if (!ctx.data.fresh && catalogSnapshot?.until > Date.now())
+    return catalogSnapshot.value;
+  const value = require("./shared/shop-catalog").categories(await rpc("api_shop_catalog", {}));
+  catalogSnapshot = { value, until: Date.now() + 120000 };
+  return value;
+}
+
 async function units(ctx) {
   if (sharedChannel.sid(ctx))
     return sharedChannel.list(ctx, await currentUser(ctx));
@@ -146,8 +168,8 @@ async function units(ctx) {
     entry = expandBrandKey(text(q.brandKey, "品牌入口", 30));
     if (!entry) fail(400, "品牌入口无效");
   }
-  const res = await rpc("api_shop_units", {
-    p: {
+  const countOnly = q.countOnly === true || q.countOnly === "true";
+  const query = {
       flag: peer ? "sharePeer" : "showInShop",
       audience: peer ? "peer" : "customer",
       brand: opt(q.brand, "品牌", 50),
@@ -162,22 +184,62 @@ async function units(ctx) {
       grade: opt(q.grade, "成色", 20),
       batteryMin,
       sort: q.sort || undefined,
-      limit: p.pageSize,
+      limit: countOnly ? 0 : p.pageSize,
       offset: p.offset,
-    },
+  };
+  if (countOnly) {
+    const res = await rpc("api_shop_units", { p: query });
+    return { list: [], total: Number(res.total), page: p.page, pageSize: p.pageSize };
+  }
+  const includeHome = q.includeHome === true || q.includeHome === "true";
+  const key = JSON.stringify(query);
+  const cacheable = !peer && (!user || user.role === "customer") && !query.keyword && p.pageSize <= 40;
+  const entryBeforeRead = cacheable && publicPages.get(key);
+  const cached = entryBeforeRead?.until > Date.now() ? entryBeforeRead : null;
+  const res = await rpc("api_shop_feed", {
+    p: query, p_known: cached?.tag || null, p_home: includeHome,
   });
-  await resolveThumbnails(res.rows, user);
-  return {
-    list: res.rows.map((u) => publicView(u, peer ? "peer" : "customer")),
+  let list;
+  if (cached && res.live && res.tag === cached.tag) {
+    list = res.live.map((row, i) => {
+      const card = cached.cards[i];
+      if (card?.id !== row.id) fail(503, "商品列表已变更，请刷新");
+      return { ...card, price: Number(row.price), lotCount: row.lot_count ? Number(row.lot_count) : null };
+    });
+  } else {
+    await resolveThumbnails(res.rows, user);
+    list = res.rows.map((row) => publicView(row, peer ? "peer" : "customer"));
+    // 视频封面有独立的授权记录，每次重新核对。签名失败不缓存空图。
+    if (cacheable && res.tag && list.length && res.rows.every(row =>
+      !(row.attached || []).some(f => f.mime === "video/mp4" ||
+        (f.field_key === "publicImages" && f.mime.startsWith("image/") && !row.thumb_url)))) {
+      const cards = list.map(({ price, lotCount, ...card }) => card);
+      publicPages.set(key, { tag: res.tag, cards, until: Date.now() + 90000 });
+      if (publicPages.size > 24) publicPages.delete(publicPages.keys().next().value);
+    }
+  }
+  const result = {
+    stamp: res.stamp,
+    list,
     total: Number(res.total),
     page: p.page,
     pageSize: p.pageSize,
   };
+  if (includeHome) {
+    try { result.blocks = await banners(res.blocks); }
+    catch (error) {
+      // 海报签名失败不能挡住商品展示，下一次请求重新生成。
+      console.warn("[shop] banner unavailable", error.statusCode || error.name);
+    }
+  }
+  return result;
 }
 
 async function home(ctx) {
   if (sharedChannel.sid(ctx))
     return sharedChannel.home(ctx, await currentUser(ctx));
+  if (ctx.data.blocksOnly === true || ctx.data.blocksOnly === "true")
+    return { blocks: await banners((await rpc("api_shop_home_blocks", {})) || []) };
   const user = await currentUser(ctx);
   const flag = user?.role === "peer" ? "sharePeer" : "showInShop";
   const [{ count, brands }, blocks] = await Promise.all([
@@ -194,15 +256,9 @@ async function home(ctx) {
 
 exports.main = createHandler([
   ["GET", "/shop/home", home],
-  [
-    "GET",
-    "/shop/categories",
-    async () =>
-      require("./shared/shop-catalog").categories(
-        await rpc("api_shop_catalog", {}),
-      ),
-  ],
+  ["GET", "/shop/categories", catalog],
   ["GET", "/shop/units", units],
+  ["GET", "/shop/availability", async ctx => sharedChannel.availability(ctx, await currentUser(ctx))],
   [
     "GET",
     "/shop/units/:id",

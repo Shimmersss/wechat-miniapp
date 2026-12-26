@@ -7,6 +7,7 @@ const { resolveFiles } = require("./shared/stock-files");
 const storage = require("./shared/report-storage");
 const definitions = [
   ...[
+    "bundle",
     "overview",
     "visits",
     "trend",
@@ -53,7 +54,15 @@ exports.main = require("./shared/startup-timing")(
           }))
         )
           fail(429, "请求频繁，请稍后再试");
-        const { d, p } = prepare(a, ctx.data, ctx.params);
+        const { d, p } = prepare(a === "bundle" ? "breakdown" : a, ctx.data, ctx.params);
+        if (a === "bundle") {
+          const parts = await rpc("api_report_bundle", {
+            p_data: d, p_user: u, p_request_id: ctx.requestId,
+          });
+          return Object.fromEntries(Object.entries(parts).map(
+            ([name, row]) => [name, view(name, row, u, d)],
+          ));
+        }
         if (a.startsWith("export.")) {
           const r = await rpc("api_report_export", {
             p_action: a.slice(7),

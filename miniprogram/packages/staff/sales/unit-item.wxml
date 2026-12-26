@@ -1,0 +1,10 @@
+<wxs module="f" src="../../../utils/filters.wxs" />
+<template name="sale-unit-item">
+  <view class="{{inline ? 'stat-sale-row' : 'card'}}">
+    <view class="row gap-sm"><text class="h3 flex-1">{{item.name}} {{item.spec}}</text><text wx:if="{{item.returned}}" class="small muted">已退货</text></view>
+    <view wx:if="{{f.code(item, true)}}" class="small mt-sm">{{f.code(item, true)}}</view>
+    <view class="tiny muted mt-sm">{{item.soldAt}} · {{item.seller}} · {{item.no}}</view>
+    <view class="row gap-sm mt-sm"><text class="small">成交 ¥{{f.maskMoney(item.price,privacy)}}</text><text class="small">已退 ¥{{f.maskMoney(item.refunded,privacy)}}</text><text class="small">净收 ¥{{f.maskMoney(item.net,privacy)}}</text></view>
+    <view class="row gap-sm mt"><button class="btn btn-line btn-sm" data-id="{{item.orderId}}" bindtap="onSale">销售单</button><button wx:if="{{item.canOpenUnit}}" class="btn btn-soft btn-sm" data-id="{{item.unitId}}" bindtap="onUnit">设备资料{{item.archived ? ' · 已归档' : ''}}</button></view>
+  </view>
+</template>

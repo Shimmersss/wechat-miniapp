@@ -1,5 +1,6 @@
 const { createPage } = require('../../../utils/page');
 const api = require('../../../api/index');
+const live = require('../../../utils/shop-live');
 const config = require('../../../config/index');
 const { ROUTES } = require('../../../utils/router');
 const { CONDITION_TYPE, GRADE_OPTIONS } = require('../../../constants/status');
@@ -59,7 +60,14 @@ createPage({
     return this.load(true);
   },
 
-  onUnload() { this._revision = (this._revision || 0) + 1; },
+  onHide() { live.hide(this); this._returning = true; },
+  onShow() {
+    live.show(this);
+    if (!this._returning) return;
+    this._returning = false;
+    return this.load(true);
+  },
+  onUnload() { live.hide(this); this._revision = (this._revision || 0) + 1; },
 
   onPullDownRefresh() {
     return this.load(true).finally(() => wx.stopPullDownRefresh());
@@ -77,6 +85,8 @@ createPage({
   },
 
   async load(reset) {
+    const oldStamp = this._watch?.stamp;
+    live.stop(this);
     const revision = this._revision = (this._revision || 0) + 1;
     const page = reset ? 1 : this.data.page + 1;
     this.setData({ loading: true, error: '', ...(reset ? { list: [], hasMore: true } : {}) });
@@ -85,6 +95,8 @@ createPage({
       Object.keys(query).forEach((k) => { if (query[k] === '') delete query[k]; });
       const res = await api.shop.units({ ...query, page, pageSize: 20 });
       if (revision !== this._revision) return;
+      if (!reset && oldStamp && oldStamp !== res.stamp) return this.load(true);
+      live.watch(this, res.stamp, () => this.load(true));
       const list = reset ? res.list : this.data.list.concat(res.list);
       this.setData({ list, page, hasMore: list.length < res.total });
     } catch (e) {

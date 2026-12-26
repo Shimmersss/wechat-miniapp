@@ -28,7 +28,7 @@
    </view>
   </section-card>
   <section-card wx:if="{{result.changed.length}}" title="盘点期间离店（不算缺失）">
-   <view wx:for="{{result.changed}}" wx:key="id" class="list-item" data-id="{{item.id}}" bindtap="onUnit"><view class="flex-1"><view class="small">{{item.name}}</view><view class="tiny muted">{{f.code(item)}} · {{f.label(statusMap, item.from)}} → {{f.label(statusMap, item.to)}}</view></view><text>›</text></view>
+   <view wx:for="{{result.changed}}" wx:key="id" class="list-item" data-id="{{item.to === 'voided' ? '' : item.id}}" bindtap="onUnit"><view class="flex-1"><view class="small">{{item.name}}</view><view class="tiny muted">{{f.code(item)}} · {{f.label(statusMap, item.from)}} → {{f.label(statusMap, item.to)}}</view></view><text wx:if="{{item.to !== 'voided'}}">›</text></view>
   </section-card>
   <view wx:if="{{!result.missing.length && !result.extra.length && !result.changed.length}}" class="notice">账实相符，没有差异。</view>
  </block>

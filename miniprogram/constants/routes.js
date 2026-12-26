@@ -46,6 +46,7 @@ module.exports = {
   LABEL_TEMPLATE: '/packages/staff/inventory/label-template',
   POS: '/packages/staff/pos/index',
   SALES_LIST: '/packages/staff/sales/list',
+  SALES_UNITS: '/packages/staff/sales/units',
   SALES_DETAIL: '/packages/staff/sales/detail',
   REPAIR_BOARD: '/packages/staff/repair/board',
   REPAIR_DETAIL: '/packages/staff/repair/detail',

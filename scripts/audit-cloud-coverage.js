@@ -28,6 +28,7 @@ function discover(backend = "cloud") {
       {
         module: mod,
         require(name) {
+          if (name.endsWith("/channel")) return { getHeaderValue: () => "audit-channel" };
           if (name.endsWith("/events")) return { on() {} };
           if (name.endsWith("/auth")) return { getCachedUser: () => null };
           return { http };

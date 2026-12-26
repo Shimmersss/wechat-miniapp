@@ -9,7 +9,7 @@
     <view class="small muted mt-sm">{{item.contact || '未填联系人'}} {{item.phone}}</view>
     <view wx:if="{{item.settle}}" class="small mt-sm">结算：{{item.settle}}</view>
     <view wx:if="{{item.note}}" class="small muted mt-sm">{{item.note}}</view>
-    <view class="row-start gap-sm mt"><button wx:if="{{canManage}}" class="btn btn-soft btn-sm" data-id="{{item.id}}" catchtap="onEdit">编辑档案</button><button class="btn btn-line btn-sm" data-id="{{item.id}}" catchtap="onOrders">采购记录</button></view>
+    <view class="row-start gap-sm mt"><button wx:if="{{canManage}}" class="btn btn-soft btn-sm" data-id="{{item.id}}" catchtap="onEdit">编辑档案</button><button class="btn btn-line btn-sm" data-id="{{item.id}}" catchtap="onOrders">采购记录</button><button wx:if="{{!selecting && canManage && user.role === 'boss'}}" class="btn btn-danger btn-sm" disabled="{{saving}}" data-id="{{item.id}}" catchtap="onDelete">删除</button></view>
   </view>
   <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无供应商，先新增档案" />
   <view wx:if="{{loading}}" class="muted small">加载中…</view>

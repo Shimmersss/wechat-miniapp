@@ -25,7 +25,7 @@
    <view wx:for="{{list}}" wx:key="id" class="list-item" data-id="{{item.unitId}}" bindtap="onUnit"><view class="flex-1"><view class="small">{{item.name || item.code}}</view><view class="tiny red">{{item.reason}}</view><view class="tiny muted">{{item.scanner}} · {{item.timeText}}</view></view><text wx:if="{{item.unitId}}">›</text></view>
   </block>
   <block wx:else>
-   <view wx:for="{{list}}" wx:key="id" class="list-item" data-id="{{item.id}}" bindtap="onUnit"><view class="flex-1"><view class="small">{{item.name}} {{item.storage || ''}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text> {{item.color || ''}}</view><view class="tiny muted">{{f.code(item)}}{{item.scannedAt ? ' · ' + item.scanner + ' ' + item.timeText : ''}}</view></view><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
+   <view wx:for="{{list}}" wx:key="id" class="list-item" data-id="{{item.status === 'voided' ? '' : item.id}}" bindtap="onUnit"><view class="flex-1"><view class="small">{{item.name}} {{item.storage || ''}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text> {{item.color || ''}}</view><view class="tiny muted">{{f.code(item)}}{{item.scannedAt ? ' · ' + item.scanner + ' ' + item.timeText : ''}}</view></view><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
   </block>
   <button wx:if="{{more && list.length}}" class="btn btn-line btn-block mt" bindtap="onReachBottom" loading="{{listLoading}}">加载更多</button>
  </view>

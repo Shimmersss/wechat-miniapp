@@ -66,6 +66,9 @@ function view(action,r,p,u) {
   if(action==='units.list'){const summary={...r.summary};if(!canSee(u,'cost'))delete summary.costTotal;return {...paged(r.rows.map(x=>unit(x,u))),counts:r.counts,summary};}
   if(action==='units.get') {
     const result=unit(r,u);
+    if (u.role === 'boss' && typeof r.withdrawalCycle === 'string') result.withdrawalCycle = r.withdrawalCycle;
+    if (r.sold_archived_at) result.soldArchived = true;
+    if (u.role === 'boss' && typeof r.restockToken === 'string') result.soldArchiveToken = r.restockToken;
     if(typeof r.restockToken==='string'&&u.permissions.includes(PERM.INBOUND))result.restockToken=r.restockToken;
     return result;
   }
@@ -87,7 +90,7 @@ function view(action,r,p,u) {
   if(action==='sessions.scan')return {...r,code:maskCode(u,r.code),unit:r.unit?unit(r.unit,u):null};
   if(action==='records.list')return paged(r.rows.map(x=>record(x,u,false)));
   if(['records.get','records.resolve','sessions.close'].includes(action))return record(r,u);
-  if(action==='sales.list')return paged(r.rows.map(x=>sale(x,u)));
+  if(action==='sales.list')return { ...paged(r.rows.map(x=>sale(x,u))), summary: r.summary };
   if(['sales.get','sales.refund','sales.receipts'].includes(action))return sale(r,u,true);
   if(action==='sales.create')return sale(r,u);
   if(r && Object.hasOwn(r,'rows'))return paged(r.rows);

@@ -100,11 +100,11 @@ function prepare(action, input, params, user) {
     const err=serialError(d.serialNo);if(err)fail(400,err);
   }
   if(action==='units.list') {
-    if(d.status)choice(d.status,Object.keys(UNIT_STATUS),'库存状态');
+    if(d.status)choice(d.status,[...Object.keys(UNIT_STATUS),'today_sold'],'库存状态');
     if(d.ageingOver!==undefined)integer(d.ageingOver,'库龄',0,36500);
     for(const k of ['minPrice','maxPrice']) if(d[k]!==undefined)d[k]=money(d[k]);
     if(d.minPrice!==undefined&&d.maxPrice!==undefined&&Number(d.minPrice)>Number(d.maxPrice))fail(400,'最低价不能高于最高价');
-    if(d.keyword){d.keyword=text(d.keyword,'搜索内容',100);if(/^\d+$/.test(d.keyword)&&d.keyword.length!==15&&!user.visibleFields.includes('fullImei'))fail(400,'串码查询请扫描完整 IMEI');}
+    if (d.keyword) d.keyword = text(d.keyword, '搜索内容', 100);
     if(d.lotId!==undefined&&(typeof d.lotId!=='string'||!/^[0-9a-f-]{36}$/i.test(d.lotId)))fail(400,'批次标识无效');
     if(d.noSerial!==undefined){if(!['true',true].includes(d.noSerial))fail(400,'筛选参数无效');d.noSerial=true;}
     if(d.category!==undefined)d.category=text(d.category,'分类',60);
@@ -155,6 +155,7 @@ function prepare(action, input, params, user) {
   if(action==='sales.list') {
     if(d.status)choice(d.status,['paid','partially_refunded','refunded'],'销售状态');
     for(const k of ['from','to'])if(d[k])date(d[k]);
+    if (d.from && d.to && d.from > d.to) fail(400, '开始日期不能晚于结束日期');
     if(d.keyword)d.keyword=text(d.keyword,'搜索',100);
     if(d.sellerId)text(d.sellerId,'销售员',36);
   }
@@ -166,4 +167,4 @@ function prepare(action, input, params, user) {
   }
   return {d,p};
 }
-module.exports={prepare,text,money,integer};
+module.exports={prepare,text,money,integer,date};

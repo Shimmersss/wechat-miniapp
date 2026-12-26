@@ -52,6 +52,7 @@
         "inventory/label-template",
         "pos/index",
         "sales/list",
+        "sales/units",
         "sales/detail",
         "repair/board",
         "repair/detail",

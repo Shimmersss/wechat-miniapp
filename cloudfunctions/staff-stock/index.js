@@ -5,7 +5,7 @@ const { PERM } = require('./shared/roles');
 const { prepare, money, text } = require('./input');
 const { view, canSee } = require('./view');
 const { resolveFiles } = require('./files');
-const { normalizeLabelTemplate } = require('./shared/label-template');
+const { normalizeLabelTemplate, normalizeLegacyLabelTemplate } = require('./shared/label-template');
 const { normalizeShopSort, normalizePins } = require('./shared/shop-sort');
 const { normalizeShopHome, signBlocks } = require('./shared/shop-home');
 // 每个内层数组表示一组可替代权限；外层数组中的每组都必须满足。
@@ -24,6 +24,10 @@ function add(method,path,action,permissions) {
       if(!user.permissions.includes(PERM.SUPPLIER_VIEW)||!canSee(user,'supplier'))fail(403,'无权限查看供应商');
     }
     const {d,p}=prepare(action,ctx.data,ctx.params,user);
+    if (action === 'suppliers.delete') {
+      if (user.role !== 'boss') fail(403, '仅老板可以删除供应商');
+      d.reason = text(d.reason, '删除原因', 200);
+    }
     if (action === 'models.identify') return rpc('api_imei_model_lookup', { p_imei: d.imei });
     if (action === 'units.label') return rpc('api_stock_label', { p_id: p.id, p_user: user });
     if (action.startsWith('shopSort.')) {
@@ -45,14 +49,42 @@ function add(method,path,action,permissions) {
       return { ...res, config: { blocks: await signBlocks(blocks, { keepMissing: true }) } };
     }
     if (action === 'labelTemplate.get' || action === 'labelTemplate.save') {
-      if (action === 'labelTemplate.save' && user.role !== 'boss') fail(403, '仅老板账号可以修改标签样式');
-      const data = action === 'labelTemplate.save'
-        ? { config: normalizeLabelTemplate(d.config), version: Number.isSafeInteger(d.version) && d.version >= 0 ? d.version : fail(400, '标签样式版本无效') }
-        : null;
-      return rpc('api_label_template', { p_action: action.split('.')[1], p_data: data, p_user: user, p_request_id: ctx.requestId });
+      const save = action === 'labelTemplate.save';
+      if (save && user.role !== 'boss') fail(403, '仅老板账号可以修改标签样式');
+      const useLayout = String(d.layout) === '2' || (save && d.config?.layout === 2);
+      const args = { p_user: user, p_request_id: ctx.requestId };
+      const current = await rpc('api_label_template', { ...args, p_action: 'get', p_data: null });
+      const stored = current.config;
+      const versions = stored.layout2 || stored.legacy
+        ? stored
+        : stored.layout === 2 ? { layout2: stored } : { legacy: stored };
+      if (!save) return { ...current, config: (useLayout ? versions.layout2 || versions.legacy : versions.legacy) || {} };
+      if (!Number.isSafeInteger(d.version) || d.version < 0) fail(400, '标签样式版本无效');
+      const config = useLayout ? normalizeLabelTemplate(d.config) : normalizeLegacyLabelTemplate(d.config);
+      const key = useLayout ? 'layout2' : 'legacy';
+      const result = await rpc('api_label_template', {
+        ...args, p_action: 'save', p_data: { config: { ...versions, [key]: config }, version: d.version }
+      });
+      return { ...result, config };
     }
     if (action === 'units.editForm' || action === 'units.edit') {
       return rpc('api_stock_unit_edit', { p_id: p.id, p_data: action === 'units.edit' ? d : null, p_user: user, p_request_id: ctx.requestId });
+    }
+    if (action === 'units.soldArchive') {
+      if (user.role !== 'boss') fail(403, '仅老板账号可以归档或恢复已售设备');
+      if (typeof d.archived !== 'boolean' || typeof d.cycle !== 'string' || !/^\d{0,20}$/.test(d.cycle)
+          || Object.keys(d).some(key => !['archived', 'reason', 'cycle'].includes(key)))
+        fail(400, '归档参数无效');
+      d.reason = text(d.reason, '操作原因', 200);
+      return rpc('api_sold_archive', { p_id: p.id, p_data: d, p_user: user, p_request_id: ctx.requestId });
+    }
+    if (action === 'units.withdrawal') {
+      if (user.role !== 'boss') fail(403, '仅老板账号可以移出或恢复可售库存');
+      if (typeof d.withdrawn !== 'boolean' || typeof d.cycle !== 'string' || !/^\d{0,20}$/.test(d.cycle)
+          || Object.keys(d).some(key => !['withdrawn', 'cycle', 'reason'].includes(key)))
+        fail(400, '库存操作参数无效');
+      d.reason = text(d.reason, '操作原因', 200);
+      return rpc('api_stock_withdrawal', { p_id: p.id, p_data: d, p_user: user, p_request_id: ctx.requestId });
     }
     if (action === 'units.restock') {
       return rpc('api_stock_restock',{p_id:p.id,p_data:d,p_user:user,p_request_id:ctx.requestId});
@@ -82,6 +114,7 @@ add('GET','/templates/:id','templates.get',[readTemplate]);
 add('GET','/suppliers','suppliers.list',[PERM.SUPPLIER_VIEW]);
 add('POST','/suppliers','suppliers.create',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
 add('PUT','/suppliers/:id','suppliers.update',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
+add('DELETE','/suppliers/:id','suppliers.delete',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
 add('GET','/purchase-orders','purchase.list',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
 add('POST','/purchase-orders','purchase.create',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
 add('PUT','/purchase-orders/:id','purchase.update',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
@@ -107,6 +140,8 @@ add('DELETE','/units/:id','units.void',inv);
 const editUnit = [...inv, [PERM.INBOUND, PERM.PRICE_EDIT]];
 add('GET','/units/:id/edit-form','units.editForm',editUnit);
 add('PATCH','/units/:id/details','units.edit',editUnit);
+add('PATCH','/units/:id/sold-archive','units.soldArchive',inv);
+add('PATCH','/units/:id/withdrawal','units.withdrawal',inv);
 add('PATCH','/units/:id/price','units.price',[PERM.PRICE_EDIT,...inv]);
 add('PATCH','/units/:id/share-flags','units.flags',[PERM.SHARE,...inv]);
 add('GET','/units/:id/ledger','units.ledger',inv);

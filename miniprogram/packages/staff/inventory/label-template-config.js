@@ -6,24 +6,31 @@
  * 旧版开关式样式（没有 layout 字段）读取时转换为等效布局，打印效果不变。
  */
 
-/** 可放进格子的内容，按选择面板的顺序排列。prefix 表示可设置前缀（如“店保:30天”）。 */
+/** 可放进格子的内容，按选择面板的顺序排列。 */
 const FIELDS = [
   { key: 'model', label: '型号' },
   { key: 'capacity', label: '内存+容量' },
   { key: 'color', label: '颜色' },
   { key: 'grade', label: '成色' },
-  { key: 'battery', label: '电池健康', prefix: true },
-  { key: 'warranty', label: '店保', prefix: true },
-  { key: 'wholesale', label: '批发价', prefix: true },
-  { key: 'retail', label: '零售价', prefix: true },
+  { key: 'battery', label: '电池健康' },
+  { key: 'warranty', label: '保修（官保优先）' },
+  { key: 'officialWarranty', label: '官保到期' },
+  { key: 'officialWarrantyDays', label: '官保剩余天数' },
+  { key: 'shopWarranty', label: '店保期限' },
+  { key: 'condition', label: '新旧状态' },
+  { key: 'activation', label: '激活状态' },
+  { key: 'networkLock', label: '网络锁' },
+  { key: 'repairStatus', label: '拆修情况' },
+  { key: 'wholesale', label: '批发价' },
+  { key: 'retail', label: '零售价' },
   { key: 'version', label: '版本型号' },
-  { key: 'system', label: '系统版本', prefix: true },
+  { key: 'system', label: '系统版本' },
   { key: 'brand', label: '店铺名称' },
   { key: 'text', label: '自定义文字' }
 ];
 const FIELD_KEYS = FIELDS.map(field => field.key);
-const PREFIX_KEYS = FIELDS.filter(field => field.prefix).map(field => field.key);
-const DEFAULT_PREFIXES = { battery: '电池', warranty: '店保', wholesale: '批发价', retail: '零售价', system: '版本' };
+const PREFIX_KEYS = ['battery', 'warranty', 'officialWarranty', 'wholesale', 'retail', 'system'];
+const DEFAULT_PREFIXES = { battery: '电池', warranty: '店保', officialWarranty: '官保', wholesale: '批发价', retail: '零售价', system: '版本' };
 
 /** 字号（毫米）与对应行高，数值沿用旧版标签各行的实际尺寸。 */
 const SIZE_OPTIONS = [
@@ -123,7 +130,8 @@ function validLayout(config) {
 function mergeLabelTemplate(config) {
   if (!config || typeof config !== 'object' || !Object.keys(config).length) return clone(DEFAULT_LABEL_TEMPLATE);
   if (config.layout === undefined) return fromLegacy(config);
-  return validLayout(config) ? clone(config) : clone(DEFAULT_LABEL_TEMPLATE);
+  const upgraded = { ...config, prefixes: { ...DEFAULT_PREFIXES, ...config.prefixes } };
+  return validLayout(upgraded) ? clone(upgraded) : clone(DEFAULT_LABEL_TEMPLATE);
 }
 
 /** 保存前检查：返回错误提示，没有问题返回空字符串；同时去掉首尾空白。 */

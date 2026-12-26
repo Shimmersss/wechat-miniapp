@@ -51,6 +51,8 @@ async function resolveFiles(value,user) {
  }}
 }
 // 列表只签每台的首图或首个可用视频封面；由对象签名携带变换参数。
+// 每次仍按当前用户验权，仅复用已授权公开图的短期签名。
+const thumbnails=new Map();
 async function resolveThumbnails(rows,user){
  const publicMedia=row=>(row.attached||[]).filter(f=>f.field_key==='publicImages'&&f.scope==='public');
  const firstImages=rows.map(row=>publicMedia(row).find(f=>f.mime.startsWith('image/')));
@@ -86,7 +88,13 @@ async function resolveThumbnails(rows,user){
   }
  });
  for(const [bucket,keys] of byBucket){
-  const paths=[...keys.keys()];
+  const prefix=storage.origin()+'/'+bucket+'/';
+  const paths=[...keys.keys()].filter(path=>{
+   const hit=thumbnails.get(prefix+path);
+   if(!hit||hit.until<=Date.now())return true;
+   for(const {row,field} of keys.get(path))row[field]=hit.url;
+   return false;
+  });
   for(let i=0;i<paths.length;i+=500){
    try{
     const urls=await storage.json('object/sign/'+encodeURIComponent(bucket),{body:{expiresIn:300,paths:paths.slice(i,i+500)}});
@@ -94,6 +102,8 @@ async function resolveThumbnails(rows,user){
      if(entry.error||!(entry.fullSignedURL||entry.signedURL)||!keys.has(entry.path))continue;
      const signed=entry.fullSignedURL||new URL(entry.signedURL,storage.origin()).href;
      const url=storage.thumbnailUrl(signed);
+     thumbnails.set(prefix+entry.path,{url,until:Date.now()+60000});
+     if(thumbnails.size>256)thumbnails.delete(thumbnails.keys().next().value);
      for(const {row,field} of keys.get(entry.path))row[field]=url;
     }
    }catch(error){

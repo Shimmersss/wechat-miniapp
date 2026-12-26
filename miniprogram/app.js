@@ -21,9 +21,13 @@ App({
     this.globalData.privacy = !!wx.getStorageSync('privacy');
     // 主题要在首屏渲染前定下来，避免闪一下浅色
     this.globalData.theme = theme.init();
+    if (wx.onNetworkStatusChange) wx.onNetworkStatusChange(({ isConnected }) => {
+      if (isConnected) track.flush();
+    });
   },
 
   onShow(options) {
+    track.flush();
     channel.captureFromLaunch(options);
   },
 
