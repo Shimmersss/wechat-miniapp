@@ -9,7 +9,7 @@
             <view class="row-start">
               <text>默认加价上限</text>
               <view class="visibility" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
-                <image src="/assets/icons/eye{{privacy ? '-off' : ''}}-white.svg" />
+                <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" />
               </view>
             </view>
             <view class="hero-number num"><text class="currency">¥</text>{{f.maskMoney(settings.defaultMarkupMax, privacy)}}<text class="per"> / 台</text></view>

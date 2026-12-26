@@ -21,11 +21,38 @@ const registered = new Set(pages);
 assert.equal(registered.size, pages.length, "存在重复注册页面");
 for (const item of app.tabBar.list) assert.ok(app.pages.includes(item.pagePath), "底栏页面需在主包中注册");
 const routes = new Set(Object.values(require("../miniprogram/constants/routes")).map(v => v.replace(/^\//, "")));
-function markup(file, parents = []) {
-  assert.ok(!parents.includes(file), "WXML 循环引用 " + file);
-  return source(file).replace(/<include\s+src=["']([^"']+)["']\s*\/>/g, (_, target) =>
-    markup(path.posix.join(path.posix.dirname(file), target), parents.concat(file)));
+const cleanMarkup = file => source(file).replace(/<!--[\s\S]*?-->/g, "");
+function resolveMarkup(file, target) {
+  const resolved = path.posix.normalize(target.startsWith("/") ? target.slice(1) : path.posix.join(path.posix.dirname(file), target));
+  assert.ok(resolved.endsWith(".wxml") && files.includes(resolved), file + " 缺少模板文件 " + target);
+  return resolved;
 }
+function markup(file, parents = [], imports = false) {
+  assert.ok(!parents.includes(file), "WXML 循环引用 " + file);
+  return cleanMarkup(file).replace(/<(include|import)\s+src=["']([^"']+)["']\s*\/>/g, (raw,kind,target) => {
+    if (kind === "import" && !imports) return raw;
+    return markup(resolveMarkup(file, target), parents.concat(file), imports);
+  });
+}
+
+// include 里的模板解析以调用处的源文件为准。开发者工具的编译阶段不会报告缺少的静态模板。
+function checkTemplates() {
+  const names = file => [...cleanMarkup(file).matchAll(/<template\s+[^>]*?\bname=["']([^"']+)["']/g)].map(m => m[1]);
+  let references = 0;
+  for (const file of paths("wxml")) {
+    const input = cleanMarkup(file);
+    const available = new Set(names(file));
+    for (const [, src] of input.matchAll(/<import\s+src=["']([^"']+)["']/g)) {
+      for (const name of names(resolveMarkup(file, src))) available.add(name);
+    }
+    for (const [, name] of input.matchAll(/<template\s+[^>]*?\bis=["']([^"'{}]+)["']/g)) {
+      assert.ok(available.has(name), file + " 未在本文件声明或导入模板 " + name);
+      references++;
+    }
+  }
+  return references;
+}
+const templates = checkTemplates();
 for (const file of pages) {
   assert.ok(routes.has(file), "路径常量缺少 " + file);
   for (const ext of ["js", "wxml", "json"]) assert.ok(files.includes(file + "." + ext), "页面文件缺失 " + file + "." + ext);
@@ -80,7 +107,7 @@ function checkBindings() {
     load(active + ".js");
     const handlers = controllers.get(active);
     assert.ok(handlers, file + " 未注册页面或组件");
-    const content = markup(file).replace(/<!--[\s\S]*?-->/g, "");
+    const content = markup(file, [], true);
     for (const [, handler] of content.matchAll(/\s(?:capture-)?(?:bind|catch):?[\w-]+\s*=\s*["']([\w$]+)["']/g)) {
       assert.equal(typeof handlers[handler], "function", file + " 事件未实现 " + handler);
       bindings++;
@@ -128,5 +155,5 @@ for (const file of stylesheets) {
 }
 console.log(JSON.stringify({
   pages: pages.length, js: paths("js").length, wxml: paths("wxml").length, wxss: paths("wxss").length,
-  bindings, mainSourceBytes, compiler: "wcc + wcsc", diagnostics: 0
+  bindings, templates, mainSourceBytes, compiler: "wcc + wcsc", diagnostics: 0
 }));

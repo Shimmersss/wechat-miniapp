@@ -15,7 +15,7 @@
         <view class="balance-label">在库成本</view>
         <view class="balance-number num {{summary && summary.costTotal === undefined ? 'limited' : ''}}">{{!summary ? '—' : summary.costTotal === undefined ? '无权限查看' : '¥' + f.maskMoney(summary.costTotal, privacy)}}</view>
       </view>
-      <view class="eye" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}"><image src="/assets/icons/{{privacy ? 'eye-off-white' : 'eye-white'}}.svg" /></view>
+      <view class="eye" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}"><image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" /></view>
     </view>
     <view wx:if="{{canInbound || canSell || canShare || canLabel || canStocktake}}" class="operations">
       <view wx:if="{{canInbound}}" class="operation" bindtap="onNavigate" data-url="/packages/staff/inbound/index" aria-role="button"><image src="../dashboard/tools/inbound.svg" />设备入库</view>

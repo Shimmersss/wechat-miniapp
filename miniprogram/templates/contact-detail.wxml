@@ -15,7 +15,7 @@
         <view class="row">
           <text>{{detail.kindLabel}} · 尾号 {{detail.shortNo}}</text>
           <view wx:if="{{internal && detail.unit}}" class="privacy-button" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
-            <image src="/assets/icons/eye{{privacy ? '-off' : ''}}-white.svg" />
+            <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" />
           </view>
         </view>
         <view class="progress-title">{{detail.label}}</view>

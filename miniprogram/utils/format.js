@@ -50,7 +50,7 @@ function storeTime(value, fmt = 'YYYY-MM-DD HH:mm') {
   if (!Number.isFinite(at)) return '';
   const iso = new Date(at + 8 * 3600000).toISOString();
   return fmt.replace('YYYY', iso.slice(0, 4)).replace('MM', iso.slice(5, 7))
-    .replace('DD', iso.slice(8, 10)).replace('HH', iso.slice(11, 13)).replace('mm', iso.slice(14, 16));
+    .replace('DD', iso.slice(8, 10)).replace('HH', iso.slice(11, 13)).replace('mm', iso.slice(14, 16)).replace('ss', iso.slice(17, 19));
 }
 
 /** 从状态枚举取 { label, tone } */

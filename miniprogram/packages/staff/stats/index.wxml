@@ -1,60 +1,97 @@
-<import src="../sales/unit-item.wxml" />
 <wxs module="f" src="../../../utils/filters.wxs" />
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container has-staff-tabbar">
- <view class="chips mb"><view wx:for="{{ranges}}" wx:key="value" class="chip {{range === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onRangeTap">{{item.label}}</view></view>
- <view class="row gap-sm mb">
-   <picker class="flex-1" mode="date" value="{{from}}" data-field="from" bindchange="onDateChange"><view class="picker">{{from}}</view></picker>
-   <text class="small muted">至</text>
-   <picker class="flex-1" mode="date" value="{{to}}" data-field="to" bindchange="onDateChange"><view class="picker">{{to}}</view></picker>
- </view>
- <view wx:if="{{canExport}}" class="card"><button class="btn btn-line btn-block" bindtap="onExport" disabled="{{exporting || exportPending}}" loading="{{exporting}}">填写原因并导出销售退款明细</button><view wx:if="{{exportPending}}" class="notice mt">导出结果未知，保留原内容重试。<button class="btn btn-primary btn-block mt" bindtap="onRetryExport" disabled="{{exporting}}">原样重试</button></view><view wx:if="{{exportReport}}" class="mt"><view class="small">已生成 {{exportReport.rows}} 行 · {{exportReport.range === 'custom' ? exportReport.from + ' 至 ' + exportReport.to : exportReport.range === 'day' ? '今日' : exportReport.range === 'week' ? '本周' : '本月'}}明细</view><button class="btn btn-soft btn-block mt" bindtap="onDownloadExport" disabled="{{exporting}}" loading="{{exporting}}">保存并分享CSV文件</button></view></view>
- <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm" bindtap="load">重试</button></view><view wx:if="{{loading}}" class="muted small mb">加载中…</view>
- <section-card wx:if="{{inventoryNow}}" title="库存现状" subtitle="实时" more-url="/packages/staff/inventory/list">
-  <view class="grid-3 stock-grid"><metric-item label="在库（台）" value="{{inventoryNow.inStock}}" /><metric-item label="在库成本" value="{{inventoryNow.stockCost !== undefined ? '¥' + f.maskMoney(inventoryNow.stockCost, privacy) : '无权限查看'}}" /><metric-item label="今日入库" value="{{inventoryNow.todayInbound}}" /></view>
-  <view class="tiny muted mt">在途 {{inventoryNow.inTransit}} · 待复检 {{inventoryNow.recheck}} · 维修 {{inventoryNow.repairing}} · 出借 {{inventoryNow.loanedOut}}</view>
- </section-card>
- <section-card wx:if="{{overview}}" title="销售与退款" dark="{{true}}">
-  <view class="grid-3"><metric-item dark="{{true}}" label="销售台次" value="{{overview.qty}}" /><metric-item dark="{{true}}" label="销售净额" value="¥{{f.maskMoney(overview.amount,privacy)}}" /><metric-item dark="{{true}}" label="退款金额" value="¥{{f.maskMoney(overview.refundAmount,privacy)}}" /><metric-item dark="{{true}}" label="净毛利" value="{{overview.profit !== undefined ? '¥'+f.maskMoney(overview.profit,privacy) : '无权限查看'}}" /><metric-item dark="{{true}}" label="毛利率" value="{{overview.margin !== undefined ? f.percent(overview.margin,privacy) : '无权限查看'}}" /><metric-item dark="{{true}}" label="动销率" value="{{f.percent(overview.sellThrough,privacy)}}" /></view>
-  <view wx:if="{{canSalesUnits}}" id="sales-day-detail" class="mt">
-    <view class="row gap-sm">
-      <button class="btn btn-line flex-1" bindtap="onSalesList">销售总表</button>
-      <button class="btn btn-soft flex-1" bindtap="onToggleSalesDay">{{salesOpen ? '收起逐台成交' : '查看逐台成交'}}</button>
-    </view>
-    <button wx:if="{{canInventory}}" class="btn btn-line btn-block mt-sm" bindtap="onSoldUnits">已售设备统计</button>
-    <view wx:if="{{salesOpen}}" class="stat-sales-detail mt-sm">
-      <picker mode="date" value="{{salesDay}}" end="{{salesLastDay}}" bindchange="onChangeSalesDay">
-        <view class="row stat-sales-date"><text>成交日期</text><text>{{salesDay}} ›</text></view>
-      </picker>
-      <view wx:if="{{salesSummary}}" class="grid-3 mt">
-        <metric-item label="成交额" value="¥{{f.maskMoney(salesSummary.gross,privacy)}}" />
-        <metric-item label="已退金额" value="¥{{f.maskMoney(salesSummary.refund,privacy)}}" />
-        <metric-item label="净收" value="¥{{f.maskMoney(salesSummary.net,privacy)}}" />
+  <view class="container has-staff-tabbar reports">
+    <view class="sticky">
+      <view class="section-row row">
+        <view class="sections row-start flex-1">
+          <view wx:for="{{sections}}" wx:key="key" class="section {{item.key === section ? 'chosen' : ''}}" data-value="{{item.key}}" aria-selected="{{item.key === section}}" aria-role="button" bindtap="onSection">{{item.label}}</view>
+        </view>
+        <view class="eye" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}">
+          <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}{{dark ? '-light' : ''}}.svg" />
+        </view>
       </view>
-      <view wx:if="{{salesSummary}}" class="tiny muted mt-sm">共 {{salesTotal}} 台次 · 按北京时间成交日统计，含该笔成交的后续退款。</view>
-      <block wx:for="{{salesUnits}}" wx:key="id">
-        <template is="sale-unit-item" data="{{item: item, privacy: privacy, inline: true}}" />
-      </block>
-      <view wx:if="{{salesError}}" class="notice mt-sm">{{salesError}}<button class="btn btn-line btn-sm" bindtap="onReloadSalesDay">重试</button></view>
-      <view wx:elif="{{salesLoading}}" class="small muted mt-sm">加载中…</view>
-      <view wx:elif="{{!salesUnits.length}}" class="small muted mt">当日没有成交设备</view>
-      <button wx:elif="{{salesUnits.length < salesTotal}}" class="btn btn-line btn-block mt" bindtap="onMoreSalesUnits">加载更多</button>
+      <view wx:if="{{section !== 'stock'}}" class="row controls">
+        <view class="periods row-start">
+          <view class="period {{range === item.key ? 'current' : ''}}" wx:for="{{modes}}" wx:key="key" bindtap="onRangeTap" data-value="{{item.key}}" aria-role="button">
+            {{item.label}}
+            <image wx:if="{{item.key === 'custom'}}" class="down" src="/assets/icons/ui-chevron{{range === 'custom' ? (dark ? '-ink' : '-white') : (dark ? '-light' : '')}}.svg" />
+          </view>
+        </view>
+        <view wx:if="{{section === 'sales' && canExport}}" class="export {{!overview || loading ? 'dim' : ''}}" bindtap="onOpenExports" aria-role="button">
+          <image src="/assets/icons/ui-download{{dark ? '-light' : ''}}.svg" />{{exportPending ? '待核对' : '导出'}}
+        </view>
+      </view>
     </view>
+
+    <block wx:if="{{section === 'stock'}}">
+      <include src="./stock.wxml" />
+    </block>
+    <block wx:else>
+      <view class="error row" wx:if="{{error}}"><text class="flex-1">{{error}}</text><view class="retry" bindtap="onReload">重新读取</view></view>
+      <view wx:if="{{loading && !overview}}" class="loading">正在读取经营统计…</view>
+      <block wx:if="{{overview}}">
+        <view wx:if="{{section === 'sales' || section === 'visits'}}" class="hero">
+          <view class="row hero-head">
+            <text>{{section === 'sales' ? '销售净实收' : '访客人数 UV'}}</text>
+            <view class="dates" bindtap="onCalendar" aria-role="button">{{rangeText}}<image src="/assets/icons/ui-chevron-white.svg" /></view>
+          </view>
+          <block wx:if="{{section === 'sales'}}">
+            <view class="net num {{!privacy && (overview.amount > 9999999 || overview.amount < -9999999) ? 'large' : ''}}">
+              {{f.currency(overview.amount,privacy,2)}}
+            </view>
+            <view class="comparison" bindtap="onCompare" aria-role="button">
+              <text>{{comparisonText}}</text>
+              <text class="delta num">{{comparison.change > 0 && !privacy ? '+' : ''}}{{f.currency(comparison.change,privacy,2)}}</text>
+              <image class="{{compareOpen ? 'up' : 'down'}}" src="/assets/icons/ui-chevron-white.svg" />
+            </view>
+            <view wx:if="{{compareOpen}}" class="explanation">
+              <view>上期 {{comparedDates}}</view>
+              <view>净收 {{f.currency(comparison.amount,privacy,2)}}，成交 {{comparison.qty}} 台次</view>
+            </view>
+            <view class="totals num">
+              <view><view>收款</view><view class="money">{{f.currency(overview.gross,privacy)}}</view></view>
+              <view><view>退款</view><view class="money">{{f.currency(overview.refundAmount,privacy)}}</view></view>
+              <view><view>售出 / 退货</view><view class="money">{{overview.qty}} / {{overview.returnedQty}}</view></view>
+            </view>
+          </block>
+          <block wx:else>
+            <view class="net num">{{f.money(visits.uv)}}</view>
+            <view class="totals num">
+              <view><view>浏览次数 PV</view><view class="money">{{f.money(visits.pv)}}</view></view>
+              <view><view>商品详情浏览</view><view class="money">{{f.money(visits.productViews)}}</view></view>
+              <view><view>分享浏览</view><view class="money">{{f.money(visits.shareVisits)}}</view></view>
+            </view>
+          </block>
+        </view>
+        <view wx:else class="row meta">
+          <text bindtap="onCalendar">{{rangeText}}</text>
+          <text>北京时间 · {{asOfText}} 更新</text>
+        </view>
+        <view wx:if="{{section === 'sales' && canSalesUnits}}" class="actions row">
+          <view class="shortcut" bindtap="onCashActivity" aria-role="button">收退款明细<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+          <view class="shortcut" bindtap="onSalesList" aria-role="button">销售总表<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+          <view class="shortcut" bindtap="onToggleSalesDay" aria-role="button">{{salesOpen ? '收起明细' : '逐台成交'}}<image class="{{salesOpen ? 'up' : 'down'}}" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+        </view>
+        <view wx:if="{{section === 'sales' && salesOpen && canSalesUnits}}" class="box" id="sales-day-detail">
+          <include src="./day.wxml" />
+        </view>
+        <view wx:if="{{graph && (section === 'sales' || section === 'visits')}}" class="box trend">
+          <include src="./chart.wxml" />
+        </view>
+        <block wx:if="{{section === 'sales'}}">
+          <include src="./sales.wxml" />
+        </block>
+        <block wx:elif="{{section === 'visits'}}">
+          <include src="./traffic.wxml" />
+        </block>
+        <block wx:else>
+          <view wx:if="{{sectionError}}" class="row error"><text class="flex-1">{{sectionError}}</text><view class="retry" bindtap="onReloadSection">重试</view></view>
+          <view wx:if="{{sectionLoading}}" class="loading">正在核对明细…</view>
+          <include src="./business.wxml" />
+        </block>
+      </block>
+    </block>
   </view>
- </section-card>
- <view wx:if="{{overview}}" class="tiny muted mb stat-note">{{overview.definition}} 退货 {{overview.returnedQty}} 台，期初可售 {{overview.openingStock}} 台。</view>
- <section-card wx:if="{{visits}}" title="访问"><view class="grid-3"><metric-item label="访客UV" value="{{visits.uv}}" /><metric-item label="浏览PV" value="{{visits.pv}}" /><metric-item label="商品浏览" value="{{visits.productViews}}" /><metric-item label="分享浏览" value="{{visits.shareVisits}}" /><metric-item label="提交咨询人数" value="{{visits.consults}}" /><metric-item label="预约意向数" value="{{visits.appointments}}" /><metric-item label="咨询点击人数" value="{{visits.consultClicks}}" /><metric-item label="未核验来源UV" value="{{visits.bySource.unverified}}" /></view><view class="small muted mt">{{visits.definition}}</view><view class="small muted mt-sm">提交来源：自然 {{visits.consultBySource.natural}} · 顾客分享 {{visits.consultBySource.customer}} · 同行 {{visits.consultBySource.peer}} · 代理 {{visits.consultBySource.agent}}</view></section-card>
- <section-card wx:if="{{repair}}" title="维修经营"><view class="grid-3"><metric-item label="本期开单" value="{{repair.created}}"/><metric-item label="本期完工" value="{{repair.completed}}"/><metric-item label="开单队列完成率" value="{{f.percent(repair.completionRate,privacy)}}"/><metric-item label="平均完工时长" value="{{f.money(repair.avgHours)}}h"/><metric-item label="维修实收净额" value="¥{{f.maskMoney(repair.revenue,privacy)}}"/><metric-item label="对客净配件成本" value="{{repair.partsCost !== undefined ? '¥'+f.maskMoney(repair.partsCost,privacy) : '无权限查看'}}"/><metric-item label="对客净维修费用" value="{{repair.expenses !== undefined ? '¥'+f.maskMoney(repair.expenses,privacy) : '无权限查看'}}"/><metric-item label="维修毛利" value="{{repair.profit !== undefined ? '¥'+f.maskMoney(repair.profit,privacy) : '无权限查看'}}"/><metric-item label="本店维修归档成本" value="{{repair.internalRepairCost !== undefined ? '¥'+f.maskMoney(repair.internalRepairCost,privacy) : '无权限查看'}}"/></view><view class="tiny muted mt">{{repair.definition}}</view></section-card>
- <section-card title="每日趋势"><view class="chips mb"><view wx:for="{{trendMetrics}}" wx:key="value" wx:if="{{item.value !== 'profit' || overview.profit !== undefined}}" class="chip {{trendMetric === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onMetric">{{item.label}}</view></view>
-  <view wx:for="{{chartRows}}" wx:key="day" class="trend-row"><view class="row small"><text>{{item.day}}</text><button wx:if="{{canSalesUnits}}" class="btn btn-line btn-sm" data-day="{{item.day}}" bindtap="onTrendDay">成交明细</button><text>{{privacy && trendMetric !== 'uv' ? '••••' : f.money(item.chartValue)}}</text></view><view class="trend-track"><view class="trend-bar {{item.negative ? 'negative' : ''}}" style="width:{{privacy && trendMetric !== 'uv' ? 0 : item.width}}%;"></view></view></view>
- </section-card>
- <section-card title="维度拆分"><view class="chips mb"><view wx:for="{{dimensions}}" wx:key="value" class="chip {{dimension === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onDimension">{{item.label}}</view></view><view wx:for="{{breakdown}}" wx:key="key" class="list-item"><view><view class="h3">{{item.label}}</view><view class="tiny muted">销售 {{item.qty}} · 退货 {{item.returnedQty}}</view></view><view class="small">净额 ¥{{f.maskMoney(item.amount,privacy)}}<view class="tiny muted">毛利 {{item.profit !== undefined ? '¥'+f.maskMoney(item.profit,privacy) : '无权限查看'}}</view></view></view><empty-state wx:if="{{!breakdown.length && !loading}}" text="本期暂无成交/退款" /></section-card>
- <section-card wx:if="{{canInventory}}" title="当前库龄预警" subtitle="超过30天 {{ageingTotal}} 台"><view wx:for="{{ageing}}" wx:key="id" class="list-item" data-id="{{item.id}}" bindtap="onUnit"><view><view class="small">{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></view><view class="tiny muted">{{f.code(item)}}</view></view><text class="price">{{item.ageDays}} 天 ›</text></view><button wx:if="{{ageingMore}}" class="btn btn-line btn-block mt" bindtap="onMoreAgeing">加载更多</button></section-card>
- <section-card wx:if="{{agentReport}}" title="代理收益对账" subtitle="当前累计待转账 ¥{{f.maskMoney(agentReport.summary.pending,privacy)}}">
-  <view class="grid-3"><metric-item label="代理成交" value="{{agentReport.summary.soldQty}} 台" /><metric-item label="代理成交额" value="¥{{f.maskMoney(agentReport.summary.salesAmount,privacy)}}" /><metric-item label="产生收益" value="¥{{f.maskMoney(agentReport.summary.earned,privacy)}}" /><metric-item label="退货冲回" value="¥{{f.maskMoney(agentReport.summary.reversed,privacy)}}" /><metric-item label="收益净额" value="¥{{f.maskMoney(agentReport.summary.net,privacy)}}" /><metric-item label="本期已转账" value="¥{{f.maskMoney(agentReport.summary.settled,privacy)}}" /></view>
-  <view wx:for="{{agentReport.list}}" wx:key="agentId" class="list-item" data-id="{{item.agentId}}" data-name="{{item.agentName}}" bindtap="onAgentTap"><view><view class="h3">{{item.agentName || '未命名代理'}}</view><view class="tiny muted">成交 {{item.soldQty}} 台 · 收益 ¥{{f.maskMoney(item.earned,privacy)}} · 冲回 {{item.returnedQty}} 台 ¥{{f.maskMoney(item.reversed,privacy)}} · 本期转账 ¥{{f.maskMoney(item.settled,privacy)}}</view></view><text class="price pending-amount">待转 ¥{{f.maskMoney(item.pending,privacy)}} ›</text></view>
-  <empty-state wx:if="{{!agentReport.list.length}}" text="本期没有代理收益记录" />
-  <view class="tiny muted mt">{{agentReport.definition}}</view>
- </section-card>
-</view><staff-tabbar active="stats" />
+  <staff-tabbar active="stats" />
+  <include src="./sheets.wxml" />
 </theme-shell>

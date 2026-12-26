@@ -1,0 +1,56 @@
+<block wx:if="{{panel}}">
+  <view class="shade" catchtouchmove="stop" bindtap="onClose"></view>
+  <view class="sheet">
+    <view class="row sheet-title">
+      <text>{{panel === 'calendar' ? '选择统计日期' : '导出销售退款明细'}}</text>
+      <view class="close" bindtap="onClose" aria-role="button" aria-label="关闭"><image src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
+    </view>
+    <scroll-view class="sheet-body" scroll-y="{{true}}">
+      <view class="pad" wx:if="{{panel === 'calendar'}}">
+        <view class="date-grid">
+          <view wx:for="{{presets}}" wx:key="id" class="preset {{draft.id === item.id ? 'current' : ''}}" bindtap="onPreset" data-index="{{index}}" aria-role="button">{{item.label}}</view>
+        </view>
+        <view class="row period-dates">
+          <picker class="flex-1" mode="date" value="{{draft.from}}" end="{{today}}" bindchange="onDateChange" data-field="from">
+            <view class="date-input"><text class="tip">开始日期</text><view class="measure">{{draft.from}}</view></view>
+          </picker>
+          <text class="tip">至</text>
+          <picker class="flex-1" mode="date" value="{{draft.to}}" end="{{today}}" bindchange="onDateChange" data-field="to">
+            <view class="date-input"><text class="tip">结束日期</text><view class="measure">{{draft.to}}</view></view>
+          </picker>
+        </view>
+        <view class="tip leading mt">按北京时间统计，含起止两天，最多 366 天。自选日期与前一段相同天数对比。</view>
+      </view>
+      <view class="pad" wx:elif="{{panel === 'export'}}">
+        <view class="export-summary">
+          <view class="unit-name num">{{rangeText}}</view>
+          <view class="small mt-sm">CSV 文件 · 按收款和退款发生日逐台导出</view>
+          <view class="tip leading mt-sm">包含当前有权查看的经营数据。屏幕金额遮挡不会改变导出内容。</view>
+        </view>
+        <view wx:if="{{exportPending}}" class="notes leading">
+          <view>{{pendingPeriod}} 的导出待核对。重试会沿用同一编号。</view>
+        </view>
+        <view wx:if="{{exportError}}" class="error">{{exportError}}</view>
+        <view wx:elif="{{exportInfo}}" class="success">{{exportInfo}}</view>
+        <view class="row exports-head"><view class="heading">我的有效文件</view><view class="soft-link" bindtap="loadExports">刷新</view></view>
+        <view class="tip leading">生成后 15 分钟内可取用。每次取用会重新核对权限。</view>
+        <view class="row export-row gap-sm" wx:for="{{exports}}" wx:key="id">
+          <view class="flex-1">
+            <view class="unit-name">{{item.period}}</view>
+            <view class="tip mt-sm">{{item.rows}} 行 · {{item.expires}} 到期</view>
+          </view>
+          <button class="btn btn-sm btn-soft" data-id="{{item.id}}" disabled="{{exporting}}" loading="{{item.id === downloading}}" bindtap="onDownloadExport">分享文件</button>
+        </view>
+        <view wx:if="{{historyError}}" class="error">{{historyError}}</view>
+        <view wx:elif="{{exportLoading}}" class="loading">读取中…</view>
+        <view wx:elif="{{exportMore}}" class="more" bindtap="onMoreExports">继续查看</view>
+        <view wx:elif="{{!exports.length}}" class="loading">暂无有效文件</view>
+      </view>
+    </scroll-view>
+    <view class="sheet-actions">
+      <button class="btn btn-primary btn-block" wx:if="{{panel === 'calendar'}}" bindtap="onApplyDates">查看报表</button>
+      <button class="btn btn-primary btn-block" wx:elif="{{exportPending}}" loading="{{exporting}}" disabled="{{exporting}}" bindtap="onRetryExport">核对原导出</button>
+      <button class="btn btn-primary btn-block" wx:else loading="{{exporting && !downloading}}" disabled="{{exporting || exportLoading}}" bindtap="onExport">{{exports.length ? '生成新文件' : '生成 CSV 文件'}}</button>
+    </view>
+  </view>
+</block>

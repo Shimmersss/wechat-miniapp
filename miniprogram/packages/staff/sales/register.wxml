@@ -15,7 +15,7 @@
       <view class="row-start">
         <text>{{mode === 'events' ? '期间净收' : '成交净收'}}</text>
         <view class="eye" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
-          <image src="/assets/icons/eye{{privacy ? '-off' : ''}}-white.svg" />
+          <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" />
         </view>
       </view>
       <view class="period" aria-role="button" bindtap="onOpenFilter">

@@ -1,0 +1,41 @@
+<view class="row chart-head">
+  <view class="heading">{{graph.caption}}趋势</view>
+  <view class="row-start tabs">
+    <view wx:for="{{metrics}}" wx:key="key" class="tab {{graph.metric.key === item.key ? 'picked' : ''}}" data-value="{{item.key}}" bindtap="onMetric" aria-role="button">{{item.label}}</view>
+  </view>
+</view>
+<view class="row" wx:if="{{focus}}"><view class="tip">{{focus}}</view><view class="soft-link" bindtap="onCollapseTrend" aria-role="button">查看全期</view></view>
+<view wx:if="{{privacy && graph.metric.cash}}" class="hidden-graph">
+  <image src="/assets/icons/ui-hidden{{dark ? '-light' : ''}}.svg" />
+  <view>已隐藏金额趋势</view>
+  <view class="soft-link" bindtap="togglePrivacy" aria-role="button">显示金额</view>
+</view>
+<block wx:else>
+  <view class="canvas {{graph.dense ? 'dense' : ''}}">
+    <view class="gridline" style="bottom: 100%"></view>
+    <view class="gridline" style="bottom: 50%"></view>
+    <view class="gridline" style="bottom: 0%"></view>
+    <view wx:if="{{graph.empty}}" class="empty-trend">{{graph.metric.label}}均为零</view>
+    <view class="zero" style="bottom: {{graph.zero}}%"></view>
+    <view id="trend-bars" class="bars" bindtouchstart="onPlotStart" bindtouchmove="onPlotMove" bindtouchend="onPlotEnd" bindtouchcancel="onPlotEnd">
+      <view wx:for="{{graph.bars}}" wx:key="i" class="bar-wrap {{graph.index === index ? 'emphasis' : ''}} {{item.upcoming ? 'future' : ''}}" aria-role="button" aria-label="{{item.label}} {{item.upcoming ? '未到' : item.value}}" bindtap="onPlotTap" data-index="{{index}}">
+        <view wx:if="{{item.height}}" class="bar {{item.negative ? 'loss' : ''}}" style="height: {{item.height}}%; bottom: {{item.offset}}%"></view>
+        <view wx:elif="{{!item.upcoming && graph.index === index}}" class="dot" style="bottom: {{graph.zero}}%"></view>
+      </view>
+    </view>
+    <view wx:for="{{graph.ticks}}" wx:key="index" class="tick num {{!index ? 'tick-start' : index === graph.ticks.length-1 ? 'tick-end' : ''}}" style="left: {{item.left}}%">{{item.label}}</view>
+  </view>
+  <view class="chart-reader">
+    <view class="arrow {{!graph.index ? 'dim' : ''}}" data-step="-1" bindtap="onStep" aria-label="上一个时间段" aria-role="button"><image class="prev" src="/assets/icons/ui-chevron{{dark ? '-light' : '-ink'}}.svg" /></view>
+    <view class="selection flex-1 num">
+      <text class="period-name">{{graph.bars[graph.index].label}}</text>
+      <text class="value {{graph.bars[graph.index].negative ? 'negative' : ''}}">{{graph.metric.cash ? f.currency(graph.bars[graph.index].value,privacy,2) : f.money(graph.bars[graph.index].value) + graph.metric.suffix}}</text>
+    </view>
+    <view class="arrow {{graph.index + 1 >= graph.available ? 'dim' : ''}}" data-step="1" bindtap="onStep" aria-label="下一个时间段" aria-role="button"><image src="/assets/icons/ui-chevron{{dark ? '-light' : '-ink'}}.svg" /></view>
+  </view>
+  <view class="row chart-detail">
+    <text class="tip">{{graph.metric.cash ? '售出 ' + point.qty + ' 台次 · 退货 ' + point.returnedQty + ' 台' : section === 'visits' ? '访客 ' + point.uv + ' · 浏览 ' + point.pv : '净收 ' + f.currency(point.amount,privacy)}}</text>
+    <view wx:if="{{graph.grouped}}" class="soft-link" bindtap="onExpandTrend" aria-role="button">按天查看<image src="/assets/icons/ui-chevron{{dark ? '-light' : '-ink'}}.svg" /></view>
+    <view wx:elif="{{section === 'sales' && canSalesUnits}}" class="soft-link" bindtap="onTrendDay" aria-role="button">当天成交<image src="/assets/icons/ui-chevron{{dark ? '-light' : '-ink'}}.svg" /></view>
+  </view>
+</block>

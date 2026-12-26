@@ -24,7 +24,7 @@
     <view wx:else class="hero">
       <image class="hero-deco" src="/packages/staff/dashboard/tools/hero-deco.svg" mode="aspectFill" aria-hidden="true" />
       <view class="hero-head">
-        <view class="hero-title">{{stockFocus ? '当前可售库存' : '今日净实收'}}<view wx:if="{{!stockFocus}}" class="eye" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy"><image src="/assets/icons/{{privacy ? 'eye-off-white' : 'eye-white'}}.svg" /></view></view>
+        <view class="hero-title">{{stockFocus ? '当前可售库存' : '今日净实收'}}<view wx:if="{{!stockFocus}}" class="eye" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy"><image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" /></view></view>
         <view class="report-link" role="button" bindtap="onHeroTap">{{stockFocus ? '查看库存' : '经营报表'}}<image src="/assets/icons/ui-chevron-white.svg" /></view>
       </view>
       <view wx:if="{{stockFocus}}" class="hero-amount num" bindtap="onAvailable">{{stats ? stats.inventory.inStock : '—'}}<text class="currency"> 台</text></view>

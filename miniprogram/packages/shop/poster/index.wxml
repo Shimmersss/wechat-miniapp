@@ -15,7 +15,7 @@
     <view class="row heading">
       <view class="kind flex-1" bindtap="onPrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}">
         {{info.label}} · {{info.count > 1 ? info.count + ' 台合集' : '单机'}}
-        <image src="/assets/icons/{{privacy ? 'eye-off-gray' : 'eye-gray'}}.svg"/>
+        <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}.svg"/>
       </view>
       <view wx:if="{{!privacy}}" class="link" aria-role="button" bindtap="onPreview">预览{{info.count > 1 ? '合集' : '详情'}}<image src="/assets/icons/ui-chevron.svg" /></view>
     </view>

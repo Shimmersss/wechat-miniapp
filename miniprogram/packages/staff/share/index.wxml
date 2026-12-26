@@ -3,7 +3,7 @@
 <view class="container composer">
   <view class="title-row row">
     <view class="section-title">{{review ? '核对分享内容' : '发给谁'}}</view>
-    <view wx:if="{{!review}}" class="mask-toggle" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}"><image src="/assets/icons/{{privacy ? 'eye-off' : 'eye'}}{{dark ? '-white' : ''}}.svg" /></view>
+    <view wx:if="{{!review}}" class="mask-toggle" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}"><image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}{{dark ? '-light' : ''}}.svg" /></view>
     <view aria-role="button" class="action" bindtap="onHistory">我的分享<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
   </view>
   <view class="audiences {{canPeer ? 'two' : ''}}">

@@ -62,7 +62,7 @@
         <view class="row">
           <view class="flex-1">
             <view class="price-heading row-start" bindtap="onVisibility" aria-role="button" aria-label="{{privacy ? '显示金额' : '遮挡金额'}}">
-              {{detail.status === 'sold' ? '档案零售价' : '零售价'}}<image class="eye" src="/assets/icons/eye{{privacy ? '-off' : ''}}-white.svg"/>
+              {{detail.status === 'sold' ? '档案零售价' : '零售价'}}<image class="eye" src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg"/>
             </view>
             <view class="amount num"><text>¥</text>{{f.maskMoney(detail.retail, privacy)}}</view>
           </view>

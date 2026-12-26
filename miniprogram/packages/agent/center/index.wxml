@@ -9,7 +9,7 @@
       <image class="wave" src="/assets/account/wave.svg" aria-hidden="{{true}}" />
       <view class="row">
         <view class="pending" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}">
-          <text>待转账收益</text><image src="/assets/icons/{{privacy ? 'eye-off-white' : 'eye-white'}}.svg" />
+          <text>待转账收益</text><image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" />
         </view>
         <view class="locked" bindtap="onOpenLocked" aria-role="button">锁定中 {{overview ? overview.lockedOrders : '—'}}<image src="/assets/icons/ui-chevron-white.svg" /></view>
       </view>

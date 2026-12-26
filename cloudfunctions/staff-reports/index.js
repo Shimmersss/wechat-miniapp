@@ -5,9 +5,11 @@ const { prepare } = require("./shared/report-input");
 const { view } = require("./shared/report-view");
 const { resolveFiles } = require("./shared/stock-files");
 const storage = require("./shared/report-storage");
+const { integer } = require("./shared/stock-input");
 const definitions = [
   ...[
     "bundle",
+    "insights",
     "overview",
     "visits",
     "trend",
@@ -20,6 +22,7 @@ const definitions = [
   ["GET", "/audit-logs/filters", "audit.filters"],
   ["GET", "/audit-logs", "audit.list"],
   ["POST", "/stats/export", "export.create"],
+  ["GET", "/stats/exports", "export.list"],
   ["GET", "/stats/exports/:id", "export.get"],
 ];
 exports.main = require("./shared/startup-timing")(
@@ -54,6 +57,25 @@ exports.main = require("./shared/startup-timing")(
           }))
         )
           fail(429, "请求频繁，请稍后再试");
+        if (a === "export.list") {
+          if (Object.keys(ctx.data).some(k => !["page","pageSize"].includes(k))) fail(400, "导出记录参数无效");
+          const page = integer(ctx.data.page ?? 1, "页码", 1, 1000000);
+          const pageSize = integer(ctx.data.pageSize ?? 10, "每页数量", 1, 20);
+          const data = await rpc("api_report_downloads", {
+            p_user: u, p_limit: pageSize, p_offset: (page - 1) * pageSize
+          });
+          return { ...data, page, pageSize };
+        }
+        if (a === "insights") {
+          const arg = ctx.data;
+          if (Object.keys(arg).some(key => !["dimension","range","from","to"].includes(key)) ||
+            (arg.range !== undefined && (arg.from !== undefined || arg.to !== undefined)) ||
+            (arg.from !== undefined || arg.to !== undefined) && (!arg.to || !arg.from))
+            fail(400, "统计区间参数无效");
+          const { d } = prepare("breakdown", arg, {});
+          const row = await rpc("api_report_insights", { p_data: d, p_user: u });
+          return view(a, row, u, d);
+        }
         const { d, p } = prepare(a === "bundle" ? "breakdown" : a, ctx.data, ctx.params);
         if (a === "bundle") {
           const parts = await rpc("api_report_bundle", {

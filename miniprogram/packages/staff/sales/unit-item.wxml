@@ -1,10 +1,21 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <template name="sale-unit-item">
-  <view class="{{inline ? 'stat-sale-row' : 'card'}}">
-    <view class="row gap-sm"><text class="h3 flex-1">{{item.name}} {{item.spec}}</text><text wx:if="{{item.returned}}" class="small muted">已退货</text></view>
-    <view wx:if="{{f.code(item, true)}}" class="small mt-sm">{{f.code(item, true)}}</view>
-    <view class="tiny muted mt-sm">{{item.soldAt}} · {{item.seller}} · {{item.no}}</view>
-    <view class="row gap-sm mt-sm"><text class="small">成交 ¥{{f.maskMoney(item.price,privacy)}}</text><text class="small">已退 ¥{{f.maskMoney(item.refunded,privacy)}}</text><text class="small">净收 ¥{{f.maskMoney(item.net,privacy)}}</text></view>
-    <view class="row gap-sm mt"><button class="btn btn-line btn-sm" data-id="{{item.orderId}}" bindtap="onSale">销售单</button><button wx:if="{{item.canOpenUnit}}" class="btn btn-soft btn-sm" data-id="{{item.unitId}}" bindtap="onUnit">设备资料{{item.archived ? ' · 已归档' : ''}}</button></view>
+  <view class="sale-unit">
+    <view class="row gap-sm">
+      <text class="unit-name flex-1">{{item.name}}</text>
+      <text class="measure num">{{f.currency(item.net,privacy,2)}}</text>
+    </view>
+    <view class="row gap-sm mt-sm">
+      <text class="flex-1 tip">{{item.spec}}</text>
+      <text wx:if="{{item.returned}}" class="negative tiny">已退货</text>
+      <text wx:elif="{{item.archived}}" class="tiny muted">已归档</text>
+    </view>
+    <view class="tip num">{{item.soldAt}} · {{item.seller}} · {{item.payMethod}}</view>
+    <view class="tip num">成交 {{f.currency(item.price,privacy)}} · 已退 {{f.currency(item.refunded,privacy)}}</view>
+    <view class="row gap-sm">
+      <text class="flex-1 tip num">{{f.code(item)}}</text>
+      <view wx:if="{{item.canOpenUnit}}" class="soft-link" data-id="{{item.unitId}}" bindtap="onUnit" aria-role="button">设备资料</view>
+      <view class="soft-link" data-id="{{item.orderId}}" bindtap="onSale" aria-role="button">销售单<image src="/assets/icons/ui-chevron{{dark ? '-light' : '-ink'}}.svg" /></view>
+    </view>
   </view>
 </template>

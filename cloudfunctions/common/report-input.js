@@ -5,6 +5,7 @@ function date(v) {
   const s = text(v, "日期", 10);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(s) ||
+    s.startsWith("0000") ||
     !Number.isFinite(Date.parse(s)) ||
     new Date(s).toISOString().slice(0, 10) !== s
   )

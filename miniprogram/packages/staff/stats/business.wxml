@@ -1,0 +1,61 @@
+<block wx:if="{{section === 'repair' && repair}}">
+  <view class="hero">
+    <view class="row hero-head">
+      <text>维修净实收</text><view class="dates" wx:if="{{canRepair}}" bindtap="onRepairs">维修看板<image src="/assets/icons/ui-chevron-white.svg" /></view>
+    </view>
+    <view class="net num">{{f.currency(repair.revenue,privacy,2)}}</view>
+    <view class="totals num">
+      <view><view>本期开单</view><view class="money">{{repair.created}} 单</view></view>
+      <view><view>本期完工</view><view class="money">{{repair.completed}} 单</view></view>
+      <view><view>完工均时</view><view class="money">{{repair.completed ? f.money(repair.avgHours,1) + ' h' : '—'}}</view></view>
+    </view>
+  </view>
+  <view class="box">
+    <view class="row">
+      <view class="heading">本期开单完成率</view>
+      <text class="measure">{{repair.created ? f.percent(repair.completionRate,false) : '—'}}</text>
+    </view>
+    <view class="track" wx:if="{{repair.created}}"><view class="fill" style="width: {{repair.completionRate * 100}}%"></view></view>
+    <view class="tip leading mt">只统计本期开出的工单。完工数和平均时长按实际完工日计算。</view>
+  </view>
+  <view class="box">
+    <view class="heading">维修收支</view>
+    <view class="line"><text>对客净配件成本</text><text>{{repair.partsCost !== undefined ? f.currency(repair.partsCost,privacy) : '无权限查看'}}</text></view>
+    <view class="line"><text>对客净维修费用</text><text>{{repair.expenses !== undefined ? f.currency(repair.expenses,privacy) : '无权限查看'}}</text></view>
+    <view class="line"><text>维修毛利</text><text>{{repair.profit !== undefined ? f.currency(repair.profit,privacy) : '无权限查看'}}</text></view>
+    <view class="line"><text>本店设备维修成本</text><text>{{repair.internalRepairCost !== undefined ? f.currency(repair.internalRepairCost,privacy) : '无权限查看'}}</text></view>
+    <view class="tip leading mt">实收、退款和费用按发生期统计，本店设备维修成本单独记账。</view>
+  </view>
+</block>
+<block wx:if="{{section === 'agent' && agentReport}}">
+  <view class="hero">
+    <view class="row hero-head">
+      <text>代理收益净额</text><view class="dates" bindtap="onAgentTap" aria-role="button">收益转账<image src="/assets/icons/ui-chevron-white.svg" /></view>
+    </view>
+    <view class="net num">{{f.currency(agentReport.summary.net,privacy,2)}}</view>
+    <view class="totals num">
+      <view><view>产生收益</view><view class="money">{{f.currency(agentReport.summary.earned,privacy)}}</view></view>
+      <view><view>退货冲回</view><view class="money">{{f.currency(agentReport.summary.reversed,privacy)}}</view></view>
+      <view><view>本期已转账</view><view class="money">{{f.currency(agentReport.summary.settled,privacy)}}</view></view>
+    </view>
+  </view>
+  <view class="box">
+    <view class="row">
+      <view class="heading">代理对账</view>
+      <view class="soft-link" bindtap="onAgentTap">当前待转 {{f.currency(agentReport.summary.pending,privacy)}}<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <view class="tip leading">代理成交 {{agentReport.summary.soldQty}} 台，共 {{f.currency(agentReport.summary.salesAmount,privacy)}}，退货 {{agentReport.summary.returnedQty}} 台。</view>
+    <view class="agent" wx:for="{{agentRows}}" wx:key="agentId" data-id="{{item.agentId}}" bindtap="onAgentTap">
+      <view class="row gap-sm">
+        <text class="unit-name flex-1 ellipsis">{{item.agentName || '未命名代理'}}</text>
+        <text class="measure {{item.pending < 0 ? 'negative' : ''}}">待转 {{f.currency(item.pending,privacy)}}</text>
+        <image class="small-icon" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+      </view>
+      <view class="tip leading mt-sm">成交 {{item.soldQty}} 台 · 退货 {{item.returnedQty}} 台 · 本期已转 {{f.currency(item.settled,privacy)}}</view>
+      <view class="tip leading">收益 {{f.currency(item.earned,privacy)}} · 冲回 {{f.currency(item.reversed,privacy)}} · 净额 {{f.currency(item.net,privacy)}}</view>
+    </view>
+    <empty-state wx:if="{{!agentReport.total}}" text="没有当期发生或待结算的收益" />
+    <view wx:elif="{{agentRows.length < agentReport.total}}" class="more" bindtap="onMoreAgents">查看更多代理</view>
+    <view class="notes leading">按实际成交、退货和登记转账日期统计。待转金额按当前累计，包含以前已转账后退货产生的抵扣。</view>
+  </view>
+</block>

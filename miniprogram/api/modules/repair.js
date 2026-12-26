@@ -31,7 +31,7 @@ module.exports = {
   returnParts: (id, data) =>
     http.post(`/repair-orders/${id}/parts/return`, data),
   /** {range/from/to,engineerId?} → 实际发生期收支及开/完工指标；成本利润按权限返回 */
-  stats: (params) => http.get("/repair-orders/stats", params),
+  stats: (params) => http.get("/repair-orders/stats", params, { showError: false }),
   /** {keyword?,page?,pageSize?} → 配件库存；stockValue仅授权角色返回 */
   parts: (params) => http.get("/repair-parts", params),
   /** {sku,name,unit?} → 新配件，SKU相同且字段相同可重试 */

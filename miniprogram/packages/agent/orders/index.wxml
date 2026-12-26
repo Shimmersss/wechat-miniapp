@@ -6,7 +6,7 @@
     <view class="balance-title row">
       <view class="switch" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}">
         <text>{{summary.pendingAmount < 0 && !privacy ? '待抵扣金额' : '待转账收益'}}</text>
-        <image src="/assets/icons/{{privacy ? 'eye-off-white' : 'eye-white'}}.svg" />
+        <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" />
       </view>
       <text class="caption">按单记账 · 线下转账</text>
     </view>

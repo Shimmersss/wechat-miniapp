@@ -7,7 +7,7 @@
         <view class="row-start">
           <text class="h1 num">{{counts.all === undefined ? '--' : counts.all}}</text><text class="unit">单</text>
           <view class="visibility" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
-            <image src="/assets/icons/eye{{privacy ? '-off' : ''}}{{dark ? '-white' : '-gray'}}.svg" />
+            <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}{{dark ? '-light' : ''}}.svg" />
           </view>
         </view>
       </view>
