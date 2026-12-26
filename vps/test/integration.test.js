@@ -181,7 +181,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     return { ...file, chunks };
   }
 
-  let publicImage, internalImage;
+  let publicImage, internalImage, publicVideo, videoPoster;
   await t.test("签名上传、图片直核、缩略图与内部凭证判权", async () => {
     const image = await sharp({ create: { width: 600, height: 500, channels: 3, background: "#8aa3bf" } }).png().toBuffer();
     publicImage = await upload(image, "public", { mediaType: "image", bizType: "unit" });
@@ -189,8 +189,8 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     if (process.env.TEST_MP4) {
       const video = await fs.readFile(process.env.TEST_MP4);
       assert.ok(video.length > 5 * 1024 * 1024 && video.length < 25 * 1024 * 1024);
-      const poster = await upload(image, "public", { mediaType: "image", bizType: "unit_poster" });
-      const publicVideo = await upload(video, "public", { mediaType: "video", bizType: "unit", posterId: poster.fileId });
+      videoPoster = await upload(image, "public", { mediaType: "image", bizType: "unit_poster" });
+      publicVideo = await upload(video, "public", { mediaType: "video", bizType: "unit", posterId: videoPoster.fileId });
       assert.ok(publicVideo.chunks > 0 && publicVideo.posterUrl);
     }
     const view = await call("GET", "/files/" + internalImage.fileId, {}, boss.token);
@@ -353,6 +353,61 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       inspectionConfirmed: true, flags: { showInShop: true, shareAgent: true, sharePeer: true },
       publicImages: publicImage ? [{ fileId: publicImage.fileId }] : [],
       receiptImages: internalImage ? [{ fileId: internalImage.fileId }] : [],
+    });
+    await business.test("实拍按顺序维护，防止越权引用、混入内证和过期版本覆盖，商城与缩略图即时更新", async () => {
+      const path = `/units/${id}/public-media`, reason = "确认更新公开实拍";
+      const read = (token = boss.token, code) => stock("GET", path, {}, token, code);
+      const write = (version, fileIds, code, token = boss.token) =>
+        stock("PUT", path, { version, fileIds, reason }, token, code);
+      const ids = current => current.files.map(f => f.fileId);
+      const first = await read();
+      assert.deepEqual(ids(first), [publicImage.fileId]);
+      await read(sales.token, 403);
+      await read(customer.token, 403);
+      const fresh = await sharp({ create: { width: 720, height: 720, channels: 3, background: "#16828c" } }).png().toBuffer();
+      const next = await upload(fresh, "public", { mediaType: "image", bizType: "unit" });
+      await write(first.version, [internalImage.fileId], 403);
+      await write(first.version, [next.fileId], 403, warehouse.token);
+      await write(first.version, [next.fileId], 403, sales.token);
+      if (videoPoster) await write(first.version, [videoPoster.fileId], 403);
+      await write(first.version, [next.fileId, next.fileId.toUpperCase()], 400);
+      await write(first.version, Array.from({ length: 10 }, () => randomUUID()), 400);
+      await write(first.version, ["../../invalid"], 400);
+      assert.deepEqual(ids(await read()), ids(first));
+      assert.equal((await write(first.version, ids(first))).updated, false);
+      const added = [next.fileId, publicImage.fileId];
+      if (publicVideo) added.push(publicVideo.fileId);
+      const before = await call("GET", "/shop/units/" + id);
+      assert.equal((await write(first.version, added)).updated, true);
+      await write(first.version, [], 409);
+      const second = await read();
+      assert.deepEqual(ids(second), added);
+      assert.ok(second.files.every(f => f.scope === "public" && f.url));
+      const after = await call("GET", "/shop/units/" + id);
+      assert.notEqual(before.stamp, after.stamp);
+      assert.equal(after.images.length, 2);
+      if (publicVideo) {
+        assert.equal(after.videos.length, 1);
+        assert.ok(second.files[2].posterUrl);
+      }
+      const cover = new URL(after.images[0]);
+      assert.deepEqual((await app.inject(cover.pathname + cover.search)).rawPayload, fresh);
+      const thumb = (await stock("GET", "/units", { view: "cards" })).list.find(x => x.id === id).thumbUrl;
+      assert.ok(thumb && thumb !== after.images[0]);
+      const sorted = added.slice().reverse();
+      await write(second.version, sorted, 200, warehouse.token);
+      assert.deepEqual(ids(await read()), sorted);
+      await write((await read()).version, []);
+      assert.deepEqual((await call("GET", "/shop/units/" + id)).images, []);
+      await write((await read()).version, ids(first));
+      assert.notEqual((await read()).version, first.version);
+      await write(first.version, [], 409);
+      const detail = await stock("GET", "/units/" + id, {});
+      assert.deepEqual(detail.receiptImages.map(x => x.fileId), [internalImage.fileId]);
+      assert.deepEqual(detail.publicImages.map(x => x.fileId), ids(first));
+      const records = await pool.query("SELECT * FROM audit_logs WHERE object_id=$1 AND action='更新设备实拍'", [id]);
+      assert.equal(records.rowCount, 4);
+      assert.doesNotMatch(JSON.stringify(records.rows), new RegExp(next.fileId + "|" + internalImage.fileId + "|https?://"));
     });
     await business.test("分享页使用相同的组合关键词、入口、目录与详情版本，撤销后停止显示", async () => {
       const link = await stock("POST", "/share/links", { unitIds: [id], channel: "customer" });
@@ -612,6 +667,13 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       reason: "库存出借验证", requestKey: randomUUID(), unitIds: [id],
     }, boss.token);
     assert.equal((await stock("GET", `/units/${id}`, {})).status, "loaned_out");
+    await stock("GET", `/units/${id}/public-media`, {}, boss.token, 409);
+    const timeline = (token = boss.token, query = {}) =>
+      stock("GET", `/units/${id}/ledger`, { view: "timeline", pageSize: 100, ...query }, token);
+    const loanEntry = async token => (await timeline(token)).list.find(row => row.docType === "loan_out");
+    assert.equal((await loanEntry(warehouse.token)).document.id, loan.id);
+    assert.equal((await loanEntry(sales.token)).document, undefined);
+    assert.equal((await loanEntry(sales.token)).doc, undefined);
     assert.deepEqual((await candidates([id])).list, []);
     assert.deepEqual((await loanCandidates([id])).list, []);
     await business.test("设备离开在库状态后收藏只留旧名称，可移除，不能新增或对比旧价", async () => {
@@ -629,6 +691,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal((await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, boss.token)).deleted, true);
     assert.equal((await stock("GET", `/units/${id}`, {})).status, "in_stock");
 
+    assert.equal((await loanEntry(boss.token)).document, undefined);
     const saleBody = (priceVersion) => ({
       requestKey: randomUUID(), items: [{ unitId: id, channel: "retail", priceVersion }],
       payMethod: "现金", paymentConfirmed: true,
@@ -813,6 +876,26 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     const archiveLogs = await pool.query("SELECT count(*)::int AS n FROM audit_logs WHERE object_id = $1 AND action IN ('归档已售设备','恢复已售设备')", [id]);
     assert.equal(archiveLogs.rows[0].n, 6);
 
+    await business.test("退货后仓管复检未通过，页面保留待检、写入结论且不展示销售单", async test => {
+      const { openPage, tap } = require("./page-driver");
+      const { page, confirm } = await openPage(test, { app, call, token: warehouse.token,
+        route: "packages/staff/inventory/detail", query: { id } });
+      assert.equal(page.data.actions.primary.key, "recheck");
+      assert.equal(page.data.actions.link, null);
+      await page.onAction(tap({ key: "recheck" }));
+      assert.equal(page.data.editor.kind, "recheck");
+      page.onSave();
+      assert.match(page.data.editor.error, /请选择复检结论/);
+      page.onResult(tap({ value: "fail" }));
+      const saving = page.onSave();
+      confirm();
+      await saving;
+      assert.equal(page.data.tab, "history");
+      assert.equal(page.data.detail.status, "recheck");
+      assert.equal(page.data.actions.primary.key, "recheck");
+      assert.equal(page.data.ledger[0].title, "复检未通过");
+      assert.equal(page.data.ledger[0].reason, "登记复检未通过");
+    });
     const recheckForm = await stock("GET", `/units/${id}/recheck-form`, {});
     await stock("POST", `/units/${id}/recheck`, {
       result: "pass", inspectionVersion: recheckForm.inspectionVersion, reason: "退款后复检验证",
@@ -874,6 +957,34 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal((await stock("GET", `/units/${id}/ledger`, {})).list
       .filter(row => row.docType === "inventory_withdrawal").length, 2);
 
+    await business.test("流水按岗位连回有效原单，退款穿透到销售单，档案审计只返回获准的变化", async () => {
+      const all = await timeline();
+      assert.equal(all.includesAudit, true);
+      assert.equal(all.list.length, all.total);
+      assert.equal(new Set(all.list.map(row => row.key)).size, all.total);
+      assert.ok(all.list.some(row => row.changes?.some(change => change.key === "cost" && change.after === 730)));
+      assert.ok(all.list.some(row => row.action === "归档已售设备"));
+      const paged = await timeline(boss.token, { page: 2, pageSize: 3 });
+      assert.deepEqual(paged.list, all.list.slice(3, 6));
+      const self = await timeline(sales.token);
+      assert.equal(self.includesAudit, false);
+      assert.ok(!self.list.some(row => row.docType === "audit"));
+      const returned = self.list.find(row => row.docType === "refund");
+      assert.equal(returned.document.id, secondSale.id);
+      assert.equal(returned.document.type, "sale");
+      assert.equal(returned.document.no, secondSale.no);
+      assert.notEqual(returned.doc, secondSale.id);
+      assert.equal(returned.reason, null);
+      const noSale = await timeline(warehouse.token);
+      assert.ok(!noSale.list.some(row => row.document?.type === "sale" || row.docType === "audit"));
+      assert.doesNotMatch(JSON.stringify(self), new RegExp(imei + "|" + fixturePhone + "|" + loan.id));
+      const old = await stock("GET", `/units/${id}/ledger`, { pageSize: 100 });
+      assert.equal(old.includesAudit, false);
+      assert.equal(old.total, self.total);
+      await stock("GET", `/units/${id}/ledger`, { view: "raw" }, boss.token, 400);
+      await stock("GET", `/units/${id}/ledger`, { view: "timeline" }, customer.token, 403);
+    });
+    await require("./record-flow")(business, { app, call, boss, sales, warehouse, id });
     const refundedOrders = await stock("GET", "/sales-orders", {
       status: "refunded", keyword: "air 256", from: today, to: today, sellerId: sales.user.id,
     });
@@ -1031,5 +1142,5 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   await require("./agent-flow")(t, { call, app, owner, session, customer, sales, boss, fixturePhone });
   await require("./customer-contact")(t, { call, app, owner, session, customer, sales, boss, fixturePhone });
   await require("./share-flow")(t, { call, owner, session, fixturePhone });
-  await require("./stock-cards")(t, { call, owner, session, boss });
+  await require("./stock-cards")(t, { app, call, owner, session, boss });
 });

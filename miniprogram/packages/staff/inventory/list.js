@@ -60,7 +60,7 @@ createPage({
     sorts, sortIndex: 0, sharingOptions, conditionOptions,
     panel: '', draft: emptyFilter, tags: [], dark: false,
     canInbound: false, canStocktake: false, canSell: false, canShare: false, canLabel: false,
-    picking: false, pickMode: '', pickFor: '', pick: {}, saving: false, excluded: {}, batchText: '',
+    picking: false, pickMode: '', pickFor: '', pick: {}, saving: false, reviewNote: '', excluded: {}, batchText: '',
     ...selectionState([])
   },
 
@@ -222,7 +222,7 @@ createPage({
     existing.forEach(id => { excluded[id] = true; });
     const pick = { ...pickTypes[mode], limit: Math.max(0, pickTypes[mode].limit - existing.length) };
     this.previousFilter = this.data.activeFilter;
-    this.setData({ picking: true, pickFor, pickMode: mode, pick, excluded, ...selectionState([]),
+    this.setData({ picking: true, reviewNote: '', pickFor, pickMode: mode, pick, excluded, ...selectionState([]),
       activeFilter: mode === 'label' ? this.data.activeFilter : 'in_stock' });
     wx.pageScrollTo({ scrollTop: 0, duration: 0 });
     return this.load(true);
@@ -237,7 +237,7 @@ createPage({
   finishPicking() {
     const filter = { ...this.data.filter };
     if (this.data.pickMode === 'agent') filter.sharing = this.preAgentSharing || '';
-    this.setData({ picking: false, panel: '', pickMode: '', pickFor: '', excluded: {},
+    this.setData({ picking: false, reviewNote: '', panel: '', pickMode: '', pickFor: '', excluded: {},
       filter, tags: filterTags(filter, this.data.lotId),
       activeFilter: this.previousFilter || '', ...selectionState([]) });
   },
@@ -253,7 +253,7 @@ createPage({
   },
   updateSelection(rows) {
     const state = selectionState(rows);
-    this.setData({ ...state, batchText: this.batch(this.data.list, state)?.text || '', panel: rows.length ? this.data.panel : '' });
+    this.setData({ ...state, reviewNote: '', batchText: this.batch(this.data.list, state)?.text || '', panel: rows.length ? this.data.panel : '' });
   },
   onItemTap(e) {
     const { index } = e.currentTarget.dataset;
@@ -274,23 +274,50 @@ createPage({
   onReview() { if (this.data.selectedCount && !this.data.saving) this.setData({ panel: 'review' }); },
   onRemoveSelected(e) { this.updateSelection(this.data.selectedRows.filter(item => item.id !== e.currentTarget.dataset.id)); },
   onClearSelected() { this.updateSelection([]); },
+  async reconcileSharing(ids, error) {
+    let states;
+    try {
+      ({ states } = await api.inventory.checkShareAgent(ids));
+    } catch (_) {
+      if (this.__authOk) this.setData({ reviewNote: '未能核对当前状态，已保留选择。请重新核对后再操作。', panel: 'review' });
+      return;
+    }
+    if (!this.__authOk || this.data.pickMode !== 'agent') return;
+    const kept = this.data.selectedRows.filter(row => typeof states[row.id] === 'boolean')
+      .map(row => ({ ...row, flagChanged: row.shareAgent !== states[row.id], shareAgent: states[row.id] }));
+    const missing = ids.length - kept.length;
+    const changed = kept.filter(item => item.flagChanged).length;
+    this.updateSelection(kept);
+    this.setData({
+      panel: kept.length ? 'review' : '',
+      reviewNote: ([404,409].includes(Number(error.code)) ? '未写入本次修改。' : '未收到回执，已重新核对。')
+        + (missing ? '已移除 ' + missing + ' 台不可选设备。' : '')
+        + (changed ? changed + ' 台转发状态已变化。' : '')
+        + (kept.length ? '已保留其余选择。' : '')
+    });
+    await this.load(true);
+  },
   async onAgentShare(e) {
     const ids = this.data.selectedRows.map(item => item.id);
     if (!ids.length || this.data.saving || this.data.pickMode !== 'agent') return;
+    const expected = this.data.selectedRows.map(row => row.shareAgent);
     const shareAgent = e.currentTarget.dataset.on === '1';
     const label = shareAgent ? '开启' : '关闭';
     this.setData({ saving: true });
     try {
-      const { confirmed } = await confirmSensitive({ title: label + '代理转发',
+      const { confirmed, reason } = await confirmSensitive({ title: label + '代理转发', needReason: true,
         content: '将为已选的 ' + ids.length + ' 台设备' + label + '代理转发权限。', confirmText: label });
-      if (!confirmed || this.destroyed) return;
-      const result = await api.inventory.batchShareAgent({ unitIds: ids, shareAgent });
+      if (!confirmed || !this.__authOk || !this.__visible) return;
+      const result = await api.inventory.batchShareAgent({ unitIds: ids, shareAgent, expected, reason });
       if (this.destroyed) return;
       this.finishPicking();
       this.$toast('已' + label + ' ' + result.updated + ' 台代理转发');
       await this.load(true);
-    } catch (error) { if (!this.destroyed) this.$toast(error.message); }
-    finally { if (!this.destroyed) this.setData({ saving: false }); }
+    } catch (error) {
+      const code = Number(error.code);
+      if (this.__authOk && ([404, 409].includes(code) || code <= 0 || code >= 500)) await this.reconcileSharing(ids, error);
+      else if (this.__authOk) this.$toast(error.message);
+    } finally { if (!this.destroyed) this.setData({ saving: false }); }
   },
   onConfirmPick() {
     const ids = this.data.selectedRows.map(item => item.id);

@@ -128,6 +128,15 @@ function prepare(action, input, params, user) {
     if(!keys.length||Object.keys(d).some(k=>!['retail','wholesale','agentBase','reason','priceVersion'].includes(k)))fail(400,'改价参数无效');
     keys.forEach(k=>d[k]=money(d[k])); text(d.reason,'改价原因',500);
   }
+  if (action === 'units.saveAlbum') {
+    if (Object.keys(d).some(k => !['version', 'reason', 'fileIds'].includes(k))
+        || typeof d.version !== 'string' || !/^[a-f0-9]{64}$/.test(d.version)
+        || !Array.isArray(d.fileIds) || d.fileIds.length > 9
+        || d.fileIds.some(id => typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+        || new Set(d.fileIds.map(id => id.toLowerCase())).size !== d.fileIds.length)
+      fail(400, '请选择最多九个不同的实拍文件');
+    d.reason = text(d.reason, '更新原因', 200);
+  }
   if (action === 'units.edit') {
     const allowed = ['editVersion', 'reason', 'cost', 'condition', 'attributes', 'peerDesc', 'customerDesc', 'internalNote'];
     if (Object.keys(d).some(key => !allowed.includes(key)) || !/^[a-f0-9]{64}$/.test(d.editVersion || ''))
@@ -152,8 +161,23 @@ function prepare(action, input, params, user) {
       fail(400, '请选择 1 至 50 台不同的设备');
     d.reason = text(d.reason, '导出原因', 200);
   }
-  if(action==='units.flags.batch') {
-    if(Object.keys(d).some(k=>!['unitIds','shareAgent'].includes(k))||typeof d.shareAgent!=='boolean'||!Array.isArray(d.unitIds)||!d.unitIds.length||d.unitIds.length>100||d.unitIds.some(k=>typeof k!=='string'||!/^[0-9a-f-]{36}$/i.test(k)))fail(400,'请选择1～100台设备并指定开关');
+  if (['units.flags', 'units.flags.batch', 'units.flags.check'].includes(action)) {
+    if (d.reason !== undefined || d.expected !== undefined) d.reason = text(d.reason, '调整原因', 200);
+    if (action !== 'units.flags') {
+      const check = action === 'units.flags.check';
+      const keys = check ? ['unitIds'] : ['unitIds', 'shareAgent', 'expected', 'reason'];
+      if (Object.keys(d).some(k => !keys.includes(k))
+          || (!check && typeof d.shareAgent !== 'boolean') || !Array.isArray(d.unitIds) || !d.unitIds.length || d.unitIds.length > 100
+          || d.unitIds.some(id => typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))
+          || new Set(d.unitIds.map(id => id.toLowerCase())).size !== d.unitIds.length)
+        fail(400, '请选择 1 至 100 台不同的设备并指定开关');
+      if (d.expected !== undefined && (!Array.isArray(d.expected) || d.expected.length !== d.unitIds.length
+          || d.expected.some(state => typeof state !== 'boolean'))) fail(400, '原开关状态与所选设备不对应');
+    } else if (d.expected !== undefined) {
+      object(d.expected, '原报价和展示范围');
+      integer(d.expected.priceVersion, '价格版本', 0, Number.MAX_SAFE_INTEGER);
+      object(d.expected.flags, '原展示范围');
+    }
   }
   if(action==='units.recheck') {choice(d.result,['pass','fail'],'复检结论');integer(d.inspectionVersion,'复检版本',1,1000000);if(d.attributes!==undefined)object(d.attributes,'复检参数');}
   if(action==='units.restock') {

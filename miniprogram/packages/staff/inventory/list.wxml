@@ -55,6 +55,7 @@
   <view wx:if="{{tags.length && !(pickMode === 'agent' && filter.sharing === 'agent_off' && tags.length === 1)}}" class="tags">
     <view class="tag" wx:for="{{tags}}" wx:key="key" bindtap="onRemoveTag" data-key="{{item.key}}"><text class="ellipsis">{{item.value}}</text><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
   </view>
+  <view wx:if="{{reviewNote && !panel}}" class="check-note" bindtap="onReview">{{reviewNote}}</view>
   <view class="result-line row">
     <view class="summary-line flex-1">
       <view class="hint">{{loading && !list.length ? '查询中…' : error && !list.length ? '查询未完成' : '共 ' + total + ' 台'}}</view>
@@ -149,9 +150,12 @@
         <view class="serial row" bindtap="onToggleNoSerial" aria-role="button">只看无串码设备<view class="toggle {{draft.noSerial ? 'on' : ''}}"><view /></view></view>
       </view>
       <view wx:else class="chosen">
+        <view wx:if="{{reviewNote}}" class="check-note">{{reviewNote}}</view>
         <view class="chosen-item row" wx:for="{{selectedRows}}" wx:key="id">
           <view class="ordinal num">{{index + 1}}</view>
-          <view class="flex-1"><view class="ellipsis">{{item.name}} {{item.storage}}</view><view class="hint ellipsis">{{f.code(item)}}  {{item.color || ''}}</view></view>
+          <view class="flex-1"><view class="ellipsis">{{item.name}} {{item.storage}}</view><view class="hint ellipsis">{{f.code(item)}}  {{item.color || ''}}</view>
+            <view wx:if="{{pickMode === 'agent'}}" class="hint {{item.flagChanged ? 'flag-changed' : ''}}">{{item.flagChanged ? '已变更 · ' : ''}}{{item.shareAgent ? '允许转发' : '未开启转发'}}</view>
+          </view>
           <view class="link remove" bindtap="onRemoveSelected" data-id="{{item.id}}" aria-role="button">移除</view>
         </view>
       </view>

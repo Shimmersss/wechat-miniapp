@@ -1,0 +1,102 @@
+<wxs module="f" src="../../../utils/filters.wxs" />
+<block wx:if="{{menu}}">
+  <view class="curtain" bindtap="onCloseMenu" catchtouchmove="noop"></view>
+  <view class="record-sheet">
+    <view class="sheet-title row">
+      <view class="section-name ellipsis flex-1">{{detail.name}}</view>
+      <view class="close" bindtap="onCloseMenu" aria-role="button" aria-label="关闭"><image class="mini-icon" src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
+    </view>
+    <scroll-view scroll-y="{{true}}" class="menu-scroll">
+      <view class="record-action row {{item.caution ? 'danger' : ''}}" wx:for="{{actions.more}}" wx:key="key" bindtap="onAction" data-key="{{item.key}}" aria-role="button">
+        {{item.label}}<image class="chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+      </view>
+    </scroll-view>
+  </view>
+</block>
+<block wx:if="{{editor}}">
+  <view class="curtain" catchtouchmove="noop" bindtap="onCloseEditor"></view>
+  <view class="record-sheet">
+    <view class="sheet-title row">
+      <view class="flex-1">
+        <view class="editor-title">{{editor.title}}</view>
+        <view class="caption ellipsis">{{detail.name}} · {{f.code(detail)}}</view>
+      </view>
+      <view class="close" bindtap="onCloseEditor" aria-label="关闭" aria-role="button"><image class="mini-icon" src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
+    </view>
+    <scroll-view scroll-y="{{true}}" class="editor-scroll">
+      <view class="edit-body">
+        <block wx:if="{{editor.kind === 'price'}}">
+          <view class="new-price row" wx:for="{{editor.rows}}" wx:key="key">
+            <view class="flex-1">
+              <view class="price-title">{{item.label}}</view>
+              <view class="caption num">原价 ¥{{f.maskMoney(item.old, privacy)}}</view>
+            </view>
+            <view class="cash-input row-start">
+              <text>¥</text>
+              <input class="num flex-1" type="digit" maxlength="15" value="{{privacy ? '' : item.value}}" data-index="{{index}}" bindinput="onPriceInput" disabled="{{saving || editor.conflict || privacy}}" />
+            </view>
+          </view>
+          <view class="caption help-line">仅提交有变化的价格，下一步核对新旧金额。</view>
+        </block>
+        <block wx:elif="{{editor.kind === 'media'}}">
+          <view class="editor-tip">第一张照片用作封面。请检查画面，避免拍入完整串码、票据或个人信息。</view>
+          <view wx:for="{{editor.files}}" wx:key="fileId" class="file-item row">
+            <view class="preview" data-group="draft" data-index="{{index}}" bindtap="onPreview">
+              <image wx:if="{{item.mediaType !== 'video' || item.posterUrl}}" class="frame" src="{{item.posterUrl || item.url}}" mode="aspectFill" />
+              <view class="play" wx:if="{{item.mediaType === 'video'}}"><image src="/assets/icons/ui-play-white.svg" /></view>
+            </view>
+            <view class="flex-1">
+              <view class="row">
+                <view class="row-start">{{item.mediaType === 'video' ? '视频' : '照片'}} {{index + 1}}<text wx:if="{{item.cover}}" class="cover-tag">封面</text></view>
+                <view bindtap="onArrange" class="danger arrange" data-direction="remove" data-index="{{index}}">移除</view>
+              </view>
+              <view class="row-start">
+                <view wx:if="{{!item.cover && item.mediaType !== 'video'}}" class="arrange" data-index="{{index}}" data-direction="first" bindtap="onArrange">设为封面</view>
+                <view wx:if="{{index}}" class="arrange" data-index="{{index}}" data-direction="up" bindtap="onArrange">上移</view>
+                <view wx:if="{{index + 1 < editor.files.length}}" class="arrange" data-index="{{index}}" data-direction="down" bindtap="onArrange">下移</view>
+              </view>
+            </view>
+          </view>
+          <button wx:if="{{editor.files.length < 9}}" class="btn btn-soft btn-block add-media" bindtap="onAddMedia" loading="{{busy > 0}}" disabled="{{saving || busy || editor.conflict}}">添加照片或视频 · {{editor.files.length}} / 9</button>
+        </block>
+        <block wx:else>
+          <block wx:if="{{editor.kind === 'recheck'}}">
+            <view class="editor-tip">按入库时的模板逐项核对。仅需修改发生变化的项目。</view>
+            <view wx:if="{{editor.hiddenKeys.length}}" class="caption">无权查看的凭证将保留原样。</view>
+          </block>
+          <block wx:else>
+            <view wx:if="{{editor.cost !== undefined && !privacy}}" class="field">
+              <view class="field-label">采购成本（元）</view>
+              <input class="input num" type="digit" maxlength="15" value="{{editor.changes.cost !== undefined ? editor.changes.cost : editor.cost}}" data-key="cost" bindinput="onFormInput" disabled="{{saving || editor.conflict}}" />
+            </view>
+            <view wx:if="{{editor.cost !== undefined && privacy}}" class="editor-tip">遮挡金额时无法修改成本。</view>
+            <view wx:if="{{editor.condition}}" class="row-start condition-options">
+              <view wx:for="{{editor.conditionOptions}}" wx:key="value" class="choice flex-1 {{(editor.changes.condition || editor.condition) === item.value ? 'on' : ''}}" data-key="condition" data-value="{{item.value}}" bindtap="onFormInput">{{item.label}}</view>
+            </view>
+          </block>
+          <template-fields wx:if="{{editor.fields.length}}" fields="{{editor.fields}}" values="{{editor.values}}" bindchange="onAttribute" bindbusy="onFieldBusy" disabled="{{saving || editor.conflict}}" />
+          <block wx:if="{{editor.kind === 'edit'}}">
+            <view wx:for="{{editor.descriptions}}" wx:key="key" class="field desc-editor">
+              <view class="field-label">{{item.label}}</view>
+              <textarea wx:if="{{!privacy || item.key !== 'internalNote'}}" class="textarea" maxlength="4000" value="{{editor.changes[item.key] !== undefined ? editor.changes[item.key] : editor[item.key]}}" data-key="{{item.key}}" bindinput="onFormInput" disabled="{{saving || editor.conflict}}" placeholder="未填写" placeholder-class="caption" />
+              <view wx:else class="caption">已遮挡</view>
+            </view>
+          </block>
+        </block>
+      </view>
+    </scroll-view>
+    <view wx:if="{{editor.kind === 'recheck'}}" class="result-choices row">
+      <view>复检结论</view>
+      <view class="choice flex-1 {{editor.result === 'pass' ? 'on' : ''}}" data-value="pass" bindtap="onResult">通过</view>
+      <view class="choice flex-1 {{editor.result === 'fail' ? 'rejected' : ''}}" data-value="fail" bindtap="onResult">未通过</view>
+    </view>
+    <view wx:if="{{editor.error}}" class="alert edit-alert">{{editor.error}}</view>
+    <view class="edit-buttons row">
+      <button wx:if="{{editor.conflict}}" class="btn btn-primary flex-1" bindtap="onCloseEditor" disabled="{{saving || busy}}">关闭并核对最新档案</button>
+      <block wx:else>
+        <button class="btn btn-soft" disabled="{{saving || busy}}" bindtap="onCloseEditor">取消</button>
+        <button class="btn btn-primary flex-1" bindtap="onSave" loading="{{saving}}" disabled="{{saving || busy}}">{{busy ? '文件上传中' : editor.kind === 'price' ? '核对改价' : editor.kind === 'recheck' ? '提交复检' : '确认保存'}}</button>
+      </block>
+    </view>
+  </view>
+</block>

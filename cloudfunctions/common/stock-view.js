@@ -27,12 +27,18 @@ function inventoryCard(row, user) {
   if (canSee(user, 'wholesalePrice')) card.wholesale = Number(row.wholesale);
   return card;
 }
+// 只使用已通过批量鉴权的短期地址。
+function fileView(file) {
+  if (!file.resolved_url) fail(503, '附件暂时无法读取，请稍后重试');
+  return {
+    fileId: file.id, scope: file.scope, mime: file.mime, mediaType: file.mime.startsWith('video/') ? 'video' : 'image',
+    url: file.resolved_url, ...(file.poster_url ? { posterUrl: file.poster_url } : {})
+  };
+}
 function unit(row,u) {
   const a=row.attributes||{}, fields=row.template_snapshot?.fields||[], attached=row.attached||[];
   const visible=f=>f.scope==='public'||(u.staffNo&&(f.owner_id===u.id||['boss','manager','purchaser'].includes(u.role)));
-  // 链接由 files.js 判权后向 PG Storage 签名；不公开内部对象路径。
-  const fileView=f=>{if(!f.resolved_url)fail(503,'附件链接尚未迁移到云开发');return {fileId:f.id,scope:f.scope,mime:f.mime,mediaType:f.mime.startsWith('video/')?'video':'image',url:f.resolved_url,...(f.poster_url?{posterUrl:f.poster_url}:{})};};
-  const publicFiles=attached.filter(f=>f.field_key==='publicImages');
+  const publicFiles=attached.filter(f=>f.field_key==='publicImages' && f.scope==='public');
   const receipt=[...new Map(attached.filter(f=>f.scope==='internal'&&visible(f)).map(f=>[f.id,f])).values()];
   const r={id:row.id,modelId:row.model_id,name:row.name,brand:row.brand,category:row.category_id,status:row.status,ownership:row.ownership,condition:row.condition_type,imeiMasked:mask(row.imei1),serialMasked:maskSerial(row.serial_no),noSerialReason:row.no_serial_reason||null,identifierMode:row.identifier_mode||'imei',lotId:row.lot_id||null,storage:a.storage,ram:a.ram,color:a.color,grade:a.grade,battery:a.battery,version:a.version,retail:Number(row.retail),flags:row.share_flags,peerDesc:row.peer_desc,customerDesc:row.customer_desc,createdAt:row.created_at,ageDays:Math.max(0,Math.floor((Date.now()-new Date(row.created_at).getTime())/86400000)),images:publicFiles.filter(f=>f.mime.startsWith('image/')).map(f=>fileView(f).url),publicImages:publicFiles.map(fileView),priceVersion:row.price_version};
   if(canSee(u,'fullImei')){r.imei1=row.imei1;r.imei2=row.imei2;r.serialNo=row.serial_no;}
@@ -93,6 +99,9 @@ function view(action,r,p,u) {
     const present = p.view === 'cards' ? inventoryCard : unit;
     return { ...paged(r.rows.map(x => present(x, u))), counts: r.counts, summary };
   }
+  if (action === 'units.album') return {
+    version: r.version, flags: r.flags, files: r.attached.filter(f => f.scope === 'public').map(fileView)
+  };
   if(action==='units.get') {
     const result=unit(r,u);
     if (u.role === 'boss' && typeof r.withdrawalCycle === 'string') result.withdrawalCycle = r.withdrawalCycle;

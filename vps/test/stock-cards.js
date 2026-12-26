@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function stockCards(t, { call, owner, session, boss }) {
+const { openPage, tap } = require("./page-driver");
+module.exports = async function stockCards(t, { app, call, owner, session, boss }) {
   const sales = await session({ role: "sales" });
   const warehouse = await session({ role: "warehouse" });
   const { rows: [current] } = await owner.query("SELECT inbound_operator_id FROM units LIMIT 1");
@@ -59,6 +60,48 @@ module.exports = async function stockCards(t, { call, owner, session, boss }) {
     await call("GET", "/units", { sharing: "peer" }, sales.token, 400);
   });
 
+  await t.test("两名员工调整同批设备，过期单机与批量提交均回滚并保留跨页选择以供复核", async test => {
+    const { page, confirm, requests } = await openPage(test, { app, call, token: sales.token, route: "packages/staff/inventory/list" });
+    page.setData({ keyword: "苹果 仓卡验证" });
+    await page.onStartAgent();
+    assert.equal(page.data.total, 23);
+    assert.equal(page.data.list.length, 20);
+    page.onItemTap(tap({ index: 0 }));
+    await page.load(false);
+    page.onItemTap(tap({ index: 21 }));
+    const unitIds = [rows[0].id, rows[21].id];
+    assert.deepEqual(ids(page.data.selectedRows), unitIds);
+    const changed = unitIds.slice().sort().at(-1);
+    const path = "/units/" + changed;
+    const unit = await call("GET", path, {}, boss.token);
+    const expected = { flags: unit.flags, priceVersion: unit.priceVersion };
+    const patch = { shareAgent: true, expected, reason: "开启代理转发" };
+    await call("PATCH", path + "/share-flags", { ...patch, expected: { ...expected, priceVersion: expected.priceVersion + 1 } }, boss.token, 409);
+    await call("PATCH", path + "/share-flags", patch, boss.token);
+    await call("PATCH", path + "/share-flags", { ...patch, shareAgent: false }, boss.token, 409);
+    const update = page.onAgentShare(tap({ on: "1" }));
+    confirm();
+    await update;
+    assert.equal(page.data.panel, "review");
+    assert.match(page.data.reviewNote, /1 台转发状态已变化/);
+    assert.deepEqual(ids(page.data.selectedRows), unitIds);
+    assert.equal(requests.filter(item => item.method === "PATCH").length, 1);
+    const check = "/units/share-flags/check";
+    await call("POST", check, { unitIds }, warehouse.token, 403);
+    await call("POST", check, { unitIds: [changed, changed.toUpperCase()] }, boss.token, 400);
+    const state = await call("POST", check, { unitIds }, sales.token);
+    assert.equal(state.states[changed], true);
+    assert.equal(state.states[unitIds.find(id => id !== changed)], false);
+    page.onClosePanel();
+    const confirmed = page.onAgentShare(tap({ on: "1" }));
+    confirm();
+    await confirmed;
+    assert.equal(page.data.picking, false);
+    assert.deepEqual(Object.values((await call("POST", check, { unitIds }, sales.token)).states), [true, true]);
+    const logs = await owner.query("SELECT reason FROM audit_logs WHERE action='批量调整代理转发' AND object_id=ANY($1)", [unitIds]);
+    assert.deepEqual(logs.rows, [{ reason: "开启代理转发" }]);
+  });
+
   await t.test("临时获得改价权的员工只能修改本人可见的价格，合并请求失败不写入任何一项", async () => {
     const unit = rows[0], path = "/units/" + unit.id;
     const patch = (delta, code) => call("PATCH", path + "/price",
@@ -78,6 +121,14 @@ module.exports = async function stockCards(t, { call, owner, session, boss }) {
       assert.equal(changed.wholesale, undefined);
       assert.equal(changed.agentBase, undefined);
       await patch({}, 409);
+      await owner.query(`UPDATE roles SET permissions=permissions||'["audit:view"]'::jsonb WHERE role_key='sales'`);
+      await call("PATCH", path + "/price", { wholesale: 851.25, agentBase: 920, retail: 1510, priceVersion: changed.priceVersion, reason: "核对可见字段" }, boss.token);
+      const staffChanges = await call("GET", path + "/ledger", { view: "timeline" }, sales.token);
+      assert.equal(staffChanges.includesAudit, true);
+      assert.deepEqual(staffChanges.list[0].changes, [{ key: "retail", before: 1415.85, after: 1510 }]);
+      assert.doesNotMatch(JSON.stringify(staffChanges), /wholesale|agentBase|核对可见字段|851\.25/);
+      const updates = await call("GET", path + "/ledger", { view: "timeline" }, boss.token);
+      assert.deepEqual(updates.list[0].changes.map(x => x.key), ["retail", "wholesale", "agentBase"]);
     } finally {
       await owner.query("UPDATE roles SET permissions=$1,visible_fields=$2 WHERE role_key='sales'",
         [JSON.stringify(old.permissions), JSON.stringify(old.visible_fields)]);

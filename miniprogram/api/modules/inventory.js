@@ -16,16 +16,22 @@ module.exports = {
   remove: (id, data) => http.del(`/units/${id}`, data, { loading: true }),
   /** 改价 { retail?, wholesale?, agentBase?, reason, priceVersion } → 最新员工单机视图；需改价与库存权限，写审计 */
   updatePrice: (id, data) => http.patch(`/units/${id}/price`, data, { loading: true }),
+  /** 在库自有设备公开实拍编辑 → { version, flags, files }，需库存和入库权限 */
+  album: id => http.get(`/units/${id}/public-media`, {}, { showError: false }),
+  /** { version, fileIds: string[0..9], reason } → { id, updated }，只更新实拍的顺序和引用 */
+  saveAlbum: (id, data) => http.put(`/units/${id}/public-media`, data, { showError: false }),
   /** 在库自有设备编辑表单 → { editVersion, fields, values, condition?, cost?, peerDesc?, customerDesc?, internalNote? } */
   editForm: (id) => http.get(`/units/${id}/edit-form`),
   /** { editVersion, reason, cost?, condition?, attributes?, peerDesc?, customerDesc?, internalNote? } → { id }；只传改动项 */
   updateDetails: (id, data) => http.patch(`/units/${id}/details`, data, { loading: true }),
-  /** 分享开关 { showInShop, sharePeer, shareAgent } */
-  updateShareFlags: (id, data) => http.patch(`/units/${id}/share-flags`, data),
-  /** 批量开关代理转发 { unitIds: string[1..100], shareAgent: boolean } → { updated, shareAgent }；整批事务，开启时须全部为在库可售，逐台写审计 */
-  batchShareAgent: (data) => http.patch('/units/share-flags', data, { loading: true }),
-  /** 库存流水 */
-  ledger: (id, params) => http.get(`/units/${id}/ledger`, params),
+  /** 单机分享开关 { showInShop?, sharePeer?, shareAgent?, expected:{ flags, priceVersion }, reason } → 最新渠道开关 */
+  updateShareFlags: (id, data) => http.patch(`/units/${id}/share-flags`, data, { showError: false }),
+  /** 按选择顺序核对 1 至 100 个 ID → { states: { 仍在库的设备ID: 当前转发开关 } } */
+  checkShareAgent: unitIds => http.post('/units/share-flags/check', { unitIds }, { showError: false }),
+  /** 批量开关代理转发 { unitIds: string[1..100], shareAgent: boolean, expected: boolean[], reason } → { updated, shareAgent }；整批事务，开启时须全部为在库可售，逐台写审计 */
+  batchShareAgent: (data) => http.patch('/units/share-flags', data, { loading: true, showError: false }),
+  /** { page?, pageSize?, view?: 'timeline' } → { list, total, page, pageSize, includesAudit }。按岗位关联原单，时间线仅对有审计权限的员工追加可见改动 */
+  ledger: (id, params) => http.get(`/units/${id}/ledger`, params, { showError: false }),
   /** 标签数据（打印用） */
   /** 单台标签数据 → { unitId, qrcodeText, name, storage, ram, grade, color, battery, warrantyUntil, shopWarranty, condition, activation, networkLock, repairStatus, system, version, retail, wholesale?, imei1?, imeiMasked, serialMasked }；批发价与完整 IMEI 按权限返回 */
   label: (id) => http.get(`/units/${id}/label`),

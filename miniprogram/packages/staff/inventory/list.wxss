@@ -122,3 +122,6 @@
 .chosen-option { color: var(--c-accent); background: var(--c-accent-soft); font-weight: 660; box-shadow: inset 0 0 0 2rpx var(--c-accent); }
 .no-thumb { display: flex; align-items: center; flex-direction: column; justify-content: center; gap: 10rpx; height: 100%; font-size: 22rpx; color: var(--c-muted); }
 .no-thumb image { width: 48rpx; height: 48rpx; }
+.check-note { margin: 14rpx 0; padding: 20rpx; background: var(--c-orange-soft); border-radius: var(--radius-sm); color: var(--c-orange); font-size: 26rpx; }
+.flag-changed { color: var(--c-orange); font-weight: 650; }
+.stock-search input { line-height: 76rpx; }

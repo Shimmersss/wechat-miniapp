@@ -1,6 +1,6 @@
 /** 只保存勾选顺序和核对设备所需的脱敏信息。切换筛选、翻页时保留其他结果里的选择。 */
-function selectionItem({ id, name, storage, color, identifierMode, imeiMasked, serialMasked }) {
-  return { id, name, storage, color, identifierMode, imeiMasked, serialMasked };
+function selectionItem({ id, name, storage, color, identifierMode, imeiMasked, serialMasked, flags }) {
+  return { id, name, storage, color, identifierMode, imeiMasked, serialMasked, shareAgent: flags?.shareAgent === true };
 }
 
 function selectionState(rows) {

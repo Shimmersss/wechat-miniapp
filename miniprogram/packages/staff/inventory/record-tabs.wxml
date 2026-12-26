@@ -1,0 +1,77 @@
+<wxs module="f" src="../../../utils/filters.wxs" />
+<block wx:if="{{tab === 'photos'}}">
+  <view class="slab album">
+    <view class="album-tabs row">
+      <view class="row-start">
+        <view class="{{album === 'public' ? 'selected' : ''}}" data-key="public" bindtap="onAlbum">公开实拍</view>
+        <view class="{{album === 'internal' ? 'selected' : ''}}" data-key="internal" bindtap="onAlbum">内部凭证</view>
+      </view>
+      <view wx:if="{{actions.canAlbum && album === 'public'}}" class="link" bindtap="onOpenEditor" data-kind="media" aria-role="button">管理实拍</view>
+    </view>
+    <block wx:if="{{album === 'public'}}">
+      <view class="photo-grid" wx:if="{{info.fileCount}}">
+        <view class="photo" wx:for="{{detail.publicImages}}" wx:key="fileId" data-index="{{index}}" bindtap="onPreview">
+          <image wx:if="{{item.mediaType !== 'video' || item.posterUrl}}" class="frame" src="{{item.posterUrl || item.url}}" lazy-load="{{true}}" mode="aspectFill" />
+          <view class="play" wx:if="{{item.mediaType === 'video'}}"><image src="/assets/icons/ui-play-white.svg" /></view>
+        </view>
+      </view>
+      <view wx:else class="caption blank">还没有公开实拍</view>
+      <view class="extra-photos" wx:for="{{info.media}}" wx:key="key" wx:for-item="field">
+        <view class="caption">{{field.label}}</view>
+        <view class="photo-grid">
+          <view class="photo" wx:for="{{field.files}}" wx:key="fileId" data-index="{{index}}" data-group="field" data-field="{{field.key}}" bindtap="onPreview">
+            <image class="frame" src="{{item.url}}" lazy-load="{{true}}" mode="aspectFill"/>
+          </view>
+        </view>
+      </view>
+    </block>
+    <block wx:elif="{{!privacy}}">
+      <view class="caption private-note">仅供内部核对，不会出现在商城和分享页。</view>
+      <view wx:if="{{detail.receiptImages.length}}" class="photo-grid">
+        <view wx:for="{{detail.receiptImages}}" wx:key="fileId" class="photo" data-index="{{index}}" data-group="internal" bindtap="onPreview">
+          <image class="frame" src="{{item.url}}" mode="aspectFill" lazy-load="{{true}}" />
+        </view>
+      </view>
+      <view wx:else class="caption blank">没有可查看的内部凭证</view>
+    </block>
+  </view>
+</block>
+<view wx:if="{{tab === 'sharing'}}" class="slab channels">
+  <view class="channel row" wx:for="{{channels}}" wx:key="key" bindtap="onFlag" data-key="{{item.key}}" aria-role="button">
+    <view class="flex-1"><view class="channel-label">{{item.label}}</view><view class="caption">{{item.text}}</view></view>
+    <view wx:if="{{actions.canShare}}" class="switch {{detail.flags[item.key] ? 'enabled' : ''}}"><view/></view>
+    <view wx:else class="caption">{{detail.status === 'in_stock' && detail.flags[item.key] ? '已开启' : '未开启'}}</view>
+  </view>
+  <view class="caption channel-tip" wx:if="{{detail.status !== 'in_stock'}}">设备恢复可售后，请重新核对展示和转发范围。</view>
+  <view class="caption channel-tip" wx:elif="{{!actions.canShare}}">当前岗位仅可查看展示范围。</view>
+</view>
+<view wx:if="{{tab === 'history'}}" class="slab history">
+  <view class="section-heading row">
+    <view class="section-name">{{includesAudit ? '流转与修改记录' : '库存流水'}}</view>
+    <view class="caption" wx:if="{{ledgerTotal !== null}}">共 {{ledgerTotal}} 条</view>
+  </view>
+  <view class="entry {{index === 0 ? 'latest' : ''}}" wx:for="{{ledger}}" wx:key="key">
+    <view class="node"></view>
+    <view class="row">
+      <view class="entry-title">{{item.title}}</view>
+      <view wx:if="{{item.link}}" class="link row-start" bindtap="onDocument" data-index="{{index}}" aria-role="button">
+        {{item.link.label}} {{item.link.suffix}}<image class="chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg"/>
+      </view>
+    </view>
+    <view wx:if="{{item.to}}" class="flow row-start">
+      <block wx:if="{{item.from && item.from !== item.to}}">{{item.from}}<image class="arrow" src="/assets/icons/ui-arrow{{dark ? '-light' : ''}}.svg"/></block>{{item.to}}
+    </view>
+    <view class="change row-start" wx:for="{{item.changes}}" wx:for-item="change" wx:key="key">
+      <text>{{change.label}}</text>
+      <text>{{change.before == null ? '未设置' : change.isPrice ? '¥' + f.maskMoney(change.before, privacy) : change.before ? '开启' : '关闭'}}</text>
+      <image class="arrow" src="/assets/icons/ui-arrow{{dark ? '-light' : ''}}.svg"/>
+      <text class="changed">{{change.isPrice ? '¥' + f.maskMoney(change.after, privacy) : change.after ? '开启' : '关闭'}}</text>
+    </view>
+    <view class="reason" wx:if="{{item.reason && !privacy}}">{{item.reason}}</view>
+    <view class="caption num">{{item.at}}{{item.operator ? ' · ' + item.operator : ''}}</view>
+  </view>
+  <view wx:if="{{ledgerError}}" class="alert row" bindtap="onMoreLedger">{{ledgerError}}<text>重试</text></view>
+  <view wx:elif="{{ledgerLoading}}" class="caption blank">正在读取流水…</view>
+  <view wx:elif="{{ledgerMore}}" class="link more-ledger" bindtap="onMoreLedger">加载更多</view>
+  <view wx:elif="{{!ledger.length}}" class="caption blank">暂无库存流水</view>
+</view>

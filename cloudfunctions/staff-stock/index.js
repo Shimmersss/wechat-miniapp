@@ -70,6 +70,17 @@ function add(method,path,action,permissions) {
       });
       return { ...result, config };
     }
+    if (action === 'units.album' || action === 'units.saveAlbum') {
+      const save = action === 'units.saveAlbum';
+      const album = await rpc('api_stock_album', {
+        p_id: p.id, p_user: user, p_request_id: ctx.requestId, p_data: save ? d : null
+      });
+      if (save) return album;
+      const count = album.attached.length;
+      await resolveFiles(album, user);
+      if (album.attached.length !== count) fail(409, '部分设备实拍不可访问，请刷新后核对');
+      return view(action, album, p, user);
+    }
     if (action === 'units.editForm' || action === 'units.edit') {
       return rpc('api_stock_unit_edit', { p_id: p.id, p_data: action === 'units.edit' ? d : null, p_user: user, p_request_id: ctx.requestId });
     }
@@ -94,6 +105,21 @@ function add(method,path,action,permissions) {
     }
     if(action==='pricing.suggest') {
       return require('./shared/pricing-suggest').suggest(d, process.env.WHOLESALE_DISCOUNT || '0');
+    }
+    if (action === 'units.flags.check') {
+      return rpc('api_stock_visibility_check', { p_ids: d.unitIds, p_user: user });
+    }
+    if (action === 'units.flags' || action === 'units.flags.batch') {
+      return rpc('api_stock_visibility', { p_id: p.id || null, p_data: d, p_user: user, p_request_id: ctx.requestId });
+    }
+    if (action === 'units.ledger') {
+      if (d.view !== undefined && d.view !== 'timeline') fail(400, '流水视图无效');
+      const history = await rpc('api_stock_timeline', { p_id: p.id, p_params: { ...p, view: d.view || '' }, p_user: user });
+      // 未授权的关联单据不可经库存页读取自由填写的备注。
+      const staffOnly = ['inbound', 'recheck', 'inventory_withdrawal', 'inventory_void', 'restock'];
+      const list = history.rows.map(item => item.reason && !item.document && !staffOnly.includes(item.docType)
+        ? { ...item, reason: null } : item);
+      return { list, total: Number(history.total), page: p.page, pageSize: p.pageSize, includesAudit: history.includesAudit };
     }
     if (action === 'units.price' && (
       (d.wholesale !== undefined && !canSee(user, 'wholesalePrice')) ||
@@ -148,9 +174,12 @@ add('POST','/pricing/suggest','pricing.suggest',[PERM.INBOUND]);
 add('GET','/pricing/cost-presets','pricing.presets',[PERM.INBOUND]);
 add('GET','/units','units.list',inv);
 add('PATCH','/units/share-flags','units.flags.batch',[PERM.SHARE,...inv]);
+add('POST','/units/share-flags/check','units.flags.check',[PERM.SHARE,...inv]);
 add('GET','/units/:id','units.get',inv);
 add('DELETE','/units/:id','units.void',inv);
 const editUnit = [...inv, [PERM.INBOUND, PERM.PRICE_EDIT]];
+add('GET','/units/:id/public-media','units.album',[PERM.INBOUND,...inv]);
+add('PUT','/units/:id/public-media','units.saveAlbum',[PERM.INBOUND,...inv]);
 add('GET','/units/:id/edit-form','units.editForm',editUnit);
 add('PATCH','/units/:id/details','units.edit',editUnit);
 add('PATCH','/units/:id/sold-archive','units.soldArchive',inv);
