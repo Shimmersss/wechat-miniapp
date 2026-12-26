@@ -1,0 +1,50 @@
+<view class="shade" bindtap="onCloseEditor" catchtouchmove="onBlockTouch"></view>
+<view class="catalog-sheet">
+  <view class="sheet-head">
+    <view class="sheet-title">{{editIndex < 0 ? '新增字段' : '编辑字段'}}</view>
+    <button class="catalog-link" bindtap="onCloseEditor">取消</button>
+  </view>
+  <scroll-view scroll-y="{{true}}" class="edit-body tall">
+    <view class="edit-group">
+      <view class="edit-label">字段名称<button class="catalog-link" bindtap="onToggleKey">{{showKey ? '收起标识' : '字段标识'}}</button></view>
+      <input class="sheet-input" data-field="label" maxlength="30" value="{{editor.label}}" bindinput="onEditorInput" placeholder="在表单上显示的名称"/>
+      <block wx:if="{{showKey}}">
+        <view class="footnote">标识用于匹配字段。{{editIndex < 0 ? '已自动生成，可自行指定。' : '改动会按移除原字段并新增处理。'}}</view>
+        <input class="sheet-input" data-field="key" maxlength="40" value="{{editor.key}}" bindinput="onEditorInput" />
+      </block>
+      <view class="edit-label">字段类型</view>
+      <view class="spec-chips">
+        <view wx:for="{{fieldTypes}}" wx:key="value" data-type="{{item.value}}" aria-role="radio" aria-checked="{{item.value === editor.type}}"
+          class="spec-chip {{item.value === editor.type ? 'picked-value' : ''}}" bindtap="onType">{{item.label}}</view>
+      </view>
+      <block wx:if="{{editor.type === 'select'}}">
+        <view class="edit-label">备选值<text class="caption">每行一个</text></view>
+        <textarea class="sheet-input options-text" maxlength="4000" value="{{editor.optionsText}}" data-field="optionsText" bindinput="onEditorInput" cursor-spacing="100" />
+        <view class="toggle-line">允许自定义<theme-switch label="允许自定义" data-field="allowCustom" checked="{{editor.allowCustom}}" bindchange="onEditorInput"/></view>
+      </block>
+      <view class="number-limits" wx:if="{{editor.type === 'number'}}">
+        <view><view class="edit-label">最小值</view><input class="sheet-input" data-field="min" value="{{editor.min}}" bindinput="onEditorInput" placeholder="不限" /></view>
+        <view><view class="edit-label">最大值</view><input class="sheet-input" data-field="max" value="{{editor.max}}" bindinput="onEditorInput" placeholder="不限" /></view>
+      </view>
+      <view class="toggle-line" wx:if="{{editor.type === 'boolean'}}">
+        默认开启<theme-switch label="默认开启" data-field="default" checked="{{editor.default}}" bindchange="onEditorInput"/>
+      </view>
+      <block wx:elif="{{editor.type !== 'image' && editor.key !== 'supplier'}}">
+        <view class="edit-label">默认值</view>
+        <input class="sheet-input" data-field="default" value="{{editor.default}}" maxlength="200" bindinput="onEditorInput" placeholder="{{editor.type === 'date' ? 'YYYY-MM-DD' : '选填'}}" />
+      </block>
+      <view class="toggle-line">必填<theme-switch label="必填" data-field="required" checked="{{editor.required}}" bindchange="onEditorInput" /></view>
+      <view class="toggle-line">参与筛选<theme-switch label="参与筛选" data-field="filterable" checked="{{editor.filterable}}" bindchange="onEditorInput" /></view>
+      <view class="edit-label">可见范围</view>
+      <view class="caption" wx:if="{{editor.systemInternal}}">此项仅限内部查看</view>
+      <view class="spec-chips" wx:else>
+        <view class="spec-chip {{editor.audience === item.label ? 'picked-value' : ''}}" wx:for="{{audiences}}" wx:key="label" data-index="{{index}}" bindtap="onAudience" aria-role="radio" aria-checked="{{editor.audience === item.label}}">{{item.label}}</view>
+      </view>
+    </view>
+  </scroll-view>
+  <view class="edit-error" wx:if="{{editorError}}">{{editorError}}</view>
+  <view class="modal-actions">
+    <button wx:if="{{editIndex >= 0}}" class="catalog-link danger" bindtap="onDelete">移除字段</button>
+    <button class="btn btn-primary" bindtap="onSaveField">应用到草稿</button>
+  </view>
+</view>

@@ -28,6 +28,10 @@ function add(method,path,action,permissions) {
       if (user.role !== 'boss') fail(403, '仅老板可以删除供应商');
       d.reason = text(d.reason, '删除原因', 200);
     }
+    if (action === 'models.library') return rpc('api_model_library', { p_data: d, p_user: user });
+    if (['models.profile','models.create','models.update','models.delete','categories.create','categories.update'].includes(action)) {
+      return rpc('api_catalog_change', { p_action: action, p_params: p, p_data: d, p_user: user, p_request_id: ctx.requestId });
+    }
     if (action === 'inbound.verify') return rpc('api_inbound_verify', { p_data: d, p_user: user });
     if (action === 'inbound.reconcile' || (d.requestKey && ['inbound.single','inbound.batch'].includes(action))) {
       return rpc('api_inbound_submission', { p_action: action, p_data: d, p_user: user, p_request_id: ctx.requestId });
@@ -145,6 +149,8 @@ add('POST','/catalog/categories','categories.create',[PERM.TEMPLATE_MANAGE]);
 add('PUT','/catalog/categories/:id','categories.update',[PERM.TEMPLATE_MANAGE]);
 add('GET','/models/brands','models.brands',[readModels]);
 add('GET','/models/series','models.series',[PERM.TEMPLATE_MANAGE]);
+add('GET','/models/library','models.library',[readModels]);
+add('GET','/models/:id/profile','models.profile',[PERM.TEMPLATE_MANAGE]);
 add('GET','/models/tree','models.list',[readModels]);
 add('GET','/models/:id/form','models.form',[readTemplate]);
 add('POST','/models','models.create',[PERM.TEMPLATE_MANAGE]);

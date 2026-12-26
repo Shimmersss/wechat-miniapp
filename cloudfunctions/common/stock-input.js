@@ -46,6 +46,37 @@ function prepare(action, input, params, user) {
     if(!Array.isArray(tacs)||tacs.length>100||tacs.some(t=>typeof t!=='string'||!/^\d{8}$/.test(t))||new Set(tacs).size!==tacs.length) fail(400,'TAC 必须为不重复的八位数字');
     d.tacs=tacs; if(tacs.length) text(d.tacSource,'TAC 核验来源',200);
   }
+  if (action === 'models.library') {
+    const { SHOP_BRANDS } = require('./shop-brands');
+    const brands = SHOP_BRANDS.filter(item => item.type === 'brand');
+    const output = {
+      page: integer(d.page ?? 1, '页码', 1, 1000000), pageSize: integer(d.pageSize ?? 30, '每页数量', 1, 60),
+      tokens: [], priority: brands.map(item => item.key),
+      manage: (d.manage === true || d.manage === 'true') && user.permissions.includes(PERM.TEMPLATE_MANAGE)
+    };
+    for (const [field,label,limit] of [['category','分类',60],['brand','品牌',50],['series','系列',50]]) {
+      if (d[field] !== undefined && d[field] !== '') output[field] = text(d[field],label,limit);
+    }
+    if (output.series && !output.brand) fail(400,'请先选择品牌');
+    if (d.keyword !== undefined && d.keyword !== '') {
+      const phrase = text(d.keyword,'搜索词',80).normalize('NFKC').toLowerCase();
+      for (const token of phrase.split(/\s+/).filter(Boolean)) {
+        // 支持“苹果15pro”“红米 K70”等常用写法。机型名中的 iPhone 仍精确按原文匹配。
+        const match = brands.find(b => b.names.some(name => /^[\u4e00-\u9fff]+$/.test(name) && token.startsWith(name)));
+        if (!match) output.tokens.push(token);
+        else {
+          const name = match.names.find(n => token.startsWith(n));
+          output.tokens.push(match.key);
+          if (token.length > name.length) output.tokens.push(token.slice(name.length));
+        }
+      }
+      if (output.tokens.length > 12) fail(400, '搜索词过多，请缩短关键词');
+    }
+    return { d: output, p };
+  }
+  if (['models.update','models.profile','categories.update'].includes(action)) p.id=text(p.id,'资料标识',60);
+  if (['models.update','models.delete','categories.update'].includes(action) && d.version !== undefined &&
+      (typeof d.version !== 'string' || !/^[0-9a-f]{64}$/.test(d.version))) fail(400,'资料版本无效');
   if (action === 'models.series') {
     d.category = text(d.category, '分类', 60);
     d.brand = text(d.brand, '品牌', 50);

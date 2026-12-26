@@ -7,7 +7,7 @@ const { setImmediate: nextTurn } = require("node:timers/promises");
 const ROOT = path.resolve(__dirname, "../../miniprogram");
 const tap = (dataset = {}, value) => ({ currentTarget: { dataset }, detail: { value } });
 
-async function openPage(t, { app, call, token, route, query = {}, privacy = false }) {
+async function openPage(t, { app, call, token, route, query = {}, privacy = false, parents = [] }) {
   const modules = new Map(), storage = new Map(), pending = new Set();
   const requests = [], modals = [], navigation = [], toasts = [], previews = [], copied = [];
   const application = { globalData: { privacy }, setPrivacy(value) { this.globalData.privacy = value; } };
@@ -20,7 +20,7 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
     pageScrollTo() {}, stopPullDownRefresh() {}, hideKeyboard() {}, showLoading() {}, hideLoading() {},
     showModal: options => modals.push(options), showToast: ({ title }) => toasts.push(title),
     navigateTo: ({ url }) => navigation.push(url), redirectTo: ({ url }) => navigation.push(url),
-    navigateBack: () => navigation.push("back"), reLaunch: ({ url }) => navigation.push(url),
+    navigateBack: () => navigation.push("back"), switchTab: ({ url }) => navigation.push(url), reLaunch: ({ url }) => navigation.push(url),
     previewMedia: options => previews.push(options), previewImage: options => previews.push(options),
     setClipboardData: ({ data }) => copied.push(data),
     request({ method, url, header, data, success, fail }) {
@@ -38,7 +38,7 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
     }
   };
   const context = vm.createContext({
-    wx, getApp: () => application, getCurrentPages: () => [page],
+    wx, getApp: () => application, getCurrentPages: () => [...parents, page],
     setTimeout, setInterval, clearTimeout, clearInterval,
     Page(spec) {
       page = { ...spec, route, options: query, setData(patch, done) {
