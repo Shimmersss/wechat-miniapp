@@ -203,6 +203,10 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal((await sharp(preview.rawPayload).metadata()).width, 360);
   });
 
+  await t.test("实际 HTTP 下载、字节范围、断开、文件替换和并发缩略图", async media => {
+    await require("./media-http").verifyMedia(media, pool);
+  });
+
   await t.test("标签自定义布局与顾客端首页自定义内容", async (testContext) => {
     const { layoutLabel } = require("../../miniprogram/packages/staff/inventory/label-pdf");
     const { mergeLabelTemplate } = require("../../miniprogram/packages/staff/inventory/label-template-config");

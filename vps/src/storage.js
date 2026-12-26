@@ -1,5 +1,5 @@
 const { createHmac, timingSafeEqual } = require("node:crypto");
-const sharp = require("sharp");
+const { createMedia } = require("./media");
 
 const MAX_BYTES = 32 * 1024 * 1024;
 const uploadBucket = "xiamu-staging";
@@ -34,43 +34,7 @@ function createStorage(pool, origin, secret) {
     return claim;
   }
 
-  async function info(bucket, key) {
-    const { rows } = await pool.query(
-      "SELECT byte_size, content_type FROM storage.objects WHERE bucket_id = $1 AND name = $2",
-      [bucket, key],
-    );
-    return rows[0];
-  }
-
-  async function read(bucket, key, range) {
-    const meta = await info(bucket, key);
-    if (!meta) return json({ code: "not_found" }, 404);
-    const size = meta.byte_size;
-    let start = 0, end = size - 1;
-    if (range) {
-      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-      if (!match || (!match[1] && !match[2]))
-        return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
-      start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
-      end = match[1] && match[2] ? Math.min(end, Number(match[2])) : end;
-      if (!Number.isSafeInteger(start) || start >= size || end < start)
-        return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
-    }
-    const { rows } = await pool.query(
-      "SELECT substr(content, $3, $4) AS content FROM storage.objects WHERE bucket_id = $1 AND name = $2",
-      [bucket, key, start + 1, end - start + 1],
-    );
-    if (!rows[0]) return json({ code: "not_found" }, 404);
-    return new Response(rows[0].content, {
-      status: range ? 206 : 200,
-      headers: {
-        "Content-Type": meta.content_type,
-        "Content-Length": String(rows[0].content.length),
-        "Accept-Ranges": "bytes",
-        ...(range ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
-      },
-    });
-  }
+  const { info, read, download } = createMedia(pool);
 
   async function put(bucket, key, bytes, mime, upsert = false) {
     if (!validObject(bucket, key) || !Buffer.isBuffer(bytes) || !bytes.length || bytes.length > MAX_BYTES)
@@ -156,21 +120,6 @@ function createStorage(pool, origin, secret) {
       return json({}, result.rowCount ? 200 : 404);
     }
     return json({ code: "not_found" }, 404);
-  }
-
-  async function download(claim, { range, thumbnail }) {
-    const response = await read(claim.bucket, claim.key, thumbnail ? undefined : range);
-    if (!thumbnail || !response.ok || !response.headers.get("Content-Type")?.startsWith("image/")) return response;
-    const input = Buffer.from(await response.arrayBuffer());
-    try {
-      const resized = await sharp(input, { limitInputPixels: 24_000_000, failOn: "error" })
-        .rotate().resize(360, 360, { fit: "inside", withoutEnlargement: true }).webp({ quality: 60 }).toBuffer();
-      return new Response(resized, {
-        headers: { "Content-Type": "image/webp", "Content-Length": String(resized.length) },
-      });
-    } catch {
-      return new Response(input, { headers: response.headers });
-    }
   }
 
   return {

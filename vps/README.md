@@ -33,6 +33,10 @@ npm --prefix vps run import:tac -- "$PWD/.local/tac/tac_full.csv"
 
 原始公开目录的来源、许可、数值限制与人工映射流程见 [IMEI TAC 文档](../docs/IMEI-TAC-LOOKUP.md)。
 
+## 图片与视频下载
+
+签名地址仅可在有效期内使用。反代应保留 Range、If-Range 和 If-None-Match，不要开启公共缓存或在访问日志中记录完整签名地址。原件按 512 KiB 分块读取，支持单段、后缀和末尾开放范围。原件 HEAD、304 与无效范围不会读取正文。缩略图使用独立的 ETag，按进程最多同时转换两张，短期缓存上限为 12 MiB 或 256 张。每次读取仍需通过签名并核对数据库对象版本。多进程部署时按进程数预留缩放内存。
+
 ## 代理加价升级
 
 发布新版小程序前先部署本版 API 和 `20261227030000_agent_inventory.sql` 及其以前的全部迁移。反向代理需原样透传 `If-Match`、`X-Action-Reason` 请求头。新流程先 POST `/api/v1/agent/units/:id/quote` 取得分享价和核对版本，确认后 PUT `/api/v1/agent/units/:id/markup`。两次请求正文都只含 `markup`。旧版客户端直接保存会收到 409，需同步更新客户端。门店下调上限后，超额设备在「需调整」列表中，旧成交及原分享按原快照处理。
