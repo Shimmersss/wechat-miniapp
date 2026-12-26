@@ -17,6 +17,7 @@
         "compare/index",
         "consult/index",
         "poster/index",
+        "shares/index",
         "collection/index",
         "requests/index",
         "requests/detail"

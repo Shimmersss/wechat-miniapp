@@ -4,9 +4,8 @@ const { createHandler, rpc, fail, hash } = require("./shared/gateway");
 const { currentUser } = require("./shared/identity");
 const { prepare } = require("./shared/agent-input");
 const { view } = require("./shared/agent-view");
-const { shareStamp } = require("./shared/share-stamp");
-const { withBrand } = require("./shared/brand");
-const { resolveFiles, resolveThumbnails } = require("./shared/stock-files");
+const { resolveFiles } = require("./shared/stock-files");
+const { handleShare } = require("./share");
 const routes = [
   ["POST", "/agent/applications", "apply"],
   ["GET", "/agent/me", "me"],
@@ -30,6 +29,8 @@ const routes = [
   ["POST", "/admin/agent-earnings/preview", "admin.settle.preview"],
   ["POST", "/admin/agent-earnings/settle", "admin.settle"],
   ["POST", "/admin/agent-earnings/check", "admin.settle.check"],
+  ["GET", "/share/candidates", "share.candidates.list"],
+  ["GET", "/share/links", "share.links.list"],
   ["POST", "/share/links", "share.create"],
   ["GET", "/shop/shares/:id", "share.get"],
   ["PATCH", "/share/links/:id/revoke", "share.revoke"],
@@ -113,8 +114,8 @@ exports.main = require("./shared/startup-timing")(
         }
         if (a === "units" || a === "quote" || a === "markup")
           return require("./inventory").inventory(a, ctx, u, p, d);
-        const lockMinutes = Number(process.env.AGENT_LOCK_MINUTES || 30),
-          shareHours = Number(process.env.SHARE_HOURS || 72);
+        if (a.startsWith("share.")) return handleShare(a, ctx, u, p, d);
+        const lockMinutes = Number(process.env.AGENT_LOCK_MINUTES || 30);
         if (
           ["admin.settings", "admin.settings.update", "order.create"].includes(
             a,
@@ -124,11 +125,6 @@ exports.main = require("./shared/startup-timing")(
             lockMinutes > 1440)
         )
           fail(503, "代理下单锁库时长配置无效");
-        if (
-          a === "share.create" &&
-          (!Number.isFinite(shareHours) || shareHours < 1 || shareHours > 720)
-        )
-          fail(503, "分享有效期配置无效");
         const manage = ["admin.review", "admin.update", "admin.settings.update"].includes(a);
         const r = await rpc(manage ? "api_agent_manage" : "api_agents", {
           p_action: a,
@@ -138,8 +134,6 @@ exports.main = require("./shared/startup-timing")(
           p_request_id: ctx.requestId,
           p_config: {
             lockMinutes,
-            shareHours,
-            shareId: crypto.randomBytes(12).toString("base64url"),
             inviteCodes: Array.from({ length: 10 }, () =>
               crypto
                 .randomBytes(6)
@@ -150,33 +144,8 @@ exports.main = require("./shared/startup-timing")(
             ),
           },
         });
-        const stamp = a === "share.get" ? shareStamp(r) : null;
-        if (a === "share.get" && String(d.thumbnails) === "true") await resolveThumbnails(r.units, u);
-        else await resolveFiles(r, u);
+        await resolveFiles(r, u);
         const v = view(a, r, u, d);
-        if (stamp) v.stamp = stamp;
-        if (a === "share.copy")
-          return {
-            shareId: v.shareId,
-            text:
-              v.units
-                .map(
-                  (x) =>
-                    x.name +
-                    " " +
-                    x.storage +
-                    (x.ram ? " 运行内存 " + x.ram : "") +
-                    " " +
-                    x.color +
-                    " ¥" +
-                    x.price +
-                    "\n" +
-                    x.desc,
-                )
-                .join("\n\n") + "\n" + withBrand("实拍一机一检"),
-          };
-        if (a === "share.poster")
-          return poster.withCode(v, v.units.length === 1 ? "packages/shop/product/index" : "packages/shop/collection/index");
         return v;
       },
     ]),

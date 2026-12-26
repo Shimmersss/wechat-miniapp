@@ -38,6 +38,7 @@ function enqueue(type, label, extra) {
   try {
     // 与后端 analytics-routes 的规则一致，不为员工操作或登录页单独唤醒数据库。
     if (type === 'pv' && (label.startsWith('packages/staff/') || label === 'pages/login/index')) return;
+    if (channel.isPreview()) return;
     const items = queue();
     const item = {
       visitorId: visitorId(), sourceShareId: channel.getHeaderValue() || '',

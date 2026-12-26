@@ -144,18 +144,50 @@ function prepare(a, input, params, user, headers) {
       choices = ["new", "contacted", "closed", "cancelled"];
     if (!choices.includes(d.status)) fail(400, "筛选状态无效");
   }
+  const shareIds = ids => {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 50) fail(400, "请选择1～50台不同设备");
+    const rows = ids.map(id => uuid(id).toLowerCase());
+    if (new Set(rows).size !== rows.length) fail(400, "请选择不同设备");
+    return rows;
+  };
+  if (a === "share.candidates.list" || a === "share.links.list") {
+    const candidates = a === "share.candidates.list";
+    allowed(["keyword", "page", "pageSize", "channel", candidates ? "ids" : "scope"]);
+    if (d.pageSize > 100) fail(400, "每页最多100条");
+    if (candidates) {
+      d.channel = d.channel || "customer";
+      if (!["customer", "peer"].includes(d.channel)) fail(400, "请选择顾客或同行渠道");
+      if (d.ids !== undefined) {
+        if (typeof d.ids !== "string" || d.ids.length > 1850 || d.keyword || d.page > 1)
+          fail(400, "选机核对参数无效");
+        d.ids = shareIds(d.ids.split(","));
+        d.pageSize = d.ids.length;
+      }
+    } else {
+      if (d.channel && !["customer", "peer", "agent"].includes(d.channel)) fail(400, "分享渠道无效");
+      if (d.scope && !["active", "inactive"].includes(d.scope)) fail(400, "分享状态无效");
+    }
+  }
+  if (a === "share.get" && d.unitId !== undefined) {
+    d.unitId = uuid(d.unitId).toLowerCase();
+    if (String(d.thumbnails) === "true") fail(400, "请分别请求分享列表或设备详情");
+  }
   if (a === "share.create") {
+    allowed(["unitId", "unitIds", "channel", "versions"]);
+    if (d.unitIds !== undefined && d.unitId !== undefined) fail(400, "请仅提交一份设备清单");
     d.channel = d.channel || "customer";
     if (!["customer", "peer", "agent"].includes(d.channel))
       fail(400, "分享渠道无效");
-    const ids = d.unitIds || [d.unitId];
-    if (!Array.isArray(ids) || !ids.length || ids.length > 50)
-      fail(400, "请选择1～50台不重复设备");
-    d.unitIds = ids.map(uuid);
-    if (new Set(d.unitIds).size !== d.unitIds.length)
-      fail(400, "请选择不重复设备");
+    d.unitIds = shareIds(d.unitIds === undefined ? [d.unitId] : d.unitIds);
+    if (d.versions !== undefined) {
+      if (!Array.isArray(d.versions) || d.versions.length !== d.unitIds.length) fail(400, "请逐台核对价格版本");
+      d.versions = d.versions.map(version => integer(version, "价格版本", 1, 2147483647));
+    }
   }
-  if (a === "share.revoke") d.reason = text(d.reason, "撤销说明", 500);
+  if (a === "share.revoke") {
+    allowed(["reason"]);
+    d.reason = text(d.reason, "撤销说明", 500);
+  }
   if (a === "order.create") {
     allowed([
       "unitId",

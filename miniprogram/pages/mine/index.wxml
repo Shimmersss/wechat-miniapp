@@ -36,6 +36,12 @@
   </view>
 
   <view class="account-section">
+    <view wx:if="{{showShares}}" class="account-line" bindtap="goShares" hover-class="account-press" aria-role="button">
+      <image class="account-icon" src="/assets/account/share.svg" />
+      <text class="account-title">我的分享</text>
+      <text class="account-meta">转发与撤销</text>
+      <image class="account-chevron" src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
+    </view>
     <view wx:if="{{!staff}}" class="account-line" bindtap="goAgent" hover-class="account-press" aria-role="button">
       <image class="account-icon" src="/assets/account/agent.svg" />
       <view class="account-title">{{agent ? '代理中心' : '成为代理'}}</view>

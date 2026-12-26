@@ -28,10 +28,11 @@
           <image src="/assets/account/{{item.icon}}.svg" /><text>{{item.text}}</text>
         </view>
       </view>
-      <view wx:if="{{overview}}" class="traffic row">
+      <view wx:if="{{overview}}" class="traffic row" bindtap="onShares" aria-label="查看代理分享记录" aria-role="button">
         <view>今日访客<text>{{overview.todayVisitors}}</text></view>
         <view>浏览<text>{{overview.todayViews}}</text></view>
         <view>分享<text>{{overview.todayShares}}</text></view>
+        <image style="width: 24rpx; height: 24rpx" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
       </view>
     </view>
   </block>

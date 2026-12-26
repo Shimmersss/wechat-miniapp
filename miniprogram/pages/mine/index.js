@@ -1,6 +1,8 @@
 const { createPage } = require('../../utils/page');
 const { ROUTES } = require('../../utils/router');
 const auth = require('../../utils/auth');
+const { can } = require('../../utils/permission');
+const { PERM } = require('../../constants/roles');
 const theme = require('../../utils/theme');
 const { openAgentCenter } = require('../../utils/agent-entry');
 const { profile, signOut, staffEntry } = require('../../utils/account');
@@ -28,7 +30,7 @@ createPage({
   refresh() {
     selection.sync(this);
     const user = auth.getCachedUser();
-    this.setData({ user, ...profile(user), issue: '' });
+    this.setData({ user, ...profile(user), showShares: !!user && (!user.staffNo || can(user, PERM.SHARE)), issue: '' });
   },
   async onLogin() {
     if (this.data.loginBusy || this.data.user) return;
@@ -45,6 +47,7 @@ createPage({
     if (this.data.scoped) return;
     this.$go(this.data.compareRows.length ? ROUTES.COMPARE : ROUTES.SEARCH);
   },
+  goShares() { this.$go(ROUTES.SHARES); },
   goStaff() { this.$go(staffEntry(auth.getCachedUser())); },
   goAgent() {
     if (this.data.agent) return openAgentCenter(this, () => this.refresh());

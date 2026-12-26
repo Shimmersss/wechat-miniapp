@@ -135,11 +135,11 @@ function share(r) {
         : "/packages/shop/collection/index") +
       "?s=" +
       r.link.id,
-    title: one
-      ? [first.name, first.storage, first.ram && "运行内存 " + first.ram, "¥" + first.price].filter(Boolean).join(" ")
-      : withBrand(units.length + "台精选设备"),
+    // 微信卡片会出现在尚未授权的会话中，也可能在改价或撤销后继续展示。
+    title: r.link.channel === "peer" ? withBrand("同行选机 · 授权后查看")
+      : one ? [first.name, first.storage, first.color].filter(Boolean).join(" ") : withBrand(units.length + " 台精选设备"),
     ...(one ? { price: first.price } : {}),
-    imageUrl: first.cover,
+    imageUrl: r.link.channel === "peer" ? "" : first.cover,
     expireAt: r.link.expires_at,
     units,
   };

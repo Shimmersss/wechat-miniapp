@@ -1030,4 +1030,5 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   });
   await require("./agent-flow")(t, { call, app, owner, session, customer, sales, boss, fixturePhone });
   await require("./customer-contact")(t, { call, app, owner, session, customer, sales, boss, fixturePhone });
+  await require("./share-flow")(t, { call, owner, session, fixturePhone });
 });

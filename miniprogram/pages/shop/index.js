@@ -164,5 +164,12 @@ createPage({
   onBrowseAll() { channel.clear(); selection.sync(this); this._context = ''; return this.onReset(); },
   onSearchTap() { this.$go(ROUTES.SEARCH); },
   onUnitSelect(e) { this.$go(ROUTES.PRODUCT, { id: e.currentTarget.dataset.id || e.detail.id }); },
-  onShareAppMessage() { return { title: brandTitle, path: ROUTES.SHOP }; }
+  onShareAppMessage() {
+    const s = channel.getHeaderValue();
+    const fallback = { title: brandTitle, path: ROUTES.SHOP, imageUrl: '/assets/images/share-cover.png' };
+    if (!s) return fallback;
+    const { card } = require('../../utils/share');
+    const promise = api.share.resolve(s, true).then(card).catch(() => fallback);
+    return { ...fallback, path: ROUTES.COLLECTION + '?s=' + s, promise };
+  }
 });

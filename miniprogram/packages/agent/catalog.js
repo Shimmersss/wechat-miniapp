@@ -60,6 +60,7 @@ function catalog(manage) {
       if (this.data.editor) return wx.stopPullDownRefresh();
       return this.refresh(false).finally(() => wx.stopPullDownRefresh());
     },
+    onShares() { this.$go(ROUTES.SHARES, { channel: 'agent' }); },
     onReachBottom() {
       if (this.data.hasMore && !this.data.editor && !this.data.loading && !this.data.error) return this.load(false);
     },

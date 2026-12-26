@@ -19,6 +19,7 @@ module.exports = {
   CUSTOMER_REQUEST_DETAIL: '/packages/staff/consults/detail',
   CONSULT: '/packages/shop/consult/index',
   POSTER: '/packages/shop/poster/index',
+  SHARES: '/packages/shop/shares/index',
 
   // 代理端
   AGENT_APPLY: '/packages/agent/apply/index',

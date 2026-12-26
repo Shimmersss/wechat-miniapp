@@ -1,1 +1,32 @@
-.collection-head { margin-bottom: var(--gap); }
+@import "../../../styles/share-options.wxss";
+
+.collection { padding-top: 14rpx; }
+.hero { position: relative; overflow: hidden; padding: 28rpx 32rpx; border-radius: var(--radius-lg); color: var(--hero-ink); background: var(--hero-bg); }
+.wave { position: absolute; width: 520rpx; height: 350rpx; right: -70rpx; bottom: -50rpx; opacity: .85; }
+.hero .row { position: relative; gap: 24rpx; }
+.brand { display: flex; align-items: center; gap: 10rpx; font-weight: 650; font-size: 27rpx; }
+.brand image { width: 44rpx; height: 44rpx; flex-shrink: 0; }
+.badge { font-size: 23rpx; padding: 6rpx 16rpx; border-radius: var(--radius-pill); background: var(--hero-chip); }
+.headline { position: relative; font-weight: 740; font-size: 44rpx; margin: 16rpx 0 6rpx; line-height: 1.35; }
+.headline .num { color: var(--c-lime); margin: 0 12rpx; font-size: 56rpx; }
+.expiry { position: relative; color: var(--hero-ink-2); font-size: 23rpx; }
+.sticky { padding-top: 10rpx; }
+.lookup { margin-top: 8rpx; }
+.lookup input { line-height: 86rpx; }
+.tools { margin-bottom: 12rpx; color: var(--c-muted); }
+.sort { position: relative; font-size: 26rpx; padding: 18rpx 0; }
+.sort.on { color: var(--c-ink); font-weight: 700; }
+.sort.on::after { position: absolute; content: ""; width: 44rpx; height: 5rpx; border-radius: var(--radius-pill); background: var(--c-accent); bottom: 3rpx; left: calc(50% - 22rpx); }
+.switch { padding: 16rpx 4rpx 16rpx 18rpx; }
+.switch image { width: 38rpx; height: 38rpx; display: block; }
+.compact { border-radius: var(--radius); background: var(--c-surface); display: flex; align-items: center; gap: 20rpx; margin-bottom: 16rpx; padding: 18rpx; box-shadow: var(--e1); }
+.photo { width: 128rpx; height: 128rpx; border-radius: var(--radius-sm); background: var(--c-well); }
+.model { font-size: 31rpx; font-weight: 680; }
+.arrow { width: 28rpx; height: 28rpx; }
+.bottom { margin-top: 12rpx; gap: 12rpx; }
+.store { display: flex; flex-direction: column; gap: 4rpx; align-items: center; color: var(--c-ink-2); font-size: 22rpx; width: 94rpx; }
+.store image { width: 36rpx; height: 36rpx; }
+.error { background: var(--c-surface); margin-top: 42rpx; padding: 56rpx 32rpx; text-align: center; border-radius: var(--radius-lg); }
+.error image { width: 92rpx; height: 92rpx; }
+.error .h2 { margin: var(--gap) 0 12rpx; }
+.error .hint { margin-bottom: 36rpx; }

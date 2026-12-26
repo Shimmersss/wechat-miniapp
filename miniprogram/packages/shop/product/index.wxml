@@ -8,7 +8,8 @@
     <view class="card product-error">
       <view class="h2">暂时无法查看这台设备</view>
       <view class="sub mt-sm">{{error}}</view>
-      <button class="btn btn-primary btn-block mt" bindtap="onBrowseShop">查看其他现货</button>
+      <button wx:if="{{canLogin}}" class="btn btn-primary btn-block mt" bindtap="onLogin" loading="{{login}}" disabled="{{login}}">微信登录核对授权</button>
+      <button class="btn btn-{{canLogin ? 'soft' : 'primary'}} btn-block mt" bindtap="onBrowseShop">查看其他现货</button>
       <button class="btn btn-soft btn-block mt-sm" bindtap="load">重新核验</button>
     </view>
   </view>

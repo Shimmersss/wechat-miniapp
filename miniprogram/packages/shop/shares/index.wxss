@@ -1,0 +1,26 @@
+@import "../../../styles/share-options.wxss";
+
+.lookup input { line-height: 86rpx; }
+.history { padding-top: 14rpx; }
+.summary { position: relative; display: flex; background: var(--hero-bg); border-radius: var(--radius-lg); padding: 18rpx; overflow: hidden; color: var(--hero-ink-2); }
+.wave { position: absolute; right: -30rpx; top: 0; width: 360rpx; height: 190rpx; opacity: .66; }
+.scope { flex: 1; position: relative; font-size: 24rpx; padding: 12rpx 0; text-align: center; border-radius: var(--radius); }
+.scope .num { color: var(--hero-ink); font-size: 44rpx; font-weight: 760; }
+.scope.current { background: var(--hero-chip); color: var(--hero-ink); }
+.scope.current .num { color: var(--c-lime); }
+.tabs { display: flex; padding: 20rpx 0; gap: 14rpx; }
+.tab { font-size: 26rpx; border-radius: var(--radius-pill); background: var(--c-well-deep); padding: 12rpx 26rpx; color: var(--c-ink-2); }
+.tab.current { color: var(--c-on-selected); background: var(--c-selected); font-weight: 660; }
+.entry { padding: 26rpx; margin-bottom: 18rpx; background: var(--c-surface); border-radius: var(--radius-lg); box-shadow: var(--e1); }
+.meta { gap: 18rpx; font-size: 24rpx; color: var(--c-muted); }
+.kind { font-weight: 650; color: var(--c-ink-2); }
+.state { font-size: 23rpx; padding: 4rpx 14rpx; background: var(--c-well); border-radius: var(--radius-pill); }
+.valid { background: var(--c-green-soft); color: var(--c-green); }
+.heading { margin-top: 12rpx; font-size: 34rpx; font-weight: 730; word-break: break-all; }
+.when { color: var(--c-muted); font-size: 24rpx; margin-top: 4rpx; }
+.stats { display: flex; margin-top: 22rpx; padding: 14rpx 0; border-radius: var(--radius-sm); background: var(--c-well); font-size: 24rpx; color: var(--c-ink-2); }
+.stats view { flex: 1; text-align: center; }
+.stats text { margin-left: 12rpx; color: var(--c-ink); font-weight: 700; font-size: 28rpx; }
+.controls { margin-top: 18rpx; display: flex; justify-content: flex-end; align-items: center; gap: 24rpx; }
+.controls .btn.cancel { background: transparent; color: var(--c-muted); font-weight: 500; padding: 0 10rpx; }
+.controls .btn.open { background: var(--c-accent-soft); color: var(--c-accent); }

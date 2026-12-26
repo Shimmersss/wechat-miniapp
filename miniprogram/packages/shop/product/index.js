@@ -1,5 +1,6 @@
 const { createPage } = require('../../../utils/page');
-const { brand } = require('../../../config/index');
+const shareTools = require('../../../utils/share');
+const auth = require('../../../utils/auth');
 const api = require('../../../api/index');
 const live = require('../../../utils/shop-live');
 const track = require('../../../utils/track');
@@ -14,15 +15,16 @@ createPage({
   data: {
     ...selection.defaults,
     id: '', shareId: '', unit: null, share: null, priceLabel: '', current: 0, pane: 'images',
-    loading: false, error: '', similar: [], sameModel: [], metrics: [], specs: [], photos: []
+    loading: false, error: '', login: false, canLogin: false, similar: [], sameModel: [], metrics: [], specs: [], photos: []
   },
   onLoad(query) {
-    channel.captureFromLaunch({ query });
+    const shareId = channel.open(this, query);
+    this._invalidShare = shareId === null;
     selection.attach(this, ['unit', 'sameModel', 'similar']);
-    this.setData({ id: query.id || '', shareId: query.s || channel.getHeaderValue() });
+    this.setData({ id: query.id || '', shareId: shareId || '' });
     return this.load();
   },
-  onHide() { live.hide(this); this._returning = true; },
+  onHide() { this._revision++; live.hide(this); this._returning = true; },
   onShow() {
     live.show(this);
     selection.sync(this);
@@ -35,7 +37,7 @@ createPage({
     }
   },
   onPullDownRefresh() { this.load().finally(() => wx.stopPullDownRefresh()); },
-  onUnload() { selection.detach(this); live.hide(this); this._revision = (this._revision || 0) + 1; },
+  onUnload() { channel.close(this); selection.detach(this); live.hide(this); this._revision = (this._revision || 0) + 1; },
   onShopIdentityChanged() {
     this._revision = (this._revision || 0) + 1;
     this.setData({ unit: null, similar: [], sameModel: [], share: null });
@@ -56,11 +58,12 @@ createPage({
     const context = [this.data.shareId, this.data.user?.role, this.data.user?.id].join(':');
     const same = this._context === context;
     this._context = context;
-    this.setData({ loading: true, error: '', ...(!same ? { unit: null, share: null, similar: [], sameModel: [] } : {}) });
+    this.setData({ loading: true, error: '', canLogin: false, ...(!same ? { unit: null, share: null, similar: [], sameModel: [] } : {}) });
     try {
+      if (this._invalidShare) throw Error('分享编号无效，请获取新的分享卡片');
       let unit, share = null;
       if (this.data.shareId) {
-        share = await api.share.resolve(this.data.shareId);
+        share = await api.share.resolve(this.data.shareId, false, this.data.id || undefined);
         unit = this.data.id ? share.units.find(u => u.id === this.data.id) : share.units.length === 1 ? share.units[0] : null;
         if (!unit) throw new Error('请从分享合集选择设备');
       } else {
@@ -78,7 +81,7 @@ createPage({
       if (!share) this.loadSimilar(unit, revision);
     } catch (e) {
       if (revision === this._revision) this.setData({
-        error: e.message || '商品加载失败', unit: null, share: null, sameModel: [], similar: []
+        error: e.message || '商品加载失败', canLogin: e.code === 403 && !this.data.user, unit: null, share: null, sameModel: [], similar: []
       });
     } finally {
       if (revision === this._revision) this.setData({ loading: false });
@@ -121,14 +124,21 @@ createPage({
     if (this.data.unit && !this.data.loading) this.$go(ROUTES.POSTER, this.data.share ? { s: this.data.share.shareId } :
       { unitId: this.data.id, channel: this.data.unit.priceType === 'wholesale' ? 'peer' : 'customer' });
   },
+  async onLogin() {
+    if (this.data.login) return;
+    this.setData({ login: true });
+    try { await auth.ensureWechatSession(); }
+    catch (e) { if (this.__visible) this.$toast(e.message || '微信登录未完成'); }
+    finally { if (this.__authOk) this.setData({ login: false }); }
+  },
   onBrowseShop() { channel.clear(); this.$go(ROUTES.SHOP); },
   onShareAppMessage() {
-    if (!this.data.unit) return { title: brand.name, path: ROUTES.SHOP };
-    const existing = this.data.share;
-    const promise = (existing ? api.share.resolve(existing.shareId) :
-      api.share.createLink({ unitId: this.data.id, channel: this.data.unit.priceType === 'wholesale' ? 'peer' : 'customer' }))
-      .then(s => ({ title: s.title, path: s.path, imageUrl: s.imageUrl }));
+    if (!this.data.unit) return shareTools.card(null);
     track.event('share', { unitId: this.data.id });
-    return { title: brand.name, path: ROUTES.SHOP, promise };
+    if (this.data.share) return shareTools.message(this.data.share);
+    const promise = api.share.createLink({
+      unitId: this.data.id, channel: this.data.unit.priceType === 'wholesale' ? 'peer' : 'customer'
+    }).then(shareTools.card).catch(() => shareTools.card(null));
+    return { ...shareTools.card(null), promise };
   }
 });
