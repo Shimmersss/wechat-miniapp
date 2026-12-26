@@ -1,1 +1,4 @@
-{ "navigationBarTitleText": "加价管理" }
+{
+  "navigationBarTitleText": "加价管理",
+  "enablePullDownRefresh": true
+}

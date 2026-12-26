@@ -15,6 +15,7 @@ const routes = [
     "/agent/" + a,
     a,
   ]),
+  ["POST", "/agent/units/:id/quote", "quote"],
   ["PUT", "/agent/units/:id/markup", "markup"],
   ["GET", "/admin/agent-settings", "admin.settings"],
   ["PUT", "/admin/agent-settings", "admin.settings.update"],
@@ -85,6 +86,8 @@ exports.main = require("./shared/startup-timing")(
         )
           fail(429, "请求频繁，请稍后再试");
         const { d, p } = prepare(a, ctx.data, ctx.params, u, ctx.headers);
+        if (a === "units" || a === "quote" || a === "markup")
+          return require("./inventory").inventory(a, ctx, u, p, d);
         const lockMinutes = Number(process.env.AGENT_LOCK_MINUTES || 30),
           shareHours = Number(process.env.SHARE_HOURS || 72);
         if (

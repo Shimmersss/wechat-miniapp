@@ -30,6 +30,10 @@ for (const file of pages) {
   assert.ok(routes.has(file), "路径常量缺少 " + file);
   for (const ext of ["js", "wxml", "json"]) assert.ok(files.includes(file + "." + ext), "页面文件缺失 " + file + "." + ext);
   const content = markup(file + ".wxml");
+  for (const [, module] of content.matchAll(/<wxs\b[^>]*\bmodule=["'](\w+)["']/g)) {
+    assert.ok(new RegExp('<wxs\\b[^>]*\\bmodule=["\']' + module + '["\']').test(source(file + ".wxml")),
+      file + " include 不能继承 WXS 作用域，请在入口引入 " + module);
+  }
   assert.ok(/<theme-shell[\s>]/.test(content), file + " 未使用主题外壳");
   if (file.startsWith("packages/staff/") || (file.startsWith("packages/agent/") && !file.includes("/apply/")))
     assert.ok(content.includes('<theme-shell wx:if="{{!accessBlocked}}">'), file + " 受限页面必须在身份变化后撤下内容");

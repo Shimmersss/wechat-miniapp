@@ -8,13 +8,17 @@ module.exports = {
   /** 申请成为代理 { name, phone, region, inviteCode?, agreed:true } → 本人代理资料；员工账号不能申请 */
   apply: (data) => http.post('/agent/applications', data, { loading: true, requireSession: true }),
   /** → { status: none|pending|active|rejected|disabled, name, phone, region, markupMax?, inviteCode?, inviterName?, reviewRemark? } */
-  me: () => http.get('/agent/me', undefined, { requireSession: true }),
+  me: () => http.get('/agent/me', undefined, { requireSession: true, showError: false }),
   /** → { todayVisitors, todayViews, todayShares, lockedOrders, soldOrders, pendingAmount, settledAmount, markupMax } */
   overview: () => http.get('/agent/overview'),
-  /** 可转发库存（门店勾选“允许代理转发”的在库设备）{ keyword?, page } → 分页 [{ id, name, storage, color, grade, cover, retail, markup, markupMax, sharePrice, aboveRetail }] */
-  units: (params) => http.get('/agent/units', params),
-  /** 设置加价 { markup }（固定金额 0～上限，服务端校验并返回分享价） */
-  setMarkup: (unitId, data) => http.put(`/agent/units/${unitId}/markup`, data),
+  /** { keyword?, filter?, unitId?, page, pageSize } → 仅本代理可转发库存分页，blocked 为需调整的数量 */
+  units: params => http.get('/agent/units', params, { showError: false }),
+  /** { markup } → 服务端试算的分享价、上限、是否高于零售及用于提交核对的 revision，不写入 */
+  quote: (unitId, data) => http.post(`/agent/units/${unitId}/quote`, data, { showError: false }),
+  /** { markup } → 核对服务端报价版本和确认原因后返回保存结果 */
+  setMarkup: (unitId, data, revision, reason) => http.put(`/agent/units/${unitId}/markup`, data, {
+    header: { 'If-Match': '"' + revision + '"', 'X-Action-Reason': encodeURIComponent(reason) }, showError: false
+  }),
   /** 代理链接下的订单 { status?: locked|sold|released } → 分页；顾客姓名电话已脱敏 */
   orders: (params) => http.get('/agent/orders', params),
   /** 收益记录 { status?: pending|settled|reversed } → 分页 + summary{ pendingAmount, settledAmount }；冲回记录金额为负 */

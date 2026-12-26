@@ -2,7 +2,7 @@
 
 小程序同一套代码同时支持云函数版和 VPS 版，由本机生成的配置决定连哪一个（见根目录 README）。本文只讲 VPS 版；切回云函数版运行 `node scripts/configure-cloud-preview.js <网关域名>` 即可，两个配置脚本互斥。
 
-VPS 项目以云函数版 `ab18904` 为基线。小程序通过自有 HTTPS 域名请求 Fastify 的 `/api/v1` REST 接口。服务端直连 VPS 自建 PostgreSQL，沿用最新版业务事务。媒体、报表、备份内容和元数据统一存入本机 PostgreSQL。小程序的 55 页、权限与库存事务共用同一业务实现。Git 里的旧 VPS 实现见 `0ef4456`，仍可在 `server/` 查看 Fastify + MySQL 的历史代码。
+VPS 项目复用仓库中的共享业务代码和追加迁移。小程序通过自有 HTTPS 域名请求 Fastify 的 `/api/v1` REST 接口。服务端直连 VPS 自建 PostgreSQL，沿用最新版业务事务。媒体、报表、备份内容和元数据统一存入本机 PostgreSQL。小程序的 62 页、权限与库存事务共用同一业务实现。Git 里的旧 VPS 实现见 `0ef4456`，仍可在 `server/` 查看 Fastify + MySQL 的历史代码。
 
 ## 首次部署
 
@@ -32,6 +32,10 @@ npm --prefix vps run import:tac -- "$PWD/.local/tac/tac_full.csv"
 ```
 
 原始公开目录的来源、许可、数值限制与人工映射流程见 [IMEI TAC 文档](../docs/IMEI-TAC-LOOKUP.md)。
+
+## 代理加价升级
+
+发布新版小程序前先部署本版 API 和 `20261227030000_agent_inventory.sql` 及其以前的全部迁移。反向代理需原样透传 `If-Match`、`X-Action-Reason` 请求头。新流程先 POST `/api/v1/agent/units/:id/quote` 取得分享价和核对版本，确认后 PUT `/api/v1/agent/units/:id/markup`。两次请求正文都只含 `markup`。旧版客户端直接保存会收到 409，需同步更新客户端。门店下调上限后，超额设备在「需调整」列表中，旧成交及原分享按原快照处理。
 
 ## 备份与升级
 

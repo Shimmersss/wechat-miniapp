@@ -930,4 +930,91 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     const { manifestKey, manifestSha } = JSON.parse(marker);
     assert.equal(sha(await maintenance.bytesFrom("xiamu-backups", manifestKey)), manifestSha);
   });
+
+  await t.test("代理库翻到第六页，按编号及公开属性定位；确认报价防止覆盖，降上限后受控重发", async () => {
+    const agent = customer.token;
+    const read = (params = {}, code = 200) => call("GET", "/agent/units", params, agent, code);
+    await call("GET", "/agent/units", {}, boss.token, 403);
+    const { rows: [actor] } = await owner.query("SELECT inbound_operator_id FROM units LIMIT 1");
+    await owner.query(`
+      INSERT INTO units(model_id, status, condition_type, cost, retail, wholesale, agent_base, serial_no,
+                        inbound_operator_id, template_snapshot, attributes, share_flags)
+      SELECT 'iphone-air', 'in_stock', 'used', 600, 1000, 850, 950, 'STOCK-'||j, $1,
+        '{"fields":[{"key":"color","visibility":["customer"]},{"key":"grade","visibility":["internal"]}]}',
+        '{"color":"测试银灰","grade":"内部档案"}',
+        jsonb_build_object('shareAgent', j <= 111)
+      FROM generate_series(1,112) j`, [actor.inbound_operator_id]);
+    const last = await read({ page: 6, pageSize: 20, keyword: "苹果 测试银灰" });
+    assert.equal(last.total, 111);
+    assert.equal(last.list.length, 11);
+    assert.equal((await read({ keyword: "内部档案" })).total, 0);
+    assert.equal((await read({ keyword: "测试银灰%" })).total, 0);
+    const { id } = last.list[10];
+    const [target] = (await read({ unitId: id })).list;
+    assert.equal(target.id, id);
+    assert.equal(target.sharePrice, 950);
+    assert.equal(target.grade, "");
+    assert.equal(target.markup, 0);
+    await read({ filter: "invalid" }, 400);
+    await read({ unitId: "invalid" }, 400);
+    const path = "/agent/units/" + id;
+    const quote = (markup, expected = 200) => call("POST", path + "/quote", { markup }, agent, expected);
+    const reason = "确认代理加价";
+    const save = (q, markup, expected = 200, why = reason) => call("PUT", path + "/markup", { markup }, agent, expected, {
+      "If-Match": '"' + q.revision + '"', "X-Action-Reason": encodeURIComponent(why)
+    });
+    await quote(100.01, 400);
+    await quote(-1, 400);
+    await call("POST", path + "/quote", { markup: 12, sharePrice: 88 }, agent, 400);
+    await call("POST", path + "/quote", { markup: 12 }, warehouse.token, 403);
+    const v1 = await quote("30.50");
+    assert.equal(v1.sharePrice, 980.5);
+    assert.equal(v1.aboveRetail, false);
+    assert.equal((await read({ unitId: id })).list[0].markup, 0);
+    await call("PUT", path + "/markup", { markup: 30.50 }, agent, 409);
+    await save(v1, 30.50, 400, "");
+    await save(v1, 31, 409);
+    const first = await save(v1, 30.50);
+    assert.equal(first.sharePrice, 980.5);
+    for (const card of [target, v1, first]) {
+      for (const k of ["agentBase", "agent_base", "imei1", "serialNo", "cost", "wholesale", "supplier", "internalNote"])
+        assert.ok(!(k in card), k);
+    }
+    await save(v1, 30.50, 409);
+    const concurrent = await quote(75);
+    const confirm = () => app.inject({
+      method: "PUT", url: "/api/v1" + path + "/markup", payload: { markup: 75 },
+      headers: { ...headers(agent), "If-Match": '"' + concurrent.revision + '"', "X-Action-Reason": encodeURIComponent(reason) }
+    });
+    const saved = await Promise.all([confirm(), confirm()]);
+    assert.deepEqual(saved.map(r => r.statusCode).sort(), [200, 409]);
+    assert.equal((await read({ filter: "custom", unitId: id })).total, 1);
+    assert.equal((await read({ filter: "above", unitId: id })).list[0].sharePrice, 1025);
+    const audit = await pool.query("SELECT reason FROM audit_logs WHERE action='代理设置加价' AND object_id=$1", [id]);
+    assert.deepEqual(audit.rows, [{ reason }, { reason }]);
+
+    const share = (status = 200) => call("POST", "/share/links", { unitId: id, channel: "agent" }, agent, status);
+    const link = await share();
+    assert.equal(link.price, 1025);
+    const waiting = await quote("20");
+    const { list } = await call("GET", "/admin/agents", {}, boss.token);
+    const current = list.find(a => a.id === customer.user.id);
+    await call("PATCH", "/admin/agents/" + current.id, { version: current.version, markupMax: 40, reason: "调整上限" }, boss.token);
+    await save(waiting, 20, 409);
+    const unavailable = await read({ filter: "blocked" });
+    assert.equal(unavailable.blocked, 1);
+    assert.equal(unavailable.list[0].id, id);
+    assert.equal(unavailable.list[0].sharePrice, null);
+    await share(409);
+    const updated = await save(await quote(20), 20);
+    assert.equal(updated.sharePrice, 970);
+    assert.equal((await share()).price, 970);
+    assert.equal((await call("GET", "/shop/shares/" + link.shareId)).price, 1025);
+    const oldQuote = await quote(10);
+    await owner.query("UPDATE units SET price_version=price_version+1,agent_base=960 WHERE id=$1", [id]);
+    await save(oldQuote, 10, 409);
+    await owner.query("UPDATE units SET share_flags='{}' WHERE id=$1", [id]);
+    assert.equal((await read({ unitId: id })).total, 0);
+    await quote(10, 409);
+  });
 });

@@ -44,13 +44,15 @@ function unit(r) {
     ram: v.ram,
     color: v.color,
     grade: v.grade,
+    battery: v.battery,
     cover: v.cover,
     retail: Number(r.retail),
     markup: Number(r.markup),
     markupMin: 0,
     markupMax: Number(r.markupMax),
-    sharePrice: Number(r.price),
-    aboveRetail: Number(r.price) > Number(r.retail),
+    blocked: Number(r.markup) > Number(r.markupMax),
+    sharePrice: Number(r.markup) > Number(r.markupMax) ? null : Number(r.price),
+    aboveRetail: Number(r.markup) <= Number(r.markupMax) && Number(r.price) > Number(r.retail),
     priceVersion: r.price_version,
   };
 }
