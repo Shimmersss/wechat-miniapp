@@ -65,25 +65,28 @@ function releaseReason(r) {
   return "设备已释放";
 }
 function order(r, internal, u) {
+  const contacts = !!(internal && u?.staffNo && u.permissions.includes("consult:manage"));
+  const amounts = !internal || finance(u);
+  const snapshot = r.unit_snapshot ? publicView(r.unit_snapshot, "agent") : {};
   const v = {
     id: r.request_id,
     unitId: r.unit_id,
     name: r.unit_snapshot?.name || "",
-    storage:
-      r.unit_snapshot?.attributes?.storage || r.unit_snapshot?.storage || "",
-    ram: r.unit_snapshot ? publicView(r.unit_snapshot, "agent").ram : undefined,
+    storage: snapshot.storage || "",
+    ram: snapshot.ram,
     status: r.lock_status,
     requestStatus: r.request_status,
     sharePrice: Number(r.share_price),
-    ...(!internal || finance(u) ? { markup: Number(r.markup) } : {}),
+    ...(amounts ? { markup: Number(r.markup) } : {}),
     lockExpiresAt: r.lock_expires_at,
-    releaseReason: internal ? r.release_reason || "" : releaseReason(r),
-    ...(!internal && r.lock_status === "sold"
+    releaseReason: releaseReason(r),
+    ...(amounts && r.lock_status === "sold"
       ? { earningStatus: r.earning_status || null, reversalStatus: r.reversal_status || null }
       : {}),
     createdAt: r.created_at,
-    customerName: internal ? r.customer_name : maskName(r.customer_name),
-    customerPhone: internal ? r.customer_phone : maskPhone(r.customer_phone),
+    ...(!internal
+      ? { customerName: maskName(r.customer_name), customerPhone: maskPhone(r.customer_phone) }
+      : contacts ? { customerName: r.customer_name, customerPhone: r.customer_phone } : {}),
   };
   return {
     ...v,
@@ -92,7 +95,8 @@ function order(r, internal, u) {
           agentId: r.agent_id,
           agentName: r.agent_name || null,
           saleOrderId: r.sale_order_id,
-          ...(finance(u) ? { agentBase: Number(r.agent_base) } : {}),
+          ...(amounts && ["boss", "manager", "purchaser"].includes(u.role) && r.agent_base != null
+            ? { agentBase: Number(r.agent_base) } : {}),
         }
       : {}),
   };
@@ -176,7 +180,9 @@ function view(a, r, u, d) {
           : a.includes("earnings") || a === "commissions"
             ? earning(x, a.startsWith("admin."))
             : a.includes("applications") || a === "admin.agents.list"
-              ? admin(x)
+              ? u?.permissions?.includes("agent:review")
+                ? admin(x)
+                : { id: x.user_id, name: x.name, status: x.status, phoneTail: x.phone_tail }
               : a.includes("requests")
                 ? request(x, u, a.startsWith("admin."))
                 : order(x, a.startsWith("admin."), u),

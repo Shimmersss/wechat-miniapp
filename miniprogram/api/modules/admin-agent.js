@@ -3,19 +3,19 @@ const { http } = require('../../utils/request');
 
 module.exports = {
   /** → { defaultMarkupMax, lockMinutes, version }；默认加价上限由老板配置（框架文档 十三.1） */
-  settings: () => http.get('/admin/agent-settings'),
+  settings: () => http.get('/admin/agent-settings', {}, { showError: false }),
   /** { defaultMarkupMax, version, reason } */
-  updateSettings: (data) => http.put('/admin/agent-settings', data, { loading: true }),
-  /** 待审核申请 { status?, keyword?, page } */
-  applications: (params) => http.get('/admin/agent-applications', params),
-  /** { approve: boolean, markupMax?（固定金额，留空用默认上限）, remark, version } */
-  review: (id, data) => http.post(`/admin/agent-applications/${id}/review`, data, { loading: true }),
-  /** 代理列表 { status?, keyword?, page } */
-  agents: (params) => http.get('/admin/agents', params),
+  updateSettings: (data) => http.put('/admin/agent-settings', data, { showError: false }),
+  /** 申请 { status?, keyword?, page, pageSize } → 当前搜索下的状态笔数与当页资料 */
+  applications: (params) => http.get('/admin/agent-applications', params, { showError: false }),
+  /** { approve, remark, version, settingsVersion?（默认上限）, markupMax?（老板单独指定）} */
+  review: (id, data) => http.post(`/admin/agent-applications/${id}/review`, data, { showError: false }),
+  /** 代理 { status?, keyword?, page, pageSize } → 各状态笔数与当页资料，财务仅可查收款人 */
+  agents: (params) => http.get('/admin/agents', params, { showError: false }),
   /** 停用/恢复或调整单个代理上限 { status?, markupMax?, reason, version }；权限变更需二次确认 */
-  updateAgent: (id, data) => http.patch(`/admin/agents/${id}`, data, { loading: true }),
-  /** 代理订单 { status?: locked|sold|released, agentId?, page }；成交走收银 customerRequestId */
-  orders: (params) => http.get('/admin/agent-orders', params),
+  updateAgent: (id, data) => http.patch(`/admin/agents/${id}`, data, { showError: false }),
+  /** 代理订单 { status?, keyword?, orderId?, agentId?, page, pageSize } → 订单快照、各状态笔数、服务端时间 */
+  orders: (params) => http.get('/admin/agent-orders', params, { showError: false }),
   /** 收益记录 { status?, agentId?, orderId?, keyword?, page, pageSize } → 分页、状态笔数和当前范围的汇总 */
   settlements: params => http.get('/admin/agent-earnings', params, { showError: false }),
   /** { ids } → 由服务端分代理计算已选正向金额、抵扣、净额和核对编号，不标记转账 */

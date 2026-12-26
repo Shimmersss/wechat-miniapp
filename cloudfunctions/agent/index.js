@@ -83,6 +83,14 @@ exports.main = require("./shared/startup-timing")(
         )
           fail(429, "请求频繁，请稍后再试");
         const { d, p } = prepare(a, ctx.data, ctx.params, u, ctx.headers);
+        if (a === "admin.applications.list" || a === "admin.agents.list") {
+          const data = await rpc("api_agent_directory", { p_user: u, p_action: a, p_query: d });
+          return { ...view(a, data, u, d), counts: data.counts };
+        }
+        if (a === "admin.orders") {
+          const data = await rpc("api_admin_agent_orders", { p_user: u, p_query: d });
+          return { ...view(a, data, u, d), counts: data.counts, serverTime: data.serverTime, agentName: data.agentName };
+        }
         if (a === "admin.earnings") {
           const data = await rpc("api_agent_ledger", { p_user: u, p_query: d });
           return { ...view(a, data, u, d), counts: data.counts, agentName: data.agentName };
@@ -121,7 +129,8 @@ exports.main = require("./shared/startup-timing")(
           (!Number.isFinite(shareHours) || shareHours < 1 || shareHours > 720)
         )
           fail(503, "分享有效期配置无效");
-        const r = await rpc("api_agents", {
+        const manage = ["admin.review", "admin.update", "admin.settings.update"].includes(a);
+        const r = await rpc(manage ? "api_agent_manage" : "api_agents", {
           p_action: a,
           p_id: p.id || null,
           p_data: d,

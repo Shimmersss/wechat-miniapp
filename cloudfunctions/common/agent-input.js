@@ -76,13 +76,23 @@ function prepare(a, input, params, user, headers) {
     allowed(["markup"]);
     d.markup = money(d.markup);
   }
+  if (a === "admin.applications.list" || a === "admin.agents.list") {
+    allowed(["status", "keyword", "page", "pageSize"]);
+    if (d.pageSize > 100) fail(400, "每页最多100人");
+  }
   if (a === "admin.settings.update") {
+    allowed(["defaultMarkupMax", "reason", "version"]);
     d.defaultMarkupMax = money(d.defaultMarkupMax);
     if (Number(d.defaultMarkupMax) > 100000) fail(400, "加价上限过大");
     d.reason = text(d.reason, "调整原因", 500);
     d.version = integer(d.version, "版本", 1, 2147483647);
   }
   if (a === "admin.review") {
+    allowed(["approve", "remark", "version", "markupMax", "settingsVersion"]);
+    if (d.settingsVersion !== undefined) {
+      if (!d.approve || d.markupMax !== undefined) fail(400, "请核实本次采用的加价上限");
+      d.settingsVersion = integer(d.settingsVersion, "默认上限版本", 1, 2147483647);
+    }
     if (typeof d.approve !== "boolean") fail(400, "请选择通过或拒绝");
     d.remark = text(d.remark, "审核说明", 500);
     d.version = integer(d.version, "版本", 1, 2147483647);
@@ -97,6 +107,7 @@ function prepare(a, input, params, user, headers) {
   }
   if (a === "admin.update") {
     allowed(["status", "markupMax", "reason", "version"]);
+    if (d.status === undefined && d.markupMax === undefined) fail(400, "请选择要修改的内容");
     if (d.status !== undefined && !["active", "disabled"].includes(d.status))
       fail(400, "代理状态无效");
     d.reason = text(d.reason, "调整原因", 500);
@@ -105,7 +116,7 @@ function prepare(a, input, params, user, headers) {
   }
   if (d.markupMax !== undefined && Number(d.markupMax) > 100000)
     fail(400, "加价上限过大");
-  if (a === "admin.earnings") {
+  if (a === "admin.earnings" || a === "admin.orders") {
     allowed(["status", "agentId", "orderId", "keyword", "page", "pageSize"]);
     if (d.orderId) d.orderId = uuid(d.orderId);
     if (d.pageSize > 100) fail(400, "每页最多100笔");

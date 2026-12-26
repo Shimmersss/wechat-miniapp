@@ -1,2 +1,51 @@
-/* 错误提示也走中性样式，不再用红色 */
-.notice.error { background: var(--c-surface-soft); color: var(--c-ink-2); }
+@import "./common.wxss";
+
+.review-page { padding-top: 14rpx; }
+.per { font-size: 27rpx; font-weight: 500; color: var(--hero-ink-2); }
+.hero-note { margin-top: 24rpx; }
+button.change-default {
+  padding: 0 24rpx; color: var(--c-on-lime); background: var(--c-lime);
+  font-size: 26rpx; height: 70rpx; line-height: 70rpx; border-radius: var(--radius-pill);
+}
+.person { padding: 30rpx; }
+.portrait {
+  width: 84rpx; height: 84rpx; border-radius: var(--radius); text-align: center;
+  color: var(--c-ink-2); background: var(--c-well); font-weight: 750; font-size: 36rpx; line-height: 84rpx;
+}
+.member { color: var(--c-accent); background: var(--c-accent-soft); }
+.person-name { font-size: 34rpx; font-weight: 750; }
+.person-data { margin: 20rpx 0 24rpx; font-size: 27rpx; color: var(--c-ink-2); }
+.person-data .row { min-height: 56rpx; }
+.caption { color: var(--c-muted); min-width: 132rpx; }
+.user-text { word-break: break-all; }
+.phone .account-link { padding: 10rpx 0; }
+.review-note, .member-cap { padding: 22rpx; color: var(--c-ink-2); border-radius: var(--radius-sm); background: var(--c-well); }
+.member-cap .account-link { padding: 0; }
+.member-cap .num { margin-left: 6rpx; }
+.member-actions { margin-top: 24rpx; }
+.identity { margin-bottom: 24rpx; }
+.review-sheet { height: 900rpx; max-height: 90vh; }
+.setting-sheet { height: 706rpx; max-height: 90vh; }
+.setting-sheet.default-limit { height: 574rpx; }
+.choices {
+  background: var(--c-well); gap: 6rpx; padding: 8rpx;
+  border-radius: var(--radius); margin-bottom: 32rpx; font-size: 28rpx;
+}
+.choice { padding: 16rpx; text-align: center; color: var(--c-muted); }
+.choice.current { color: var(--c-ink); font-weight: 700; background: var(--c-surface); border-radius: var(--radius-sm); box-shadow: var(--e1); }
+.remarks { margin-top: 16rpx; }
+.reason { font-size: 27rpx; padding: 20rpx; color: var(--c-ink-2); border-bottom: 1rpx solid var(--c-line); }
+.reason.current { color: var(--c-accent); background: var(--c-accent-soft); border-radius: var(--radius-sm); border-color: transparent; font-weight: 600; }
+.reason image { width: 36rpx; height: 36rpx; }
+.switches { font-size: 26rpx; color: var(--c-muted); }
+.switches text { padding: 14rpx 20rpx; }
+.switches .active { color: var(--c-accent); background: var(--c-accent-soft); border-radius: var(--radius-sm); font-weight: 650; }
+.cap-input {
+  font-size: 44rpx; font-weight: 700; gap: 10rpx; padding: 20rpx 28rpx;
+  background: var(--c-well); border-radius: var(--radius);
+  margin: 22rpx 0; min-height: 110rpx; line-height: 70rpx;
+}
+.cap-input input { height: 70rpx; line-height: 70rpx; }
+@media (max-height: 440px) {
+  .account-sheet.review-sheet, .account-sheet.setting-sheet { height: 96vh; max-height: 96vh; }
+}

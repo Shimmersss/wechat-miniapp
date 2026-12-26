@@ -124,6 +124,59 @@ module.exports = async function agentFlow(t, { call, app, owner, session, custom
     await call("GET", "/agent/invite/poster", {}, friend.token, 403);
   });
 
+  await t.test("审核人与老板分权，默认金额需要核对版本，可显式设为零，财务目录只含收款资料", async () => {
+    const manager = await session({ role: "manager" });
+    const finance = await session({ role: "finance" });
+    const newcomer = await session();
+    const settings = "/admin/agent-settings";
+    const path = "/admin/agent-applications";
+    await call("POST", "/agent/applications", {
+      name: "新申请人", region: "江苏省 南京市", phone: fixturePhone, agreed: true,
+    }, newcomer.token);
+    const word = { keyword: "南京市" };
+    await call("GET", path, word, finance.token, 403);
+    await call("GET", "/admin/agents", { pageSize: 101 }, boss.token, 400);
+    const applicants = await call("GET", path, word, manager.token);
+    assert.equal(applicants.counts.pending, 1);
+    const item = applicants.list[0];
+    assert.equal(item.id, newcomer.user.id);
+    const review = path + "/" + item.id + "/review";
+    const payload = { version: item.version, approve: true, remark: "确认通过申请" };
+    const base = await call("GET", settings, {}, boss.token);
+    const patch = { version: base.version, defaultMarkupMax: 0, reason: "调整默认上限" };
+    await call("PUT", settings, patch, manager.token, 403);
+    await call("POST", review, { ...payload, markupMax: 10 }, manager.token, 403);
+    await call("POST", review, { ...payload, admin: true }, boss.token, 400);
+    await call("POST", review, { ...payload, settingsVersion: base.version, markupMax: 10 }, boss.token, 400);
+    const zero = await call("PUT", settings, patch, boss.token);
+    assert.equal(zero.defaultMarkupMax, 0);
+    await call("PUT", settings, patch, boss.token, 409);
+    await call("POST", review, { ...payload, settingsVersion: base.version }, manager.token, 409);
+    const active = await call("POST", review, { ...payload, settingsVersion: zero.version }, manager.token);
+    assert.equal(active.markupMax, 0);
+    await call("POST", review, { ...payload, settingsVersion: zero.version }, manager.token, 409);
+    await call("PUT", settings, { ...patch, version: zero.version, defaultMarkupMax: base.defaultMarkupMax }, boss.token);
+    const directory = (query, token = manager.token) => call("GET", "/admin/agents", query, token);
+    assert.equal((await directory(word)).list[0].markupMax, 0);
+    assert.equal((await directory({ keyword: "%" })).total, 0);
+    assert.equal((await directory({ keyword: item.id.slice(-8) })).total, 1);
+    assert.equal((await directory({ status: "pending" }, finance.token)).total, 0);
+    assert.equal((await directory({ keyword: fixturePhone }, finance.token)).total, 0);
+    const payees = await directory({ keyword: item.name }, finance.token);
+    assert.deepEqual(payees.list, [{ id: item.id, name: item.name, status: "active", phoneTail: fixturePhone.slice(-4) }]);
+    const edit = "/admin/agents/" + item.id;
+    const change = { markupMax: "33.25", reason: "调整单独上限", version: active.version };
+    await call("PATCH", edit, change, manager.token, 403);
+    await call("PATCH", edit, { ...change, markupMax: "100000.01" }, boss.token, 400);
+    const updated = await call("PATCH", edit, change, boss.token);
+    assert.equal(updated.markupMax, 33.25);
+    await call("PATCH", edit, change, boss.token, 409);
+    const disabled = await call("PATCH", edit, { status: "disabled", reason: "停用资格", version: updated.version }, manager.token);
+    assert.equal(disabled.status, "disabled");
+    const restored = await call("PATCH", edit, { status: "active", reason: "恢复资格", version: disabled.version }, manager.token);
+    assert.equal(restored.markupMax, 33.25);
+  });
+
   await t.test("订单查询隔离代理，顾客取消、门店关单与到期释放，内部处理原因留在门店", async () => {
     await orderList({}, buyer.token, 403);
     await orderList({ orderId: "not-an-id" }, agent, 400);
@@ -134,6 +187,26 @@ module.exports = async function agentFlow(t, { call, app, owner, session, custom
     await submit(400, body, agent);
     const order = await submit();
     await submit(409, { ...body, name: "冲突内容" });
+    const finance = await session({ role: "finance" });
+    const storeOrders = (data, token = finance.token, expected) => call("GET", "/admin/agent-orders", data, token, expected);
+    await storeOrders({}, buyer.token, 403);
+    await storeOrders({ status: "pending" }, boss.token, 400);
+    await storeOrders({ orderId: "invalid" }, boss.token, 400);
+    await storeOrders({ pageSize: 101 }, boss.token, 400);
+    await storeOrders({ phone: fixturePhone }, finance.token, 400);
+    const byReceipt = await storeOrders({ orderId: order.id });
+    assert.deepEqual(byReceipt.counts, { locked: 1 });
+    assert.ok(Date.parse(byReceipt.serverTime) < Date.parse(byReceipt.list[0].lockExpiresAt));
+    assert.equal(byReceipt.list[0].markup, 17.52);
+    for (const field of ["customerName", "customerPhone", "agentBase", "release_reason", "unit_snapshot", "imei1"])
+      assert.ok(!(field in byReceipt.list[0]), field);
+    assert.equal((await storeOrders({ keyword: fixturePhone })).total, 0);
+    const byUnit = await storeOrders({ keyword: byReceipt.list[0].name, agentId: customer.user.id, status: "locked" }, sales.token);
+    assert.equal(byUnit.list[0].customerPhone, fixturePhone);
+    assert.equal(byUnit.list[0].markup, undefined);
+    assert.equal(byUnit.list[0].agentBase, undefined);
+    assert.equal((await storeOrders({ agentId: randomUUID() })).total, 0);
+    assert.equal((await storeOrders({ keyword: order.id.slice(-8).toUpperCase() })).list[0].id, order.id);
     await call("PATCH", "/shop/requests/" + order.id + "/cancel", {
       requestKey: randomUUID(), reason: "取消订单", version: order.version,
     }, buyer.token);
@@ -146,8 +219,15 @@ module.exports = async function agentFlow(t, { call, app, owner, session, custom
     const released = await orderList({ orderId: closed.id });
     assert.ok(!JSON.stringify(released).includes("内部备注"));
     assert.equal(released.list[0].releaseReason, "门店已关闭订单");
+    for (const token of [finance.token, sales.token, boss.token]) {
+      const record = await storeOrders({ orderId: closed.id }, token);
+      assert.equal(record.list[0].releaseReason, "门店已关闭订单");
+      assert.ok(!JSON.stringify(record).includes("内部备注"));
+    }
     const expired = await (await device()).submit();
     await owner.query("UPDATE agent_orders SET lock_expires_at=now()-interval '1 second' WHERE request_id=$1", [expired.id]);
+    const ended = await storeOrders({ orderId: expired.id });
+    assert.equal(ended.list[0].status, "released");
     const page = await orderList({ status: "released", pageSize: 2 });
     assert.equal(page.total, 3);
     assert.equal(page.list.length, 2);
@@ -159,7 +239,12 @@ module.exports = async function agentFlow(t, { call, app, owner, session, custom
   await t.test("分享价成交，未转账退货冲回，已转账退货形成负数，按原单核实", async () => {
     const first = await makeSale(17.52);
     assert.equal((await entries()).summary.pendingAmount, 17.52);
+    const storeSold = (token = boss.token) => call("GET", "/admin/agent-orders", { status: "sold", orderId: first.order.id }, token);
+    assert.equal((await storeSold()).list[0].saleOrderId, first.sale.id);
+    assert.equal((await storeSold()).list[0].earningStatus, "pending");
+    assert.equal((await storeSold(sales.token)).list[0].earningStatus, undefined);
     await refund(first.sale);
+    assert.equal((await storeSold()).list[0].earningStatus, "reversed");
     await settle([first.entry.id], boss.token, 409);
     assert.equal((await entries()).summary.pendingAmount, 0);
     assert.equal((await orderList({ orderId: first.order.id })).list[0].earningStatus, "reversed");

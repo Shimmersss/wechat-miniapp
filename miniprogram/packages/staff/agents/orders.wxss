@@ -1,0 +1,25 @@
+@import "./common.wxss";
+
+.order-page { padding-top: 22rpx; }
+.orders-heading { padding-left: 8rpx; }
+.unit { font-size: 28rpx; margin: 10rpx 0 0 10rpx; }
+.orders-tile { width: 94rpx; height: 94rpx; }
+.locked-tile {
+  display: flex; align-items: center; gap: 14rpx;
+  background: var(--hero-bg); color: var(--hero-ink);
+  padding: 20rpx 24rpx; font-size: 27rpx; font-weight: 650; border-radius: var(--radius-pill);
+}
+.pulse { width: 15rpx; height: 15rpx; border-radius: var(--radius-pill); background: var(--c-lime); }
+.locked-tile image { width: 32rpx; height: 32rpx; }
+.order { padding: 24rpx 28rpx; }
+.product { padding: 24rpx 0; }
+.device-name { font-size: 34rpx; font-weight: 730; word-break: break-all; }
+.amount-box { text-align: right; }
+.deadline, .released { padding: 14rpx 20rpx; border-radius: var(--radius-sm); margin-bottom: 14rpx; }
+.deadline { font-size: 26rpx; color: var(--c-orange); background: var(--c-orange-soft); font-weight: 600; }
+.released { background: var(--c-well); color: var(--c-ink-2); }
+.details { color: var(--c-ink-2); font-size: 26rpx; }
+.line { min-height: 50rpx; }
+.line .account-link { padding: 8rpx 0; }
+.earning-state { color: var(--c-accent); }
+.actions { border-top: 1rpx solid var(--c-line); justify-content: flex-end; gap: 34rpx; padding-top: 18rpx; margin-top: 16rpx; }

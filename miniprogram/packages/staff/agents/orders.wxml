@@ -1,14 +1,68 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view class="notice">锁定中的订单请尽快联系顾客；进入后点“开单”用收银按代理分享价确认收款成交，或关闭意向释放设备。</view>
-  <view class="chips mb"><view wx:for="{{filters}}" wx:key="value" class="chip {{status === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilter">{{item.label}}</view></view>
-  <view wx:if="{{error}}" class="notice">{{error}}</view>
-  <view wx:for="{{list}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="onOpen">
-    <view class="row"><text class="h3 ellipsis flex-1">{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></text><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-    <view class="row mt-sm"><text class="small">{{item.customerName}} · {{item.customerPhone}}</text><price-tag value="{{item.sharePrice}}" size="sm" /></view>
-    <view class="row mt-sm"><text class="tiny muted">代理 {{item.agentName}} · 加价 {{item.markup !== undefined ? '¥' + item.markup : '无权限查看'}}</text><text class="tiny {{item.status === 'locked' ? 'price' : 'muted'}}">{{item.status === 'locked' ? '锁定至 ' + item.lockText : item.status === 'released' ? item.releaseReason : item.createdText}}</text></view>
+  <view class="container order-page">
+    <view class="row orders-heading">
+      <view>
+        <view class="muted tiny">{{keyword || agentId || orderId ? '匹配的订单' : '全部代理订单'}}</view>
+        <view class="row-start">
+          <text class="h1 num">{{counts.all === undefined ? '--' : counts.all}}</text><text class="unit">单</text>
+          <view class="visibility" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
+            <image src="/assets/icons/eye{{privacy ? '-off' : ''}}{{dark ? '-white' : '-gray'}}.svg" />
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{counts.locked}}" class="locked-tile" data-value="locked" bindtap="onFilter">
+        <view class="pulse"></view><text>{{counts.locked}} 单锁定中</text>
+        <image src="/assets/icons/ui-arrow-white.svg" />
+      </view>
+      <image wx:else class="orders-tile" mode="aspectFit" src="/assets/account/record.svg" />
+    </view>
+    <include src="./filters.wxml" />
+    <view wx:if="{{list.length}}" class="row account-meta">
+      <text>共 {{total}} 单</text><text>{{status === 'locked' ? '即将到期的排在前面' : '按下单时间从近到远'}}</text>
+    </view>
+    <view wx:for="{{list}}" wx:key="id" class="card order">
+      <view class="row gap-sm">
+        <text class="muted tiny num">订单 {{item.shortNo}} · {{item.createdText}}</text>
+        <status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" />
+      </view>
+      <view class="row gap-sm product">
+        <view class="flex-1">
+          <view class="device-name">{{item.name}}</view>
+          <view wx:if="{{item.specs}}" class="small muted">{{item.specs}}</view>
+        </view>
+        <view class="amount-box">
+          <view class="h3 num">¥{{f.maskMoney(item.sharePrice, privacy, 2)}}</view>
+          <view class="tiny muted">分享价</view>
+        </view>
+      </view>
+      <view wx:if="{{item.status === 'locked'}}" class="deadline row">
+        <text>设备保留至 {{item.lockText}}</text>
+        <text>{{item.requestStatus === 'contacted' ? '已联系' : '待联系'}}</text>
+      </view>
+      <view wx:elif="{{item.status === 'released'}}" class="released small">{{item.releaseReason}}</view>
+      <view class="details">
+        <view class="row gap-sm line">
+          <text class="muted">代理</text>
+          <text class="ellipsis flex-1">{{item.agentName || '代理'}} · {{item.agentNo}}</text>
+          <text wx:if="{{!agentId}}" class="account-link" data-id="{{item.id}}" bindtap="onAgent">只看此人</text>
+        </view>
+        <view wx:if="{{canFollow}}" class="row gap-sm line">
+          <text class="muted">顾客</text><text class="ellipsis flex-1">{{item.customerName || '未留姓名'}} {{item.customerTail}}</text>
+        </view>
+        <view wx:if="{{item.markup !== undefined}}" class="row gap-sm line">
+          <text class="muted">加价</text><text class="flex-1 num">¥{{f.maskMoney(item.markup, privacy, 2)}}</text>
+          <text wx:if="{{item.status === 'sold' && item.earningStatus}}" class="tiny earning-state">{{item.hint}}</text>
+        </view>
+      </view>
+      <view wx:if="{{canFollow || (item.status === 'sold' && (canLedger || (canSale && item.saleOrderId)))}}" class="actions row">
+        <text wx:if="{{canLedger && item.status === 'sold'}}" class="account-link" data-id="{{item.id}}" bindtap="onLedger">收益明细</text>
+        <text wx:if="{{canSale && item.saleOrderId}}" class="account-link" data-id="{{item.id}}" bindtap="onSale">销售单</text>
+        <button wx:if="{{canFollow}}" class="btn btn-sm {{item.status === 'locked' ? 'btn-primary' : 'btn-soft'}}" data-id="{{item.id}}" bindtap="onFollow">{{item.status === 'locked' ? '跟进顾客' : '跟进记录'}}</button>
+      </view>
+    </view>
+    <view wx:if="{{error}}" class="account-alert row gap-sm"><text class="flex-1">{{error}}</text><text bindtap="onRetry">重新加载</text></view>
+    <empty-state wx:elif="{{!loading && !list.length}}" text="{{status === 'locked' ? '目前没有锁定中的订单' : '没有匹配的代理订单'}}" action-text="{{agentId || orderId || keyword ? '清除筛选' : status && counts.all ? '查看全部订单' : ''}}" bind:action="onAll" />
+    <view wx:elif="{{loading || hasMore}}" class="account-more">{{loading ? '正在读取订单…' : '上拉查看更多'}}</view>
   </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无代理订单" />
-</view>
 </theme-shell>

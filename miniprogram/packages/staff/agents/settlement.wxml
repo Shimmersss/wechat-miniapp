@@ -32,22 +32,7 @@
     </view>
     <view wx:if="{{notice}}" class="account-alert">{{notice}}</view>
 
-    <view class="account-bar">
-      <view class="row-start account-search">
-        <image class="search-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
-        <input class="flex-1" placeholder="代理姓名或订单尾号" placeholder-class="muted" value="{{draft}}" maxlength="60" confirm-type="search" bindinput="onSearchInput" bindconfirm="onSearch" />
-        <view class="search-action" bindtap="onSearch">搜索</view>
-      </view>
-      <view class="row status-rail">
-        <view wx:for="{{filters}}" wx:key="value" class="rail-item {{status === item.value ? 'current' : ''}}" data-value="{{item.value}}" bindtap="onFilter">
-          {{item.label}}<text wx:if="{{counts[item.value || 'all']}}" class="rail-count">{{counts[item.value || 'all'] > 99 ? '99+' : counts[item.value || 'all']}}</text>
-        </view>
-      </view>
-    </view>
-    <view wx:if="{{agentId || keyword || orderId}}" class="row gap-sm account-scope" bindtap="onAllAgents">
-      <text class="flex-1 ellipsis">{{agentId ? (agentName || '指定代理') : ''}}{{orderId ? ' 订单 ' + orderNo : ''}}{{keyword ? ' 含“' + keyword + '”' : ''}}</text>
-      <text>清除筛选</text>
-    </view>
+    <include src="./filters.wxml" />
     <view wx:if="{{list.length}}" class="row account-meta">
       <text>{{total}} 笔{{canSettle && available && !receipt ? ' · 勾选后按代理核对' : ''}}</text>
       <text wx:if="{{canSettle && available && !receipt}}" class="account-link" bindtap="onSelectAll">{{all ? '取消当前选择' : '全选已加载'}}</text>
@@ -71,15 +56,16 @@
           <view wx:if="{{item.settlementNo}}">批次尾号 {{item.settlementNo}}</view>
           <view wx:elif="{{item.settleReason}}">{{item.settleReason}}</view>
         </view>
-        <view wx:if="{{!agentId || (canOrder && item.saleOrderId)}}" class="row entry-actions">
+        <view class="row entry-actions">
           <text wx:if="{{!agentId}}" class="account-link" data-id="{{item.id}}" catchtap="onAgent">只看此人</text>
+          <text wx:if="{{item.orderId}}" class="account-link" data-id="{{item.id}}" catchtap="onSource">代理订单</text>
           <text wx:if="{{canOrder && item.saleOrderId}}" class="account-link" data-id="{{item.id}}" catchtap="onOrder">查看销售单</text>
         </view>
       </view>
     </view>
 
     <view wx:if="{{error}}" class="account-alert row gap-sm"><text class="flex-1">{{error}}</text><text bindtap="onRetry">重新加载</text></view>
-    <empty-state wx:elif="{{!loading && !list.length}}" text="{{status === 'pending' ? '没有待处理的收益' : '没有匹配的记录'}}" action-text="{{agentId || orderId || keyword ? '清除筛选' : ''}}" bind:action="onAllAgents" />
+    <empty-state wx:elif="{{!loading && !list.length}}" text="{{status === 'pending' ? '没有待处理的收益' : '没有匹配的记录'}}" action-text="{{agentId || orderId || keyword ? '清除筛选' : ''}}" bind:action="onReset" />
     <view wx:elif="{{loading || hasMore}}" class="account-more">{{loading ? '正在读取账目…' : '上拉查看更多'}}</view>
     <view wx:if="{{count}}" class="footer-space"></view>
   </view>

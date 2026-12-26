@@ -200,3 +200,118 @@ test("晚到的筛选与核对结果不会覆盖下一次搜索、关闭页面�
   await page.onSettle();
   assert.equal(ledger.pending(page.actor), null);
 });
+
+function reviewData() {
+  const pending = { id: randomUUID(), name: "新申请人", status: "pending", version: 2 };
+  const member = { id: randomUUID(), name: "代理", status: "active", version: 3, markupMax: 40 };
+  adminAgent.settings = async () => ({ defaultMarkupMax: 0, lockMinutes: 30, version: 5 });
+  adminAgent.applications = async () => ({ list: [pending], total: 1, counts: { pending: 1, active: 1 } });
+  adminAgent.agents = async () => ({ list: [member], total: 1, counts: { pending: 1, active: 1 } });
+  return { pending, member };
+}
+
+test("审核页采用老板设置的零元默认上限，申请版本与上限版本一并校验，过期后只重新读取", async t => {
+  const { page, modals } = device(t, "review", "manager");
+  const { pending } = reviewData();
+  let submitted;
+  adminAgent.review = async (id, data) => {
+    submitted = { id, ...data };
+    adminAgent.settings = async () => ({ defaultMarkupMax: 50, version: 6 });
+    throw Object.assign(Error("上限已变化"), { code: 409 });
+  };
+  await page.onShow();
+  assert.equal(page.data.isOwner, false);
+  page.onOpen(tap(null, { mode: "settings" }));
+  assert.equal(page.data.editor, null);
+  page.onOpen(tap(pending.id, { mode: "review" }));
+  assert.equal(page.data.editor.value, "0");
+  page.onMode(tap(null, { mode: "custom" }));
+  assert.equal(page.data.editor.custom, false);
+  const result = page.onSave();
+  await page.onSave();
+  assert.equal(modals.length, 1);
+  assert.match(modals[0].content, /¥0\.00/);
+  modals[0].success({ confirm: true });
+  await result;
+  assert.deepEqual(submitted, { id: pending.id, version: 2, approve: true, remark: modals[0].title, settingsVersion: 5 });
+  assert.equal(page.data.settings.defaultMarkupMax, 50);
+  assert.equal(page.data.notice, "上限已变化");
+  assert.equal(page.data.editor, null);
+});
+
+test("单独加价和退回申请二次确认，默认与个人金额分开，可见反馈不含内部资料", async t => {
+  const { page, modals } = device(t, "review", "boss");
+  const { pending, member } = reviewData();
+  const operations = [];
+  adminAgent.review = async (id, data) => operations.push({ id, ...data });
+  adminAgent.updateAgent = adminAgent.review;
+  await page.onShow();
+  page.onOpen(tap(pending.id, { mode: "review" }));
+  page.onDecision(tap(null, { decision: "no" }));
+  await page.onSave();
+  assert.equal(modals.length, 0);
+  page.onReason(tap(null, { index: 0 }));
+  const reject = page.onSave();
+  modals[0].success({ confirm: true });
+  await reject;
+  assert.equal(operations[0].remark, modals[0].title);
+  assert.match(operations[0].remark, /核对联系方式/);
+  assert.ok(!operations[0].remark.includes(pending.name));
+  assert.equal(operations[0].approve, false);
+  await page.onFilter(tap(null, { value: "active" }));
+  page.onOpen(tap(member.id, { mode: "limit" }));
+  for (const value of ["100000.01", "-1", "1.234", ""]) {
+    page.onDraft(input(value));
+    await page.onSave();
+    assert.ok(page.data.editor.error);
+    assert.equal(modals.length, 1);
+  }
+  page.onDraft(input("0"));
+  page.togglePrivacy();
+  await page.onSave();
+  assert.equal(modals.length, 1);
+  page.togglePrivacy();
+  const change = page.onSave();
+  modals[1].success({ confirm: true });
+  await change;
+  assert.deepEqual(operations[1], { id: member.id, version: member.version, reason: modals[1].title, markupMax: "0" });
+  page.onOpen(tap(member.id, { mode: "limit" }));
+  page.onHide();
+  assert.equal(page.data.editor, null);
+});
+
+test("员工代理订单按权限提供跟进、销售、收益入口，返回保留搜索范围并停止旧的到期刷新", async t => {
+  const { ROUTES } = require("../../miniprogram/utils/router");
+  for (const role of ["sales", "finance"]) await t.test(role, async t => {
+    const id = randomUUID(), agentId = randomUUID(), saleOrderId = randomUUID();
+    const { page, links } = device(t, "orders", role, { agentId });
+    const row = { id, saleOrderId, agentId, status: "sold" };
+    const locked = { id: randomUUID(), agentId, status: "locked", lockExpiresAt: "2026-11-15T10:01:00Z" };
+    const queries = [];
+    adminAgent.orders = async query => {
+      queries.push(query);
+      return { list: [row, locked], total: 2, counts: { sold: 1, locked: 1 }, serverTime: "2026-11-15T10:00:00Z" };
+    };
+    await page.onShow();
+    assert.equal(page.data.counts.all, 2);
+    assert.ok(page.expiryTimer);
+    page.onSale(tap(id));
+    page.onFollow(tap(id));
+    page.onLedger(tap(id));
+    assert.deepEqual(links, [
+      { url: ROUTES.SALES_DETAIL, data: { id: saleOrderId } },
+      role === "sales" ? { url: ROUTES.CUSTOMER_REQUEST_DETAIL, data: { id } }
+        : { url: ROUTES.AGENT_SETTLEMENT, data: { orderId: id } }
+    ]);
+    page.onSearchInput(input("型号"));
+    await page.onSearch();
+    page.onHide();
+    assert.equal(page.expiryTimer, null);
+    await page.onShow();
+    assert.equal(queries.at(-1).agentId, agentId);
+    assert.equal(queries.at(-1).keyword, "型号");
+    await page.onAgent(tap(id));
+    assert.equal(page.data.keyword, "");
+    assert.equal(queries.at(-1).agentId, agentId);
+  });
+});

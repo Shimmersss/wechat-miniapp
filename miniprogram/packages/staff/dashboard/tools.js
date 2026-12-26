@@ -20,8 +20,8 @@ const TOOLS = [
   { key: 'shopHome', text: '首页海报', url: ROUTES.SHOP_HOME, perm: PERM.SHARE, roles: ['boss'] },
   { key: 'template', text: '型号模板', url: ROUTES.TEMPLATES, perm: PERM.TEMPLATE_MANAGE },
   { key: 'agentReview', text: '代理审核', url: ROUTES.AGENT_REVIEW, perm: PERM.AGENT_REVIEW },
-  { key: 'agentOrders', text: '代理订单', url: ROUTES.AGENT_ORDERS_ADMIN, perm: [PERM.AGENT_REVIEW, PERM.SALES_CREATE] },
-  { key: 'agentSettle', text: '代理收益', url: ROUTES.AGENT_SETTLEMENT, perm: PERM.AGENT_SETTLE },
+  { key: 'agentOrders', text: '代理订单', url: ROUTES.AGENT_ORDERS_ADMIN, perm: [PERM.AGENT_REVIEW, PERM.SALES_CREATE, PERM.AGENT_SETTLE] },
+  { key: 'agentSettle', text: '代理收益', url: ROUTES.AGENT_SETTLEMENT, perm: [PERM.AGENT_SETTLE, PERM.AGENT_REVIEW] },
   { key: 'staff', text: '员工权限', url: ROUTES.STAFF, perm: PERM.STAFF_MANAGE },
   { key: 'audit', text: '操作日志', url: ROUTES.AUDIT, perm: PERM.AUDIT_VIEW }
 ];

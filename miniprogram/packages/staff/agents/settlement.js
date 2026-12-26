@@ -18,7 +18,7 @@ createPage({
   requireStaff: true,
   permission: [PERM.AGENT_SETTLE, PERM.AGENT_REVIEW],
   data: {
-    filters, statusMap: SETTLEMENT_STATUS, list: [], page: 0, hasMore: false, counts: {}, total: null,
+    filters, placeholder: '代理姓名或订单尾号', statusMap: SETTLEMENT_STATUS, list: [], page: 0, hasMore: false, counts: {}, total: null,
     status: 'pending', keyword: '', draft: '', agentId: '', agentName: '', orderId: '', orderNo: '',
     summary: null, dark: false, canSettle: false, canOrder: false, loading: true, saving: false,
     error: '', notice: '', sheet: null, previewing: false, checking: false, receipt: null, ...ledger.selection({}, [])
@@ -103,12 +103,24 @@ createPage({
     wx.hideKeyboard();
     return this.search({ keyword: this.data.draft.trim(), counts: {}, summary: null });
   },
-  onAllAgents() {
+  onReset() {
     return this.search({ keyword: '', draft: '', agentId: '', orderId: '', orderNo: '', agentName: '', counts: {}, summary: null });
   },
   onAgent(e) {
     const row = this.data.list.find(item => item.id === e.currentTarget.dataset.id);
     if (row) return this.search({ agentId: row.agentId, agentName: row.agentName, orderId: '', draft: '', keyword: '', counts: {}, summary: null });
+  },
+  onSource(e) {
+    if (this.busy()) return;
+    const item = this.data.list.find(row => row.id === e.currentTarget.dataset.id);
+    if (!item?.orderId) return;
+    if (this.data.orderId) {
+      const stack = getCurrentPages();
+      const last = stack[stack.length - 2];
+      if (last && '/' + last.route === ROUTES.AGENT_ORDERS_ADMIN && last.data.list.some(row => row.id === item.orderId))
+        return this.$back();
+    }
+    return this.$go(ROUTES.AGENT_ORDERS_ADMIN, { orderId: item.orderId });
   },
   onOrder(e) {
     if (!this.data.canOrder || this.busy()) return;

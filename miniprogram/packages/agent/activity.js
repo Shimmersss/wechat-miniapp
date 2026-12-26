@@ -6,19 +6,7 @@ const theme = require('../../utils/theme');
 
 const PAGE_SIZE = 20;
 const isOrderId = id => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
-const shortNo = id => String(id || '').replace(/-/g, '').slice(-8).toUpperCase();
-
-function orderRow(item) {
-  const reversed = item.earningStatus === 'reversed';
-  const hint = item.reversalStatus === 'settled' ? '退货已抵扣'
-    : item.reversalStatus === 'pending' ? '退货待抵扣'
-      : reversed ? '退货已冲回' : SETTLEMENT_STATUS[item.earningStatus]?.label || '查看收益';
-  return {
-    ...item, shortNo: shortNo(item.id), hint,
-    specs: [item.storage, item.ram && '运行内存 ' + item.ram].filter(Boolean).join(' · '),
-    createdText: storeTime(item.createdAt), lockText: storeTime(item.lockExpiresAt, 'MM-DD HH:mm')
-  };
-}
+const { shortNo, orderRow, expiryDelay } = require('../../utils/agent-order');
 
 function earningRow(item) {
   const reversal = item.kind === 'reversal';
@@ -117,10 +105,8 @@ function activity(income) {
       }
     },
     refreshAtExpiry(list, serverTime) {
-      const deadlines = list.filter(row => row.status === 'locked').map(row => Date.parse(row.lockExpiresAt)).filter(Number.isFinite);
-      const now = Date.parse(serverTime);
-      if (!deadlines.length || !Number.isFinite(now)) return;
-      const delay = Math.max(5000, Math.min(...deadlines) - now + 1000);
+      const delay = expiryDelay(list, serverTime);
+      if (delay === null) return;
       this.expiryTimer = setTimeout(() => {
         if (this.__visible && this.__authOk) this.load(true);
       }, delay);
