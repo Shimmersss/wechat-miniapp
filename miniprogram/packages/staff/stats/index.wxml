@@ -1,6 +1,6 @@
 <import src="../sales/unit-item.wxml" />
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container has-staff-tabbar">
  <view class="chips mb"><view wx:for="{{ranges}}" wx:key="value" class="chip {{range === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onRangeTap">{{item.label}}</view></view>
  <view class="row gap-sm mb">

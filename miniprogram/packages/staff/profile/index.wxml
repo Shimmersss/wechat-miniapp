@@ -1,4 +1,4 @@
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container has-staff-tabbar">
   <view class="card row">
     <view>

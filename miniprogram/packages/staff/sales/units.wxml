@@ -1,6 +1,6 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <import src="./unit-item.wxml" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
   <view class="chips mb">
     <view class="chip {{mode === 'sold' ? 'active' : ''}}" data-mode="sold" bindtap="onMode">已售设备</view>

@@ -40,7 +40,7 @@ createPage({
     wx.showModal({
       title: '退出登录',
       content: '退出后需重新验证才能进入经营端',
-      success: (res) => res.confirm && auth.logout().then(() => wx.reLaunch({ url: ROUTES.MINE }))
+      success: (res) => res.confirm && auth.logout()
     });
   }
 });

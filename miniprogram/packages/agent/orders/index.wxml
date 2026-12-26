@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
   <view class="chips mb"><view wx:for="{{filters}}" wx:key="value" class="chip {{status === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilter">{{item.label}}</view></view>
   <view wx:if="{{error}}" class="notice">{{error}}</view>

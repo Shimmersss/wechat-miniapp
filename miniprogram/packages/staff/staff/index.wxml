@@ -1,4 +1,4 @@
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
   <view class="actions mb">
     <view class="action" bindtap="onCreate"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/plus.svg" /></view><text>新增员工</text></view>

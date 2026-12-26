@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container dashboard {{editing ? '' : 'has-staff-tabbar'}}">
   <view class="identity" wx:if="{{!editing}}">
     <view class="identity-left" role="button" aria-label="进入顾客商城" bindtap="onStore">

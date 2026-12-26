@@ -12,7 +12,7 @@ function visibilityLabel(values) {
 }
 module.exports = { contains: contains, typeLabel: typeLabel, visibilityLabel: visibilityLabel };
 </wxs>
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
   <view wx:if="{{error}}" class="notice mb">{{error}}<button wx:if="{{!detail}}" class="btn btn-line btn-sm" bindtap="onRetry">重试</button></view>
   <block wx:if="{{detail}}">

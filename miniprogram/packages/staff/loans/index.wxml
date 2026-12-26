@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
   <view class="grid-2 mb">
     <button class="btn btn-primary" data-type="loan_out" bindtap="onCreate">出借给同行</button>

@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
  <view class="card"><input class="input mb" placeholder="单号、顾客、型号、规格或串码尾号" value="{{keyword}}" data-field="keyword" bindinput="onInput" bindconfirm="onSearch" /><view class="grid-2"><picker mode="date" value="{{from}}" data-field="from" bindchange="onInput"><view class="picker">{{from || '开始日期'}}</view></picker><picker mode="date" value="{{to}}" data-field="to" bindchange="onInput"><view class="picker">{{to || '结束日期'}}</view></picker></view><picker range="{{sellers}}" range-key="name" value="{{sellerIndex}}" bindchange="onSellerChange"><view class="picker mt">{{sellers[sellerIndex].name}}</view></picker><view class="row gap-sm mt"><button class="btn btn-soft btn-sm" bindtap="onSearch">搜索</button><button class="btn btn-line btn-sm" bindtap="onClear">清除筛选</button></view></view>
  <scroll-view scroll-x class="mb"><view class="chips nowrap"><view wx:for="{{filters}}" wx:key="value" class="chip {{activeFilter === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilterTap">{{item.label}}</view></view></scroll-view>

@@ -1,4 +1,4 @@
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
   <view wx:if="{{loading}}" class="notice">正在加载设备标签…</view>
   <view wx:elif="{{error}}" class="card">

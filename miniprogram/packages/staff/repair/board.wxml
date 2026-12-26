@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line mt" bindtap="onSearch">重试</button></view>
  <view wx:if="{{stats}}" class="card"><view class="grid-4"><metric-item label="今日开单" value="{{stats.created}}" /><metric-item label="队列完成率" value="{{f.percent(stats.completionRate,privacy)}}" /><metric-item label="平均完工时长" value="{{f.money(stats.avgHours)}}h" /><metric-item label="维修毛利" value="{{stats.profit !== undefined ? '¥'+f.maskMoney(stats.profit,privacy) : '无权限查看'}}" /></view><view class="tiny muted mt">{{stats.definition}}</view></view>

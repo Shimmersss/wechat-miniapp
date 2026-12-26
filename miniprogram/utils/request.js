@@ -30,9 +30,9 @@ function buildHeaders(extra) {
 }
 
 function handleError(err, showError, authorization) {
-  if (err.code === 401 && authorization === `Bearer ${wx.getStorageSync(storageKeys.token)}`) {
-    wx.removeStorageSync(storageKeys.token);
-    events.emit('auth:expired');
+  if (authorization && authorization === `Bearer ${wx.getStorageSync(storageKeys.token)}`) {
+    if (err.code === 401) events.emit('auth:expired');
+    if (err.code === 403) events.emit('auth:verify');
   }
   if (showError) {
     wx.showToast({ title: err.message || '网络异常，请稍后重试', icon: 'none' });
@@ -77,10 +77,10 @@ function request(options) {
       }
       return result;
     } catch (err) {
-      const invalidSession = err.code === 401;
-      const sessionUnavailable = err.code === 503 && err.message === '会话服务暂不可用';
-      if (!optionalSession || !headers.Authorization || (!invalidSession && !sessionUnavailable)) throw err;
-      if (invalidSession) handleError(err, false, authorization);
+      // 仅当前会话已失效的公开读取允许重试。短时故障不能把同行切换到零售报价。
+      if (!optionalSession || method !== 'GET' || err.code !== 401 || !authorization ||
+          authorization !== `Bearer ${wx.getStorageSync(storageKeys.token)}`) throw err;
+      handleError(err, false, authorization);
       authorization = undefined;
       const { Authorization, ...guestHeaders } = headers;
       return send(guestHeaders);

@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
  <view wx:if="{{error}}" class="notice">{{error}}<button wx:if="{{!pending && !editor}}" class="btn btn-line mt" bindtap="onSearch">重试加载</button></view>
  <view class="row gap-sm mb"><input class="input flex-1" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" placeholder="配件名称 / SKU" disabled="{{saving || confirming || pending || editor}}"/><button class="btn btn-line" bindtap="onSearch" disabled="{{saving || confirming || pending || editor}}">查找</button></view>

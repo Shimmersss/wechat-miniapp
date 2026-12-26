@@ -12,13 +12,18 @@ const { ROLE_PERMISSIONS } = require('../constants/roles');
 const { storageKeys } = config;
 let loginPromise = null;
 let sessionRevision = 0;
+let activeCheck;
+let lastCheck = 0;
 
 function getCachedUser() {
-  return wx.getStorageSync(storageKeys.user) || null;
+  return wx.getStorageSync(storageKeys.token) && wx.getStorageSync(storageKeys.user) || null;
 }
 
 function saveSession({ token, user }) {
-  if (token) wx.setStorageSync(storageKeys.token, token);
+  if (token) {
+    lastCheck = Date.now();
+    wx.setStorageSync(storageKeys.token, token);
+  }
   if (user) {
     // 服务端未下发 permissions 时回落到默认角色权限，仅用于显示入口
     if (!user.permissions) user.permissions = ROLE_PERMISSIONS[user.role] || [];
@@ -47,18 +52,21 @@ function silentLogin() {
   if (loginPromise) return loginPromise;
   const api = require('../api/index');
   const revision = sessionRevision;
-  loginPromise = wxCode()
+  const operation = wxCode()
     .then((code) => api.auth.wxLogin({ code }))
-    .then((session) => revision === sessionRevision ? saveSession(session) : getCachedUser())
-    .finally(() => {
-      loginPromise = null;
-    });
-  return loginPromise;
+    .then((session) => {
+      if (revision !== sessionRevision) throw new Error('登录状态已变化，请重试');
+      return saveSession(session);
+    })
+    .finally(() => { if (loginPromise === operation) loginPromise = null; });
+  loginPromise = operation;
+  return operation;
 }
 
 /** 员工凭已绑定的微信身份登录。 */
 async function staffLogin() {
   const revision = ++sessionRevision;
+  loginPromise = null;
   const api = require('../api/index');
   const code = await wxCode();
   const session = await api.auth.staffWechatLogin({ code });
@@ -84,28 +92,43 @@ async function refreshMe() {
   return saveSession({ user });
 }
 
-function logout() {
-  const revision = ++sessionRevision;
-  const api = require('../api/index');
-  return api.auth
-    .logout()
-    .catch(() => null)
-    .then(() => {
-      if (revision !== sessionRevision) return;
-      wx.removeStorageSync(storageKeys.token);
-      wx.removeStorageSync(storageKeys.user);
-      const app = getApp();
-      if (app) app.globalData.user = null;
-      events.emit('auth:changed', null);
-    });
-}
-
-events.on('auth:expired', () => {
+function endSession(reason) {
   sessionRevision += 1;
+  lastCheck = 0;
+  activeCheck = null;
+  loginPromise = null;
+  wx.removeStorageSync(storageKeys.token);
   wx.removeStorageSync(storageKeys.user);
   const app = getApp();
   if (app) app.globalData.user = null;
-  events.emit('auth:changed', null);
-});
+  events.emit('auth:changed', null, reason);
+}
 
-module.exports = { getCachedUser, silentLogin, ensureWechatSession, staffLogin, refreshMe, logout, saveSession };
+function logout() {
+  // 请求已捕获当前令牌。本地立即撤下受限页面，迟到的响应不能注销新会话。
+  const result = require('../api/index').auth.logout().then(() => true, () => false);
+  endSession('logout');
+  return result;
+}
+
+/** 仅复核现有会话，绝不在经营端自动切换到顾客身份。 */
+function verifySession(force = false) {
+  const token = wx.getStorageSync(storageKeys.token);
+  if (!token) return Promise.resolve(null);
+  if (activeCheck?.token === token) return activeCheck.promise;
+  if (!force && Date.now() - lastCheck < 60000) return Promise.resolve(getCachedUser());
+  const check = activeCheck = { token };
+  const revision = sessionRevision;
+  check.promise = require('../api/index').auth.me().then(user => {
+    if (revision !== sessionRevision || token !== wx.getStorageSync(storageKeys.token)) return null;
+    lastCheck = Date.now();
+    if (JSON.stringify(user) !== JSON.stringify(getCachedUser())) saveSession({ user });
+    return user;
+  }).finally(() => { if (activeCheck === check) activeCheck = null; });
+  return check.promise;
+}
+
+events.on('auth:expired', () => endSession('expired'));
+events.on('auth:verify', () => verifySession(true).catch(() => null));
+
+module.exports = { getCachedUser, silentLogin, ensureWechatSession, staffLogin, refreshMe, verifySession, logout, saveSession };

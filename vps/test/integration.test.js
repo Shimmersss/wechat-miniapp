@@ -132,6 +132,21 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.notEqual(grants.rows[0].can_migrate, true);
   });
 
+  await t.test("员工变更在原会话立即生效，注销不影响同微信的独立顾客会话", async () => {
+    const staff = await session({ role: "sales" });
+    const current = () => call("GET", "/auth/me", {}, staff.token);
+    const before = await current();
+    assert.ok(before.permissions.includes("sales:create"));
+    await owner.query("UPDATE staff SET role_key='warehouse' WHERE user_id=$1", [staff.user.id]);
+    const after = await current();
+    assert.equal(after.role, "warehouse");
+    assert.ok(!after.permissions.includes("sales:create"));
+    assert.equal(after.id, before.id);
+    await call("POST", "/auth/logout", {}, staff.token);
+    await call("GET", "/auth/me", {}, staff.token, 401);
+    assert.equal((await call("GET", "/auth/me", {}, staff.customerToken)).role, "customer");
+  });
+
   async function upload(bytes, scope, options = {}) {
     const intent = await call("POST", "/files/upload-intent", {
       size: bytes.length, scope, requestKey: randomUUID(), ...options,

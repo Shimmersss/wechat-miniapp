@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container stock {{picking ? 'picking' : 'has-staff-tabbar'}}">
   <block wx:if="{{!picking}}">
     <view class="overview {{wide && !privacy ? 'wide' : ''}}">

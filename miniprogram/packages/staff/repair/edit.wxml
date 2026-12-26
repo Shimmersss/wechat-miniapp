@@ -1,5 +1,5 @@
 <wxs src="../../../utils/filters.wxs" module="f" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
  <view wx:if="{{error}}" class="notice">{{error}}</view>
  <view wx:if="{{result}}" class="card"><view class="h2">维修单已保存</view><view class="mt">{{result.no}}</view><button class="btn btn-primary mt" bindtap="onDetail">查看维修单</button></view>

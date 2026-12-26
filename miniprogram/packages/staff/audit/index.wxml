@@ -1,4 +1,4 @@
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
   <view class="card filters">
     <picker range="{{actionLabels}}" value="{{actionIndex}}" bindchange="onAction"><view class="picker">{{actionLabels[actionIndex]}}</view></picker>

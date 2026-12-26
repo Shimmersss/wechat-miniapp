@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
   <view wx:if="{{error}}" class="notice">{{error}}<button wx:if="{{id}}" class="btn btn-line btn-sm mt-sm" bindtap="load">重新加载</button></view>
   <view wx:if="{{saved}}" class="card"><view class="h2">采购单已保存</view><view class="small muted mt-sm">{{saved.no}} · {{saved.qty}} 台</view><view class="mt">含运费总额：{{saved.amount !== undefined ? '¥' + f.maskMoney(saved.amount, privacy) : '无权限查看'}}</view><button class="btn btn-primary btn-block mt" bindtap="onOpenSaved">查看采购单 / 绑定运单</button></view>

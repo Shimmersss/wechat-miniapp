@@ -1,4 +1,4 @@
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container inbound">
   <view class="mode-tabs"><button class="{{!batch ? 'active' : ''}}" data-mode="single" bindtap="onSwitchMode" disabled="{{submitting}}">单台入库</button><button class="{{batch ? 'active' : ''}}" data-mode="batch" bindtap="onSwitchMode" disabled="{{submitting}}">批量入库</button></view>
   <view wx:if="{{hasDraft}}" class="card row">

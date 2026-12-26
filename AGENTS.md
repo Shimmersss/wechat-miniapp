@@ -106,7 +106,7 @@ miniprogram/
 - 所有页面用 `createPage({...})`（`utils/page.js`），不要直接调用 `Page()`。
 - 每个页面的 WXML 用 `<theme-shell>` 包住全部内容，否则主题变量不生效。
 - 工作台工具集中在 `staff/dashboard/tools.js`，图标放同目录 `tools/<key>.svg`。常用工具布局按账号存本机（`storageKeys.workbenchTools`），入口显示仍以权限点为准。
-- 员工页加 `requireStaff: true` + `permission: PERM.xxx`；代理页加 `requireAgent: true`。
+- 员工页加 `requireStaff: true` + `permission: PERM.xxx`；代理页加 `requireAgent: true`。受限页面最外层使用 `<theme-shell wx:if="{{!accessBlocked}}">`，身份或权限变更时由页面工厂撤下内容、清理轮询并负责跳转。
 - 跳转用 `ROUTES` 常量 + `this.$go(path, query)`；WXML 里可用 `bindtap="onNavigate" data-url="..."`。
 - 员工端一级页（工作台/库存/收银/报表/我的）底部放 `<staff-tabbar active="..." />`，容器加 `has-staff-tabbar`。
 - 正式版页面只展示可用入口和真实业务状态，不放测试角色、测试数据或功能占位提示。

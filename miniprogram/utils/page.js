@@ -16,13 +16,46 @@ const router = require('./router');
 const track = require('./track');
 const theme = require('./theme');
 const events = require('./events');
-const { isStaff, isAgent, can } = require('./permission');
+const { isStaff, isAgent, can, accessKey } = require('./permission');
+const { PERM } = require('../constants/roles');
+
+function stopCheck(page) {
+  clearInterval(page.__sessionTimer);
+  clearTimeout(page.__redirectTimer);
+}
+
+// 栈底页立即撤下视图，只有栈顶页负责跳转。转场中的页面等 onReady。
+function exitWhenActive(page, delay = 0) {
+  if (!page.__guardRedirect || !page.__ready || !page.__visible) return;
+  clearTimeout(page.__redirectTimer);
+  page.__redirectTimer = setTimeout(() => {
+    const stack = getCurrentPages();
+    if (page.__visible && stack[stack.length - 1] === page) page.__guardRedirect();
+  }, delay);
+}
+
+function blockAccess(page, requireStaff, reason) {
+  if (!page.__authOk) return;
+  page.__authOk = false;
+  stopCheck(page);
+  page.setData({ accessBlocked: true, user: null, privacy: true });
+  page.__guardRedirect = () => {
+    const user = auth.getCachedUser();
+    const { MINE, LOGIN, AGENT_LANDING, DASHBOARD, STAFF_PROFILE } = router.ROUTES;
+    if (reason === 'logout' && !user) return router.relaunch(MINE);
+    if (!requireStaff) return router.relaunch(AGENT_LANDING);
+    if (!isStaff(user)) return router.relaunch(LOGIN);
+    router.relaunch(can(user, PERM.DASHBOARD_VIEW) ? DASHBOARD : STAFF_PROFILE);
+  };
+  exitWhenActive(page);
+}
 
 function createPage(options) {
   const { requireStaff = false, requireAgent = false, permission = null, trackView = true, ...pageOptions } = options;
-  const { onLoad, onReady, onShow, onUnload } = pageOptions;
+  const { onLoad, onReady, onShow, onHide, onUnload } = pageOptions;
+  const protectedPage = !!(requireStaff || requireAgent || permission);
 
-  pageOptions.data = { user: null, privacy: false, brand: config.brand, ...(pageOptions.data || {}) };
+  pageOptions.data = { user: null, privacy: false, brand: config.brand, ...(pageOptions.data || {}), accessBlocked: protectedPage };
 
   pageOptions.onLoad = function (query) {
     const user = auth.getCachedUser();
@@ -40,18 +73,21 @@ function createPage(options) {
       wx.showModal({ title: '无权限', content: '当前账号没有该功能的权限，请联系管理员开通。', showCancel: false, complete: () => router.back() });
       return;
     }
-    this.__authOk = true;
-    this.__offAuth = events.on('auth:changed', (u) => this.setData({ user: u }));
-    this.setData({ user, privacy: getApp().globalData.privacy });
-    if (onLoad) onLoad.call(this, query);
+    this.__initialized = this.__authOk = true;
+    this.__access = accessKey(user);
+    this.__offAuth = events.on('auth:changed', (u, reason) => {
+      if (!this.__authOk) return;
+      if (protectedPage && accessKey(u) !== this.__access) return blockAccess(this, requireStaff, reason);
+      this.setData({ user: u });
+      if (pageOptions.onUserChanged) pageOptions.onUserChanged.call(this, u, reason);
+    });
+    this.setData({ user, privacy: getApp().globalData.privacy, accessBlocked: false });
+    if (onLoad) return onLoad.call(this, query);
   };
 
   pageOptions.onReady = function () {
-    if (this.__guardRedirect) {
-      // 等页面转场动画结束再跳，否则跳 tabBar 页会被挂起约 10 秒
-      setTimeout(this.__guardRedirect, 400);
-      return;
-    }
+    this.__ready = true;
+    if (this.__guardRedirect) return exitWhenActive(this, 400);
     if (this.__authOk && onReady) onReady.call(this);
   };
 
@@ -61,20 +97,45 @@ function createPage(options) {
     // 顾客端自定义 tabBar：每次显示时按当前路由同步选中项
     const tabBar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
     if (tabBar && tabBar.sync) tabBar.sync(this.route);
-    if (!this.__authOk) return;
+    this.__visible = true;
+    if (!this.__authOk) return exitWhenActive(this);
+    if (protectedPage) {
+      if (this.__access !== accessKey(auth.getCachedUser())) return blockAccess(this, requireStaff);
+      const check = () => auth.verifySession().catch(() => null);
+      clearInterval(this.__sessionTimer);
+      this.__sessionTimer = setInterval(check, 90000);
+      check();
+    }
     const privacy = getApp().globalData.privacy;
     if (privacy !== this.data.privacy) this.setData({ privacy });
     if (trackView) track.pageView(this.route, this.trackExtra ? this.trackExtra() : undefined);
-    if (onShow) onShow.call(this);
+    if (onShow) return onShow.call(this);
   };
 
-  pageOptions.onUnload = function () {
-    if (this.__offAuth) this.__offAuth();
-    if (onUnload) onUnload.call(this);
+  pageOptions.onHide = function () {
+    this.__visible = false;
+    stopCheck(this);
+    if (this.__initialized && onHide) return onHide.call(this);
   };
+  pageOptions.onUnload = function () {
+    this.__visible = this.__authOk = false;
+    stopCheck(this);
+    if (this.__offAuth) this.__offAuth();
+    if (this.__initialized && onUnload) return onUnload.call(this);
+  };
+
+  if (protectedPage) {
+    for (const key of ['onPullDownRefresh', 'onReachBottom']) {
+      const handler = pageOptions[key];
+      if (handler) pageOptions[key] = function (...args) {
+        if (this.__authOk) return handler.apply(this, args);
+        if (key === 'onPullDownRefresh') wx.stopPullDownRefresh();
+      };
+    }
+  }
 
   pageOptions.$go = function (path, query) {
-    return router.go(path, query);
+    if (this.__authOk) return router.go(path, query);
   };
   pageOptions.$back = function () {
     return router.back();
@@ -85,7 +146,7 @@ function createPage(options) {
   /** WXML 中 bindtap="onNavigate" data-url="/packages/..." 直接跳转 */
   pageOptions.onNavigate = function (e) {
     const { url } = e.currentTarget.dataset;
-    if (url) router.go(url);
+    if (url && this.__authOk) router.go(url);
   };
   pageOptions.togglePrivacy = function () {
     const next = !this.data.privacy;

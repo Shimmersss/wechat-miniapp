@@ -1,5 +1,5 @@
 <wxs src="../../../utils/filters.wxs" module="f" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
 <view class="container">
  <view class="segmented mb"><view wx:for="{{audiences}}" wx:key="value" class="seg {{active === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onAudienceTap">{{item.label}}</view></view>
  <view class="card"><view class="h3">选择现货 · 最多50台</view><input class="input mt" placeholder="型号 / 完整IMEI / 设备编号" value="{{keyword}}" bindinput="onKeyword" bindconfirm="search" /><view class="row gap-sm mt"><button class="btn btn-line" bindtap="onScan">扫码查找</button><button class="btn btn-primary" loading="{{searching}}" bindtap="search">查找现货</button></view><view wx:for="{{results}}" wx:key="id" class="list-item"><view><view>{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></view><view class="tiny muted">{{item.color}} · {{f.code(item)}}</view></view><button class="btn btn-line btn-sm" data-id="{{item.id}}" bindtap="onAdd">加入</button></view></view>

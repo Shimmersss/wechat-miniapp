@@ -1,6 +1,6 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <import src="./pending.wxml" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
   <view class="container">
     <view wx:if="{{error}}" class="sales-error">{{error}}<button wx:if="{{!editor && !pending}}" class="btn btn-line btn-sm mt" bindtap="load">重新加载</button></view>
     <view wx:if="{{note}}" class="notice">{{note}}</view>

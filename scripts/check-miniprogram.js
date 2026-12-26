@@ -29,7 +29,10 @@ function markup(file, parents = []) {
 for (const file of pages) {
   assert.ok(routes.has(file), "路径常量缺少 " + file);
   for (const ext of ["js", "wxml", "json"]) assert.ok(files.includes(file + "." + ext), "页面文件缺失 " + file + "." + ext);
-  assert.ok(/<theme-shell[\s>]/.test(markup(file + ".wxml")), file + " 未使用主题外壳");
+  const content = markup(file + ".wxml");
+  assert.ok(/<theme-shell[\s>]/.test(content), file + " 未使用主题外壳");
+  if (file.startsWith("packages/staff/") || (file.startsWith("packages/agent/") && !file.includes("/apply/")))
+    assert.ok(content.includes('<theme-shell wx:if="{{!accessBlocked}}">'), file + " 受限页面必须在身份变化后撤下内容");
   assert.ok(/\bcreatePage\s*\(/.test(source(file + ".js")), file + " 未使用页面工厂");
 }
 for (const file of paths("js")) new vm.Script(source(file), { filename: file });

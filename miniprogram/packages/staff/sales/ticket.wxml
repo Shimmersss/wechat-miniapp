@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell wx:if="{{!accessBlocked}}">
   <view class="container">
     <view wx:if="{{loading}}" class="small muted">读取成交快照…</view>
     <view wx:if="{{error}}" class="sales-error">{{error}}<button class="btn btn-soft btn-sm mt" bindtap="load">重新加载</button></view>
