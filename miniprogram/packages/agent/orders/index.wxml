@@ -1,16 +1,93 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view class="chips mb"><view wx:for="{{filters}}" wx:key="value" class="chip {{status === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilter">{{item.label}}</view></view>
-  <view wx:if="{{error}}" class="notice">{{error}}</view>
-  <view wx:for="{{list}}" wx:key="id" class="card">
-    <view class="row"><text class="h3 ellipsis flex-1">{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></text><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-    <view class="row mt-sm"><text class="small muted">顾客 {{item.customerName}} · {{item.customerPhone}}</text><price-tag value="{{item.sharePrice}}" size="sm" /></view>
-    <view class="row mt-sm">
-      <text class="tiny muted">{{item.createdText}}</text>
-      <text class="tiny {{item.status === 'sold' ? 'earn' : 'muted'}}">{{item.status === 'locked' ? '锁定至 ' + item.lockText : item.status === 'sold' ? '收益 +¥' + item.markup : item.releaseReason}}</text>
+<view class="container records">
+  <view wx:if="{{income && !orderId}}" class="account">
+    <image class="wave" src="/assets/account/wave.svg" aria-hidden="{{true}}" />
+    <view class="balance-title row">
+      <view class="switch" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}">
+        <text>{{summary.pendingAmount < 0 && !privacy ? '待抵扣金额' : '待转账收益'}}</text>
+        <image src="/assets/icons/{{privacy ? 'eye-off-white' : 'eye-white'}}.svg" />
+      </view>
+      <text class="caption">按单记账 · 线下转账</text>
+    </view>
+    <view class="balance num {{summary.pendingAmount >= 10000000 || summary.pendingAmount <= -10000000 ? 'compact' : ''}}">
+      <text>¥</text>{{summary ? f.maskMoney(summary.pendingAmount < 0 ? -summary.pendingAmount : summary.pendingAmount, privacy, 2) : '—'}}
+    </view>
+    <view class="caption">{{summary.pendingAmount < 0 && !privacy ? '退货抵扣超过当前收益，余额将从后续收益中扣除。' : '已计入退货抵扣，未转账的退货直接冲回。'}}</view>
+    <view class="cumulative row"><text>已转账净额</text><text class="num">¥{{summary ? f.maskMoney(summary.settledAmount, privacy, 2) : '—'}}</text></view>
+  </view>
+
+  <view wx:if="{{orderId}}" class="scope row">
+    <view>订单尾号 <text class="num">{{shortNo}}</text></view>
+    <view class="link" bindtap="onAll" aria-role="button">查看全部{{income ? '收益' : '订单'}}</view>
+  </view>
+  <view class="sticky">
+    <view class="states" aria-role="tablist">
+      <view class="tab {{item.value === status ? 'selected' : ''}}" wx:for="{{filters}}" wx:key="value"
+        bindtap="onFilter" data-value="{{item.value}}" aria-role="tab" aria-selected="{{item.value === status}}">
+        <text class="count num">{{counts ? counts[item.value || 'all'] || 0 : '—'}}</text>
+        <text>{{item.label}}</text>
+      </view>
+    </view>
+    <view class="tips row">
+      <view>{{loading ? '正在核对记录…' : error ? '本次更新失败' : '共 ' + total + ' 笔 · 北京时间'}}</view>
+      <view class="link" bindtap="togglePrivacy" aria-role="button">{{privacy ? '显示金额' : '隐藏金额'}}</view>
     </view>
   </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="还没有通过你的链接下的订单" />
+  <view wx:if="{{error}}" class="problem row" aria-role="alert">
+    <text class="flex-1">{{error}}</text>
+    <button class="btn btn-sm btn-line" bindtap="onRetry">重试</button>
+  </view>
+
+  <block wx:if="{{!income}}">
+    <view wx:for="{{list}}" wx:key="id" class="card order">
+      <view class="row">
+        <text class="timestamp num">{{item.createdText}}</text>
+        <status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" />
+      </view>
+      <view class="row description">
+        <view class="flex-1">
+          <view class="device">{{item.name}}</view>
+          <view class="specs" wx:if="{{item.specs}}">{{item.specs}}</view>
+        </view>
+        <view class="right">
+          <view class="device num">¥{{f.maskMoney(item.sharePrice, privacy)}}</view>
+          <view class="specs">分享价</view>
+        </view>
+      </view>
+      <view class="row customer">
+        <text class="num">{{item.customerName}} {{item.customerPhone}}</text>
+        <text class="num">加价 ¥{{f.maskMoney(item.markup, privacy)}}</text>
+      </view>
+      <view class="bottom row">
+        <text class="serial num">尾号 {{item.shortNo}}</text>
+        <view wx:if="{{item.status === 'locked'}}" class="deadline num">保留至 {{item.lockText}}</view>
+        <view wx:elif="{{item.status === 'sold'}}" class="link" bindtap="onRelated" data-id="{{item.id}}" aria-role="button">
+          {{item.hint}}<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+        </view>
+        <text wx:else class="muted">{{item.releaseReason}}</text>
+      </view>
+    </view>
+  </block>
+  <view wx:elif="{{list.length}}" class="card ledger">
+    <view wx:for="{{list}}" wx:key="id" class="entry" bindtap="onRelated" data-id="{{item.orderId}}" aria-role="button">
+      <view class="row-start gap-sm">
+        <view class="flex-1">
+          <view class="device">{{item.name}}</view>
+          <view class="entry-sub">{{item.kindText}} · 尾号 <text class="num">{{item.shortNo}}</text></view>
+        </view>
+        <view class="right">
+          <view class="figure num {{item.cancelled ? 'cancelled' : item.reversal ? 'negative' : 'positive'}}">{{privacy ? '¥••••' : (item.reversal ? '−' : item.cancelled ? '' : '+') + '¥' + f.money(item.reversal ? -item.amount : item.amount, 2)}}</view>
+          <view class="entry-sub">{{item.statusText}}</view>
+        </view>
+        <image class="arrow" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+      </view>
+      <view class="posted num"><text>入账 {{item.createdText}}</text><text wx:if="{{item.settledText}}">{{item.reversal ? '抵扣' : '转账'}} {{item.settledText}}</text></view>
+    </view>
+  </view>
+  <empty-state wx:if="{{!list.length && !loading && !error}}"
+    text="{{status ? '没有符合当前状态的记录' : orderId ? '未找到关联记录' : income ? '成交后，收益会逐笔显示在这里' : '顾客从你的分享下单后，订单会出现在这里'}}"
+    action-text="{{status || orderId ? '查看全部' : '刷新记录'}}" bind:action="onAll" />
+  <view wx:elif="{{!error && (loading || !hasMore)}}" class="end">{{loading ? '正在加载…' : '已显示全部记录'}}</view>
 </view>
 </theme-shell>

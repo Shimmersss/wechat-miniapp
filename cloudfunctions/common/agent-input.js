@@ -51,6 +51,11 @@ function prepare(a, input, params, user, headers) {
     d.inviteCode = text(d.inviteCode, "邀请码", 8, true).toUpperCase();
     if (!isPhone(d.phone)) fail(400, "请填写11位手机号");
   }
+  if (a === "orders" || a === "commissions") {
+    allowed(["page", "pageSize", "status", "orderId"]);
+    if (d.pageSize > 100) fail(400, "每页最多100笔");
+    if (d.orderId) d.orderId = uuid(d.orderId);
+  }
   if (a === "units") {
     allowed(["keyword", "page", "pageSize", "filter", "unitId"]);
     if (d.pageSize > 100) fail(400, "每页最多100台");

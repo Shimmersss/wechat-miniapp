@@ -86,6 +86,10 @@ exports.main = require("./shared/startup-timing")(
         )
           fail(429, "请求频繁，请稍后再试");
         const { d, p } = prepare(a, ctx.data, ctx.params, u, ctx.headers);
+        if (a === "orders" || a === "commissions") {
+          const result = await rpc("api_agent_activity", { p_user: u, p_action: a, p_query: d });
+          return { ...view(a, result, u, d), counts: result.counts, serverTime: result.serverTime };
+        }
         if (a === "units" || a === "quote" || a === "markup")
           return require("./inventory").inventory(a, ctx, u, p, d);
         const lockMinutes = Number(process.env.AGENT_LOCK_MINUTES || 30),

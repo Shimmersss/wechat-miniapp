@@ -3,8 +3,8 @@ const { withBrand } = require("./brand");
 const finance = (u) =>
   u?.permissions?.some((p) => ["agent:review", "agent:settle"].includes(p));
 const maskName = (n) =>
-  n ? n.slice(0, 1) + "*".repeat(Math.max(1, n.length - 1)) : "";
-const maskPhone = (n) => (n ? n.slice(0, 3) + "****" + n.slice(-4) : "");
+  n ? Array.from(n)[0] + "*".repeat(Math.min(3, Math.max(1, Array.from(n).length - 1))) : "";
+const maskPhone = (n) => (/^1\d{10}$/.test(n) ? n.slice(0, 3) + "****" + n.slice(-4) : "");
 const me = (r) =>
   !r
     ? { status: "none" }
@@ -56,6 +56,13 @@ function unit(r) {
     priceVersion: r.price_version,
   };
 }
+function releaseReason(r) {
+  if (r.lock_status !== "released") return "";
+  if (r.release_reason === "下单锁定到期自动释放") return "超过保留时间";
+  if (r.release_reason === "顾客取消代理订单") return "顾客已取消";
+  if (r.request_status === "closed") return "门店已关闭订单";
+  return "设备已释放";
+}
 function order(r, internal, u) {
   const v = {
     id: r.request_id,
@@ -69,7 +76,10 @@ function order(r, internal, u) {
     sharePrice: Number(r.share_price),
     ...(!internal || finance(u) ? { markup: Number(r.markup) } : {}),
     lockExpiresAt: r.lock_expires_at,
-    releaseReason: r.release_reason || "",
+    releaseReason: internal ? r.release_reason || "" : releaseReason(r),
+    ...(!internal && r.lock_status === "sold"
+      ? { earningStatus: r.earning_status || null, reversalStatus: r.reversal_status || null }
+      : {}),
     createdAt: r.created_at,
     customerName: internal ? r.customer_name : maskName(r.customer_name),
     customerPhone: internal ? r.customer_phone : maskPhone(r.customer_phone),

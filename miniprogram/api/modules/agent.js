@@ -19,10 +19,10 @@ module.exports = {
   setMarkup: (unitId, data, revision, reason) => http.put(`/agent/units/${unitId}/markup`, data, {
     header: { 'If-Match': '"' + revision + '"', 'X-Action-Reason': encodeURIComponent(reason) }, showError: false
   }),
-  /** 代理链接下的订单 { status?: locked|sold|released } → 分页；顾客姓名电话已脱敏 */
-  orders: (params) => http.get('/agent/orders', params),
-  /** 收益记录 { status?: pending|settled|reversed } → 分页 + summary{ pendingAmount, settledAmount }；冲回记录金额为负 */
-  commissions: (params) => http.get('/agent/commissions', params),
+  /** 代理链接下的订单 { status?, orderId?, page, pageSize } → 分页、各状态数量、服务器时间；顾客姓名电话已脱敏 */
+  orders: (params) => http.get('/agent/orders', params, { showError: false }),
+  /** 收益记录 { status?, orderId?, page, pageSize } → 分页和各状态数量，未指定订单时含账户汇总，冲回为负 */
+  commissions: (params) => http.get('/agent/commissions', params, { showError: false }),
   /** 邀请码与直属代理（首期一级） → { inviteCode, members:[{ name, status, appliedAt }] } */
   invite: () => http.get('/agent/invite')
 };
