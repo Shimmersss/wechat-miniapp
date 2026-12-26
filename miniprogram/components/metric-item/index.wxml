@@ -1,5 +1,5 @@
 <view class="metric {{dark ? 'dark' : ''}} {{align}}">
   <view class="label">{{label}}</view>
-  <view class="value {{highlight ? 'hl' : ''}} {{value === '无权限查看' ? 'na' : ''}}">{{value === undefined || value === null || value === '' ? '--' : value}}</view>
+  <view class="value {{value.length > 11 ? 'extended' : value.length > 7 ? 'compact' : ''}} {{highlight ? 'hl' : ''}} {{value === '无权限查看' ? 'na' : ''}}">{{value === undefined || value === null || value === '' ? '--' : value}}</view>
   <view wx:if="{{hint}}" class="hint">{{hint}}</view>
 </view>

@@ -13,7 +13,7 @@ const { EMPTY_FILTERS, PRICE_RANGES, BATTERY_OPTIONS, toQuery, priceError, filte
 const { findBrandEntry, brandRank } = require('../../constants/shop-brands');
 
 Component({
-  properties: { value: { type: Object, value: EMPTY_FILTERS } },
+  properties: { compact: { type: Boolean, value: false }, value: { type: Object, value: EMPTY_FILTERS } },
 
   data: {
     open: '', // grade | price | battery | drawer

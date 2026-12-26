@@ -1,36 +1,18 @@
-/* 商品卡：白卡 + 商品图放凹槽里，成色标签作凹槽。 */
-.card {
-  background: var(--c-surface);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  box-shadow: var(--e1);
-}
-.cover {
-  width: 100%;
-  height: 320rpx;
-  background: var(--c-well);
-  display: block;
-}
-.body { padding: 22rpx 24rpx 26rpx; }
-.name {
-  font-size: 30rpx; font-weight: 800; letter-spacing: -0.4rpx;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-}
-.spec {
-  font-size: 24rpx; color: var(--c-muted); margin-top: 8rpx;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-}
-.foot { display: flex; align-items: center; justify-content: space-between; margin-top: 18rpx; }
-.grade {
-  font-size: 22rpx; font-weight: 600; padding: 4rpx 14rpx;
-  border-radius: 999rpx; background: var(--c-well); color: var(--c-ink-2);
-  box-shadow: inset 0 1rpx 2rpx var(--c-hair);
-}
-
-/* 无实拍图：入口配图占位，避免空白灰块 */
-.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8rpx; }
-.placeholder-img { width: 168rpx; height: 168rpx; opacity: 0.9; }
-.placeholder-text { font-size: 22rpx; color: var(--c-muted); }
-
-.info-tags { display: flex; gap: 8rpx; overflow: hidden; white-space: nowrap; margin: 12rpx 0; }
-.info-tags text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 20rpx; color: var(--c-ink-2); background: var(--c-bg); border-radius: var(--radius-sm); padding: 4rpx 8rpx; }
+.product { overflow: hidden; background: var(--c-surface); border-radius: var(--radius); box-shadow: var(--e1); }
+.pressed { opacity: .82; }
+.media { position: relative; }
+.cover { display: block; width: 100%; height: 276rpx; background: var(--c-well); }
+.placeholder { display: flex; flex-direction: column; justify-content: center; align-items: center; color: var(--c-muted); font-size: 24rpx; gap: 14rpx; }
+.placeholder-img { width: 122rpx; height: 122rpx; opacity: .65; }
+.grade, .remaining { position: absolute; padding: 3rpx 12rpx; border-radius: var(--radius-xs); font-size: 22rpx; font-weight: 650; line-height: 32rpx; }
+.grade { left: 14rpx; top: 14rpx; color: var(--c-photo-text); background: var(--c-photo-label); }
+.remaining { right: 14rpx; bottom: 14rpx; color: var(--c-inverse); background: var(--c-photo-overlay); }
+.content { padding: 18rpx 20rpx 19rpx; }
+.name { color: var(--c-ink); font-size: 30rpx; font-weight: 730; letter-spacing: -.25rpx; line-height: 39rpx; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.spec, .foot, .battery { display: flex; align-items: center; }
+.spec { margin-top: 6rpx; font-size: 24rpx; line-height: 34rpx; color: var(--c-muted); gap: 10rpx; }
+.spec-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.battery { margin-left: auto; flex: none; gap: 5rpx; }
+.battery image { width: 30rpx; height: 30rpx; }
+.foot { margin-top: 10rpx; gap: 8rpx; min-height: 52rpx; justify-content: space-between; flex-wrap: wrap; }
+.price-note { font-size: 22rpx; color: var(--c-muted); }

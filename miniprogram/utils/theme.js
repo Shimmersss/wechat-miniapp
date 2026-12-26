@@ -1,5 +1,5 @@
 /**
- * 主题管理：浅色 / 深色 / 跟随系统
+ * 主题管理：浅色 / 深色 / 零售绿
  *
  * 为什么需要这个模块：小程序的 <page> 无法动态加 class，
  * 所以不能用 `page {}` 上的 CSS 变量做主题切换。
@@ -85,8 +85,8 @@ function onChange(fn) {
 function syncNativeChrome(theme) {
   const dark = theme === 'dark';
   const retail = theme === 'retail';
-  const bg = dark ? '#0B0C0F' : retail ? '#F7F8F7' : '#F2F3F5';
-  const fg = dark ? '#F5F6F8' : retail ? '#1C2B20' : '#111215';
+  const bg = dark ? '#0C1418' : retail ? '#F3F6EE' : '#F4F6F6';
+  const fg = dark ? '#F2F8F7' : retail ? '#193523' : '#102328';
 
   try {
     wx.setBackgroundColor({ backgroundColor: bg, backgroundColorTop: bg, backgroundColorBottom: bg });
@@ -102,7 +102,7 @@ function syncNativeChrome(theme) {
 
   try {
     wx.setTabBarStyle({
-      color: dark ? '#828792' : '#9599A1',
+      color: dark ? '#A0B1B6' : '#607076',
       selectedColor: fg,
       backgroundColor: bg,
       borderStyle: dark ? 'black' : 'white'

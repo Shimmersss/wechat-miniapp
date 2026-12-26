@@ -8,7 +8,10 @@ const todoState = require('../../../utils/dashboard-todos');
 const events = require('../../../utils/events');
 
 const { ROW_SIZE } = tools;
-const CELL_RPX = 200; // 编辑网格的行高，与 index.wxss 的 .edit-tool 保持一致
+const { ROUTES } = require('../../../utils/router');
+const { money } = require('../../../utils/format');
+const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+const CELL_RPX = 168; // 编辑网格的行高，与 index.wxss 的 .edit-tool 保持一致
 const DRAG_START = 6; // 手指移动超过这个距离才算拖动，避免点删除时误触发
 
 /** 给编辑网格的工具算出所在格子，位置变化由 CSS 过渡完成动画 */
@@ -22,7 +25,8 @@ createPage({
   permission: PERM.DASHBOARD_VIEW,
   data: {
     roleLabel: '', greeting: '', dateText: '', displayName: '',
-    stats: null, todos: [], todoKinds: 0, badges: {}, loading: false, error: '',
+    stats: null, todos: [], urgent: [], todoKinds: 0, badges: {}, loading: false, error: '',
+    amountSize: '', updatedAt: '', taskCount: 0, stockFocus: false, canViewSales: false, canViewInventory: false,
     pinned: [], more: [], moreOpen: false,
     // 编辑模式：editItems 只增减不换位，顺序记在 this.order，这样格子能平滑移动
     editing: false, editItems: [], editMore: [], editRows: 0,
@@ -31,21 +35,36 @@ createPage({
 
   onLoad() {
     const { user } = this.data;
-    const now = new Date();
     this.tools = tools.allowedTools((perm) => can(user, perm), user.role);
     this.storageKey = `${config.storageKeys.workbenchTools}:${user.id}`;
     this.setData({
       roleLabel: ROLE_LABELS[user.role],
       displayName: user.name || user.nickname || ROLE_LABELS[user.role],
-      greeting: tools.greeting(now.getHours()),
-      dateText: tools.dateText(now),
+      stockFocus: can(user, PERM.INVENTORY_VIEW) && !can(user, [PERM.SALES_CREATE, PERM.REFUND, PERM.STATS_VIEW]),
+      canViewSales: can(user, [PERM.SALES_CREATE, PERM.REFUND, PERM.STATS_VIEW]),
+      canViewInventory: can(user, PERM.INVENTORY_VIEW),
       ...tools.resolveLayout(this.tools, this.readSaved())
     });
   },
 
   onShow() {
-    this.load();
+    this.load(this.day !== today());
   },
+  onRefresh() { if (!this.data.loading) return this.load(true); },
+  onHeroTap() { return this.data.stockFocus ? this.onAvailable() : this.onReport(); },
+  onInventoryStatus(e) {
+    if (this.data.canViewInventory) this.$go(ROUTES.INVENTORY, { status: e.currentTarget.dataset.status });
+  },
+  onReport() { this.$go(ROUTES.STATS); },
+  onDailyOrders() {
+    if (this.data.canViewSales) this.$go(ROUTES.SALES_LIST, { from: this.day, to: this.day });
+    else this.onReport();
+  },
+  onAvailable() {
+    if (this.data.canViewInventory) this.$go(ROUTES.INVENTORY, { status: 'in_stock' });
+    else this.onReport();
+  },
+  onStore() { this.$go(ROUTES.SHOP); },
 
   onPullDownRefresh() {
     this.load(true).finally(() => wx.stopPullDownRefresh());
@@ -55,16 +74,28 @@ createPage({
   updateTodos(stats) {
     const todos = tools.pendingTodos(todoState.withDrafts(stats?.todos, this.data.user));
     events.emit('dashboard:todos', { userId: this.data.user.id, todos: stats?.todos || [] });
-    this.setData({ stats, todos, todoKinds: todos.length, badges: tools.toolBadges(todos) });
+    const length = money(stats?.sales?.amount, 2).length;
+    const regular = todos.filter(t => !t.urgent);
+    this.setData({
+      stats, todos: regular, urgent: todos.filter(t => t.urgent), todoKinds: regular.length,
+      taskCount: todoState.total(todos), badges: tools.toolBadges(todos), amountSize: length > 14 ? 'fine' : length > 10 ? 'compact' : ''
+    });
   },
   async load(refresh = false) {
     const id = this.requestId = (this.requestId || 0) + 1;
     const actor = this.data.user;
-    this.setData({ loading: true, error: '' });
-    this.updateTodos(this.data.stats);
+    const day = today();
+    const changed = this.day !== day;
+    this.day = day;
+    const local = new Date(day + 'T12:00:00');
+    this.setData({ loading: true, error: '', dateText: tools.dateText(local) });
+    this.updateTodos(changed ? null : this.data.stats);
     try {
       const stats = await api.dashboard.overview({ refresh: refresh === true });
-      if (id === this.requestId && actor.id === this.data.user?.id) this.updateTodos(stats);
+      if (id === this.requestId && actor.id === this.data.user?.id) {
+        this.updateTodos(stats);
+        this.setData({ updatedAt: new Date(Date.now() + 8 * 3600000).toISOString().slice(11, 16) });
+      }
     } catch (e) {
       if (id === this.requestId && actor.id === this.data.user?.id) {
         this.setData({ error: e.message || '经营数据加载失败' });

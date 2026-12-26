@@ -15,12 +15,12 @@ const TABS = [
 ];
 
 Component({
-  data: { tabs: TABS, selected: 0, dark: false, hidden: false },
+  data: { tabs: TABS, selected: 0, className: 'theme-root', dark: false, hidden: false },
 
   lifetimes: {
     attached() {
-      this.setData({ dark: theme.get() === 'dark' });
-      this._off = theme.onChange(({ theme: t }) => this.setData({ dark: t === 'dark' }));
+      this.updateTheme(theme.get());
+      this._off = theme.onChange(({ theme: t }) => this.updateTheme(t));
     },
     detached() {
       if (this._off) this._off();
@@ -28,12 +28,13 @@ Component({
   },
 
   methods: {
+    updateTheme(t) { this.setData({ dark: t === 'dark', className: theme.classes(t) }); },
     sync(route) {
       const index = TABS.findIndex((t) => t.path === route);
       const dark = theme.get() === 'dark';
       const patch = {};
       if (index >= 0 && index !== this.data.selected) patch.selected = index;
-      if (dark !== this.data.dark) patch.dark = dark;
+      if (dark !== this.data.dark || theme.classes(theme.get()) !== this.data.className) this.updateTheme(theme.get());
       if (Object.keys(patch).length) this.setData(patch);
     },
     /** 首页筛选面板展开时收起底栏：tabBar 在页面之上，页面内的遮罩盖不住它 */

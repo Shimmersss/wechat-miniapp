@@ -8,7 +8,7 @@
 
 - `小程序与ERP整体框架_V0.3.md`：角色、价格体系、库存状态机、接口安全底线、实施顺序。**有冲突时以它为准。**
 - `高保真交互原型_V0.3.html`：13 个核心界面的交互与文案。
-- `assets/early_mockups/*.png`、`assets/mockups/*.png`：早期视觉稿，仅作布局参考。现行界面为方案 G「雾白层叠」，提供浅色、深色、零售绿三套主题，以 `styles/theme.wxss` 为准。
+- `assets/early_mockups/*.png`、`assets/mockups/*.png`：早期视觉稿，仅作布局参考。现行界面使用石青主操作色与浅色、深色、零售绿三套主题。统一样式变量在 `miniprogram/styles/theme.wxss`，原生导航配色在 `utils/theme.js`。
 - 文档“十三、上线前确认事项”已于 2026-11-03 定案（第 8 项品牌信息暂缓），按定案实现：代理加价归代理、固定金额上限、按单记账线下转账；同行只发意向；借还首期不收费；快递首期手动录入不查轨迹；不做 Excel 导入；不存开机密码；代理只转发标记“允许代理转发”的设备。其他未定事项仍做成可配置并写 `TODO(confirm):`，不要自行拍板。
 
 ## 运行
@@ -81,7 +81,7 @@ miniprogram/
     channel.js                   分享来源捕获（s=shareId，scene 解析）
     track.js                     UV/PV/事件批量上报
     permission.js                isStaff / isAgent / can / canSeeField
-    confirm.js                   敏感操作二次确认（可要求填写原因）
+    confirm.js                   敏感操作二次确认（以弹窗标题记原因）
     sales-pending.js             开单、退款先写核对编号。无回执只能核对原提交，禁止自动重发
     format.js / filters.wxs      JS 与 WXML 两套格式化（金额、遮挡、百分比、IMEI 脱敏、状态 label/tone）
     theme.js                     主题管理（浅色 / 深色 / 零售绿），由 theme-shell 组件应用
@@ -91,7 +91,7 @@ miniprogram/
                                  empty-state, product-card, staff-tabbar, template-fields,
                                  theme-shell, shop-filter（首页排序筛选栏：下拉面板、型号弹层、筛选抽屉）
   custom-tab-bar/                顾客端自定义 tabBar（图标 + 较大字号）
-  assets/icons/                  多彩 SVG 图标（深色 / -gray / -white / -light 等变体）
+  assets/icons/                  公共 SVG 图标（新导航用 ui-*，-on 表示选中，-light 用于深色底）
   assets/images/                 商品及首页入口占位图，16 张品牌插画发布到 xiamu-brand-assets
   pages/                         主包：顾客端 tabBar 四页 + 员工登录
   packages/shop                  顾客端分包：搜索、单机详情、咨询预约、分享海报
@@ -184,4 +184,4 @@ miniprogram/
 ## 完成标准
 
 - 两种后端都要核对路由覆盖：`node scripts/audit-cloud-coverage.js`（云函数版）和 `node scripts/audit-cloud-coverage.js --backend vps`；VPS 版用独立 `_test` PostgreSQL 运行 `npm --prefix vps test` 核对接口与角色权限。验收记录追加到 `docs/WORKLOG.md`。
-- 微信开发者工具编译无报错、无 WXML 警告。
+- 用 `node scripts/check-miniprogram.js` 核对页面、组件、主题变量、主包源码体积与微信开发者工具编译诊断。工具非默认安装位置时设置 `WECHAT_WCC_DIR` 指向含 wcc / wcsc 的目录。微信开发者工具编译无报错、无 WXML 警告。

@@ -112,7 +112,7 @@
             <button class="btn btn-soft btn-block" bindtap="onReceipts" loading="{{uploading}}" disabled="{{saving || loading || uploading || receipts.length >= 9}}">添加截图或小票照片</button>
           </view>
         </view>
-        <view class="checkout-space"></view>
+        <view class="checkout-space" style="{{!privacy && total >= 1000000 ? 'height:260rpx' : ''}}"></view>
       </block>
     </block>
   </view>

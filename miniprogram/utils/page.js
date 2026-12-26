@@ -14,6 +14,7 @@ const config = require('../config/index');
 const auth = require('./auth');
 const router = require('./router');
 const track = require('./track');
+const theme = require('./theme');
 const events = require('./events');
 const { isStaff, isAgent, can } = require('./permission');
 
@@ -55,6 +56,8 @@ function createPage(options) {
   };
 
   pageOptions.onShow = function () {
+    // 新路由和返回栈的原生导航栏分别绘制，换页时也同步状态栏文字和回弹底色。
+    theme.syncNativeChrome(theme.get());
     // 顾客端自定义 tabBar：每次显示时按当前路由同步选中项
     const tabBar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
     if (tabBar && tabBar.sync) tabBar.sync(this.route);

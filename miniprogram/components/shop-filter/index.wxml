@@ -1,13 +1,13 @@
-<view class="bar">
+<view class="bar {{compact ? 'compact' : ''}}">
   <view class="sorts">
-    <view class="sort {{!value.sort ? 'on' : ''}}" data-sort="" bindtap="onSort">综合排序</view>
+    <view class="sort sort-leading {{!value.sort ? 'on' : ''}}" data-sort="" bindtap="onSort">{{compact && !value.brandKey && !value.brand && !value.category && !value.modelId && !count ? '全部现货' : '综合排序'}}</view>
     <view class="sort {{value.sort ? 'on' : ''}}" data-sort="price" bindtap="onSort">
       价格<view class="arrows"><view class="up {{value.sort === 'price_asc' ? 'lit' : ''}}"></view><view class="down {{value.sort === 'price_desc' ? 'lit' : ''}}"></view></view>
     </view>
     <view class="sort {{value.modelId ? 'on' : ''}}" bindtap="onOpenModel"><text class="sort-text">{{value.modelName || '型号'}}</text></view>
-    <view class="sort {{count ? 'on' : ''}}" data-panel="drawer" bindtap="onPanel">筛选<text wx:if="{{count}}" class="count">{{count}}</text></view>
+    <view class="sort sort-last {{count ? 'on' : ''}}" data-panel="drawer" bindtap="onPanel"><image class="filter-icon" src="/assets/icons/ui-filter.svg" />筛选<text wx:if="{{count}}" class="count">{{count}}</text></view>
   </view>
-  <view class="chips">
+  <view wx:if="{{!compact}}" class="chips">
     <view class="chip {{open === 'grade' || value.grade ? 'on' : ''}}" data-panel="grade" bindtap="onPanel"><text>{{value.grade || '成色'}}</text><view class="caret {{open === 'grade' ? 'flip' : ''}}"></view></view>
     <view class="chip {{open === 'price' || value.priceMin !== '' || value.priceMax !== '' ? 'on' : ''}}" data-panel="price" bindtap="onPanel"><text>价格区间</text><view class="caret {{open === 'price' ? 'flip' : ''}}"></view></view>
     <view wx:if="{{showBattery}}" class="chip {{open === 'battery' || value.batteryMin ? 'on' : ''}}" data-panel="battery" bindtap="onPanel"><text>{{value.batteryMin ? value.batteryMin + '%以上' : '电池健康'}}</text><view class="caret {{open === 'battery' ? 'flip' : ''}}"></view></view>
@@ -45,7 +45,7 @@
 <block wx:if="{{open === 'drawer'}}">
   <view class="mask full" catchtouchmove="noop" bindtap="close"></view>
   <view class="drawer">
-    <scroll-view scroll-y class="drawer-body">
+    <scroll-view scroll-y="{{true}}" class="drawer-body">
       <view class="line" bindtap="onOpenModel">
         <text class="group-title">型号筛选</text>
         <view class="line-value"><text class="ellipsis">{{draft.modelName || '请选择型号'}}</text><view class="caret point"></view></view>
@@ -84,16 +84,16 @@
   <view class="mask full top" catchtouchmove="noop" bindtap="onCloseModel"></view>
   <view class="sheet">
     <view class="sheet-head"><text class="sheet-title">选择型号</text><view class="sheet-close" bindtap="onCloseModel"></view></view>
-    <scroll-view scroll-x class="cat-scroll" enable-flex>
+    <scroll-view scroll-x="{{true}}" class="cat-scroll" enable-flex="{{true}}">
       <view class="cats">
         <view wx:for="{{categories}}" wx:key="value" class="cat {{categoryIndex === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onCategory">{{item.label}}</view>
       </view>
     </scroll-view>
     <view class="sheet-body">
-      <scroll-view scroll-y class="side">
+      <scroll-view scroll-y="{{true}}" class="side">
         <view wx:for="{{categories[categoryIndex].brands}}" wx:key="value" class="side-item {{brandIndex === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onBrand">{{item.label}}</view>
       </scroll-view>
-      <scroll-view scroll-y class="models">
+      <scroll-view scroll-y="{{true}}" class="models">
         <block wx:for="{{categories[categoryIndex].brands[brandIndex].series}}" wx:for-item="series" wx:key="label">
           <view class="series">{{series.label}}</view>
           <view class="model-grid">

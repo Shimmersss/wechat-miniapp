@@ -1,4 +1,5 @@
 /** 员工导航。只展示本账号有权进入的页面，待办角标在本机核对记录变化时立即更新。 */
+const theme = require('../../utils/theme');
 const auth = require('../../utils/auth');
 const api = require('../../api/index');
 const events = require('../../utils/events');
@@ -15,12 +16,14 @@ const TABS = [
 ];
 
 Component({
-  properties: { active: { type: String, value: 'dashboard' } },
-  data: { tabs: [], todoCount: 0 },
+  properties: { dashboardCount: { type: Number, value: 0 }, active: { type: String, value: 'dashboard' } },
+  data: { tabs: [], todoCount: 0, dark: false },
   lifetimes: {
     attached() {
+      this.setData({ dark: theme.get() === 'dark' });
       this.syncUser();
       this.unsub = [
+        theme.onChange(({ theme: name }) => this.setData({ dark: name === 'dark' })),
         events.on('auth:changed', () => this.syncUser()),
         events.on('sales:pending', id => this.updateBadge(id)),
         events.on('dashboard:todos', value => this.updateBadge(value.userId, value.todos))

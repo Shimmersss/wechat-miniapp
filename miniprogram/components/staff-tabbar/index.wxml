@@ -1,10 +1,11 @@
-<!-- 占位必须参与正常文档流：放在 fixed 的 .tabbar 之前作为兄弟节点，
-     这样它撑开的高度就在页面内容末尾，内容才不会被悬浮底栏压住。 -->
 <view class="ph"></view>
-<view class="tabbar">
-  <view wx:for="{{tabs}}" wx:key="key" class="tab {{active === item.key ? 'active' : ''}}" data-key="{{item.key}}" data-url="{{item.url}}" bindtap="onTap">
-    <image lazy-load="{{true}}" class="icon" src="/assets/icons/{{item.icon}}{{active === item.key ? '' : '-gray'}}.svg" />
-    <text wx:if="{{item.key === 'dashboard' && todoCount > 0}}" class="todo-badge">{{todoCount > 99 ? '99+' : todoCount}}</text>
+<view class="tabbar" role="tablist">
+  <view wx:for="{{tabs}}" wx:key="key" class="tab {{active === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onTap" role="tab" aria-selected="{{active === item.key}}">
+    <view wx:if="{{item.key === 'pos'}}" class="plus {{active === item.key ? 'plus-on' : ''}}">
+      <image class="plus-img" src="/assets/icons/ui-plus-white.svg" />
+    </view>
+    <image wx:else class="icon" src="/assets/icons/ui-{{item.icon}}{{active === item.key ? '-on' : ''}}{{dark ? '-light' : ''}}.svg" />
+    <text wx:if="{{item.key === 'dashboard' && (active === 'dashboard' ? dashboardCount : todoCount) > 0}}" class="todo-badge">{{active === 'dashboard' ? (dashboardCount > 99 ? '99+' : dashboardCount) : (todoCount > 99 ? '99+' : todoCount)}}</text>
     <text class="text">{{item.text}}</text>
   </view>
 </view>
