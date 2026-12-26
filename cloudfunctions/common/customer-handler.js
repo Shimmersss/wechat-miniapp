@@ -3,7 +3,7 @@ const { rpc, fail, hash } = require("./gateway");
 const input = require("./request-input");
 const visit = require("./visit-input");
 const { view } = require("./request-view");
-const { resolveFiles } = require("./stock-files");
+const { resolveFiles, resolveThumbnails } = require("./stock-files");
 async function handle(action, ctx) {
   if (action === "options") return input.options();
   const u = await currentUser(ctx);
@@ -22,8 +22,9 @@ async function handle(action, ctx) {
     if (result.limited) fail(429, "请求频繁，请稍后再试");
     return result;
   }
-  if (action.endsWith(".create") && !(await rpc("agent_rate_limit", {
-    p_actor: u.id, p_kind: action, p_max: 10,
+  const submitting = action.endsWith(".create") || action === "reconcile";
+  if (submitting && !(await rpc("agent_rate_limit", {
+    p_actor: u.id, p_kind: action, p_max: action === "reconcile" ? 30 : 10,
   }))) fail(429, "请求频繁，请稍后再试");
   const { d, p } = input.prepare(action, ctx.data, ctx.params, ctx.headers);
   if (
@@ -33,9 +34,14 @@ async function handle(action, ctx) {
       Number(process.env.AGENT_LOCK_MINUTES || 30) > 1440)
   )
     fail(503, "代理下单锁库时长配置无效");
-  const r = await rpc("api_customer_requests", {
+  if ((action === "list" || action === "staff.list") && d.view === "cards") {
+    const data = await rpc("api_customer_inbox", { p_user: u, p_staff: action === "staff.list", p_query: d });
+    await resolveThumbnails(data.rows.map(row => row.unit_snapshot).filter(Boolean), u);
+    return view(action, data, u, d);
+  }
+  const r = await rpc(submitting ? "api_customer_submission" : "api_customer_requests", {
     p_action: action,
-    p_id: p.id || null,
+    ...(!submitting ? { p_id: p.id || null } : {}),
     p_data: d,
     p_user: u,
     p_request_id: ctx.requestId,
@@ -44,6 +50,7 @@ async function handle(action, ctx) {
       lockMinutes: Number(process.env.AGENT_LOCK_MINUTES || 30),
     },
   });
+  if (action === "reconcile") return r;
   await resolveFiles(r, u);
   return view(action, r, u, d);
 }

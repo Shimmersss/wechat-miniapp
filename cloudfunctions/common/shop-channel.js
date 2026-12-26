@@ -1,5 +1,5 @@
 /** 最多50台分享设备已由PG整体验证快照/资格；只在这组公开结果内筛选和分页。 */
-const { rpc, fail } = require("./gateway");
+const { rpc, fail, hash } = require("./gateway");
 const { resolveFiles, resolveThumbnails } = require("./stock-files");
 const { shareStamp } = require("./share-stamp");
 const { expandBrandKey } = require("./shop-brands");
@@ -118,6 +118,10 @@ async function home(ctx, user) {
     banners: [],
   };
 }
+// 与 api_customer_submission 中的提交快照核对，不使用全店版本，避免其他设备改价打断填写。
+function contactVersion(unit, shareId = "") {
+  return hash(["request.v1", unit.id, unit.priceType, unit.price, shareId || ""].join("|"));
+}
 async function detail(ctx, user) {
   if (
     !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
@@ -129,11 +133,12 @@ async function detail(ctx, user) {
     const { units, stamp } = await share(ctx, user),
       r = units.find((r) => r.id === ctx.params.id);
     if (!r) fail(404, "商品不在本分享内");
-    return { ...r, stamp };
+    return { ...r, stamp, contactVersion: contactVersion(r, sid(ctx)) };
   }
   const r = await rpc("api_shop_live_unit", { p_id: ctx.params.id, p_user: user });
   await resolveFiles(r, user);
-  return { ...publicView(r, user?.role === "peer" ? "peer" : "customer"), stamp: r.stamp,
+  const unit = publicView(r, user?.role === "peer" ? "peer" : "customer");
+  return { ...unit, stamp: r.stamp, contactVersion: contactVersion(unit),
     favorite: !!r.favoriteIds?.includes(r.id), favoriteCount: r.favoriteCount || 0 };
 }
 module.exports = { sid, list, home, detail, availability, catalogScope };

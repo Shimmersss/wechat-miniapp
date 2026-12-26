@@ -4,6 +4,10 @@
  * 绝不返回成本、供应商、内部备注、完整 IMEI。
  */
 const { http } = require('../../utils/request');
+const submit = (path, data, shareId) => http.post(path, data, {
+  requireSession: true, showError: false,
+  ...(shareId !== undefined ? { header: { 'X-Channel': shareId } } : {})
+});
 
 module.exports = {
   /** 首页：当前在售现货数、品牌筛选项、老板设置的自定义内容 blocks（文字/图片，图片为签名地址 imageUrl） */
@@ -21,22 +25,24 @@ module.exports = {
   compare: ids => http.get('/shop/compare', { ids: Array.isArray(ids) ? ids.join(',') : ids }, { optionalSession: true, showError: false }),
   /** 可见商品库存和价格的版本。分享请求只核对指定分享内的设备。 */
   availability: shareId => http.get('/shop/availability', {}, { optionalSession: true, showError: false, header: { 'X-Channel': shareId || '' } }),
-  /** 单机详情（一机一档），price 字段已由服务端按身份计算 */
-  unit: (id, shareId) => http.get(`/shop/units/${id}`, undefined, { optionalSession: true, ...(shareId !== undefined ? { header: { 'X-Channel': shareId } } : {}) }),
+  /** 单机详情。服务端按身份计算 price，contactVersion 用于咨询预约及代理下单时核对 */
+  unit: (id, shareId, options = {}) => http.get(`/shop/units/${id}`, undefined, { optionalSession: true, showError: options.showError !== false, ...(shareId !== undefined ? { header: { 'X-Channel': shareId } } : {}) }),
   /** 当前渠道的分类、品牌、系列、型号与在售数量。withStamp 同时返回变化版本。 */
   categories: ({ withStamp } = {}) => http.get('/shop/categories', { withStamp }, { optionalSession: true, showError: false }),
-  /** 预约可选时段与北京时间日期范围 → {timeSlots,minDate,maxDate,notice}；提交仍需门店确认 */
-  contactOptions: () => http.get('/shop/contact-options', undefined, { optionalSession: true }),
-  /** {requestKey,unitId?,content,phone,name?} → 本人咨询快照；shareId固定本次来源，重试不更换 */
-  consult: (data, shareId) => http.post('/shop/consults', data, {requireSession:true,loading:true,...(shareId !== undefined?{header:{'X-Channel':shareId}}:{})}),
-  /** {requestKey,unitId?,content?,phone,name,date,timeSlot} → 本人预约；不锁库存/价格 */
-  appointment: (data, shareId) => http.post('/shop/appointments', data, {requireSession:true,loading:true,...(shareId !== undefined?{header:{'X-Channel':shareId}}:{})}),
-  /** 代理链接下单 {requestKey,unitId,name,phone,content?} + 代理分享 shareId → 本人订单（kind=order，含 agentOrder 锁定到期时间与分享价）；仅代理链接可下单，锁库期间门店确认成交 */
-  order: (data, shareId) => http.post('/shop/orders', data, {requireSession:true,loading:true,header:{'X-Channel':shareId}}),
-  /** {kind?,status?,page?,pageSize?} → 本人咨询/预约/下单分页，内部备注不返回 */
-  requests: params => http.get('/shop/requests', params, { requireSession: true }),
-  /** id → 本人记录/公开时间线；其他账号404 */
-  request: id => http.get(`/shop/requests/${id}`, undefined, { requireSession: true }),
-  /** {requestKey,version,reason} → {id,status,version}；结果未知时原样重试 */
-  cancelRequest: (id,data) => http.patch(`/shop/requests/${id}/cancel`,data)
+  /** 预约可选时段与北京时间日期范围 → {timeSlots,minDate,maxDate,notice,lockMinutes}；提交仍需门店确认 */
+  contactOptions: () => http.get('/shop/contact-options', undefined, { optionalSession: true, showError: false }),
+  /** {requestKey,unitId?,contactVersion?,content,phone,name?} → 本人咨询快照。shareId 固定本次来源 */
+  consult: (data, shareId) => submit('/shop/consults', data, shareId),
+  /** {requestKey,unitId?,contactVersion?,content?,phone,name,date,timeSlot} → 本人预约，不锁库存或价格 */
+  appointment: (data, shareId) => submit('/shop/appointments', data, shareId),
+  /** {requestKey,unitId,contactVersion,name,phone,content?} + 代理分享编号 → 订单及锁定快照 */
+  order: (data, shareId) => submit('/shop/orders', data, shareId),
+  /** 只核对本人提交编号，已提交返回 {state:'committed',id,kind}，未收到的编号封存后返回 closed */
+  reconcileContact: requestKey => http.post('/shop/requests/reconcile', { requestKey }, { showError: false, requireSession: true }),
+  /** {kind?,status?,keyword?,focus?,date?,view?:'cards',page?,pageSize?} → 本人分页，卡片含范围汇总 */
+  requests: params => http.get('/shop/requests', params, { requireSession: true, showError: false }),
+  /** id → 本人记录和公开时间线，其他账号 404 */
+  request: id => http.get(`/shop/requests/${id}`, undefined, { requireSession: true, showError: false }),
+  /** {requestKey,version,reason} → {id,status,version}。结果未知时原样重试 */
+  cancelRequest: (id, data) => http.patch(`/shop/requests/${id}/cancel`, data, { showError: false })
 };

@@ -6,9 +6,7 @@ const canPeer = (u) =>
     (u.staffNo &&
       u.permissions.includes("share:do") &&
       u.visibleFields.includes("wholesalePrice")));
-function request(r, u, internal) {
-  const state = TRANSITIONS[r.kind]?.[r.status] || [],
-    agent = r.kind === "order" ? r.agent_order : null;
+function unitView(r, u) {
   let unit = r.unit_snapshot
     ? publicView(
         r.unit_snapshot,
@@ -21,7 +19,28 @@ function request(r, u, internal) {
     : null;
   if (unit?.priceType === "wholesale" && !canPeer(u))
     unit = { id: unit.id, name: unit.name, imeiMasked: unit.imeiMasked };
-  const finance = u?.permissions.some((p) =>
+  return unit;
+}
+function card(r, u, internal) {
+  const unit = unitView(r, u);
+  return {
+    id: r.id, kind: r.kind, status: r.status, createdAt: r.created_at, excerpt: r.excerpt,
+    date: r.appointment_date || null, timeSlot: r.time_slot || null, saleRecorded: !!r.sale_recorded,
+    ...(unit ? { unit: {
+      name: unit.name, storage: unit.storage, ram: unit.ram, color: unit.color,
+      cover: unit.cover, priceType: unit.priceType, price: unit.price,
+    } } : {}),
+    ...(r.agent_order ? { agentOrder: {
+      status: r.agent_order.lock_status, lockExpiresAt: r.agent_order.lock_expires_at, sharePrice: Number(r.agent_order.share_price),
+    } } : {}),
+    ...(internal ? { name: r.name, phoneTail: r.phone_tail, source: r.source } : {}),
+  };
+}
+function request(r, u, internal) {
+  const state = TRANSITIONS[r.kind]?.[r.status] || [];
+  const agent = r.kind === "order" ? r.agent_order : null;
+  const unit = unitView(r, u);
+  const finance = u?.permissions?.some((p) =>
     ["agent:review", "agent:settle"].includes(p),
   );
   return {
@@ -94,6 +113,12 @@ function request(r, u, internal) {
   };
 }
 function view(action, r, u, d) {
+  if (["list", "staff.list"].includes(action) && d.view === "cards")
+    return {
+      list: r.rows.map(row => card(row, u, action === "staff.list")),
+      total: Number(r.total), page: d.page, pageSize: d.pageSize,
+      summary: r.summary, counts: r.counts, today: r.today, serverTime: r.serverTime,
+    };
   if (["list", "staff.list"].includes(action))
     return {
       list: r.rows.map((x) => request(x, u, action.startsWith("staff."))),

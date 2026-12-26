@@ -7,6 +7,7 @@ const routes = [
   ["POST", "/shop/appointments", "appointment.create"],
   ["POST", "/shop/orders", "order.create"],
   ["GET", "/shop/requests", "list"],
+  ["POST", "/shop/requests/reconcile", "reconcile"],
   ["GET", "/shop/requests/:id", "get"],
   ["PATCH", "/shop/requests/:id/cancel", "cancel"],
   ["GET", "/customer-requests", "staff.list"],
