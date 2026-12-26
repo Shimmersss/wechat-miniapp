@@ -11,6 +11,7 @@ const { PHONE_CATEGORY, brandRank } = (() => {
 function categories(result) {
   return result.categories.map((c) => {
     const brands = [];
+    let total = 0;
     for (const m of result.models.filter((m) => m.category_id === c.value)) {
       let brand = brands.find((b) => b.value === m.brand);
       if (!brand) {
@@ -22,7 +23,9 @@ function categories(result) {
         series = { label: m.series, models: [] };
         brand.series.push(series);
       }
-      series.models.push({ id: m.id, name: m.name });
+      total += Number(m.total || 0);
+      series.models.push({ id: m.id, name: m.name, total: Number(m.total || 0),
+        used: Number(m.used || 0), fresh: Number(m.fresh || 0) });
     }
     if (c.value === PHONE_CATEGORY)
       brands.sort((a, b) => brandRank(a.value, a.label) - brandRank(b.value, b.label));
@@ -30,6 +33,7 @@ function categories(result) {
       value: c.value,
       label: c.label,
       identifierMode: c.identifierMode || "imei",
+      total,
       brands,
     };
   });

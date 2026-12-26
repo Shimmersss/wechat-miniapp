@@ -1,6 +1,6 @@
-// 按后端隔离，白名单只允许公开海报和分类。旧签名失效前主动丢弃。
+// 按后端隔离，只允许公开海报。分类与渠道和库存相关，每次进入时重新核对。
 const prefix = 'public-shop-v1:' + require('../config/index').gatewayBaseUrl + ':';
-const ttl = { catalog: 180000, banners: 90000 };
+const ttl = { banners: 90000 };
 function snapshot(key) {
   try {
     const saved = wx.getStorageSync(prefix + key);

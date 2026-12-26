@@ -395,6 +395,68 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal((await card()).price, 1000);
     assert.equal((await card()).cost, undefined);
     assert.ok(!JSON.stringify(firstPage).includes(imei));
+    await business.test("渠道分类按实际可售范围聚合，综合查找支持品牌和公开配置的组合", async () => {
+      const categoryIds = result => result.categories.flatMap(c => c.brands.flatMap(b =>
+        b.series.flatMap(s => s.models.map(m => m.id))));
+      const catalog = await call("GET", "/shop/categories", { withStamp: true });
+      assert.equal(catalog.stamp, await stamp());
+      assert.ok(categoryIds(catalog).includes(modelId));
+      assert.deepEqual(await call("GET", "/shop/categories"), catalog.categories);
+      const combo = await call("GET", "/shop/units", { keyword: "苹果  256G" });
+      assert.ok(combo.list.some(u => u.id === id));
+      assert.equal((await call("GET", "/shop/units", { keyword: "%__%" })).total, 0);
+      assert.equal((await call("GET", "/shop/units", { keyword: imei })).total, 0);
+      const peerStamp = () => rpc("api_shop_stamp", { p_peer: true });
+      const peerBefore = await peerStamp();
+      const initialStamp = await stamp();
+      await owner.query("UPDATE units SET cost=cost+1 WHERE id=$1", [id]);
+      await owner.query("UPDATE units SET cost=cost-1 WHERE id=$1", [id]);
+      assert.equal(await stamp(), initialStamp);
+      assert.equal(await peerStamp(), peerBefore);
+      await owner.query("UPDATE units SET share_flags=share_flags||'{\"showInShop\":false}' WHERE id=$1", [id]);
+      assert.equal(await peerStamp(), peerBefore);
+      assert.notEqual(await stamp(), initialStamp);
+      assert.ok(!categoryIds(await call("GET", "/shop/categories", { withStamp: true })).includes(modelId));
+      const peerCatalog = await rpc("api_shop_visible_catalog", { p_user: { role: "peer" }, p_ids: null });
+      assert.ok(peerCatalog.models.some(m => m.id === modelId && m.total === 1));
+      assert.deepEqual((await rpc("api_shop_visible_catalog", { p_user: null, p_ids: [] })).models, []);
+      await owner.query("UPDATE units SET share_flags=share_flags||'{\"showInShop\":true}' WHERE id=$1", [id]);
+      const updated = await stamp();
+      await owner.query("UPDATE units SET attributes=attributes||'{\"battery\":92}' WHERE id=$1", [id]);
+      assert.notEqual(await stamp(), updated);
+      assert.equal((await card()).battery, 92);
+      await owner.query("UPDATE units SET attributes=attributes||'{\"battery\":93}' WHERE id=$1", [id]);
+      assert.equal((await card()).battery, 93);
+    });
+    await business.test("并发库存事务反序提交各自可见，未提交与回滚均不改变公开版本", async () => {
+      const first = await pool.connect(), second = await pool.connect();
+      const before = await stamp();
+      try {
+        for (const client of [first, second]) {
+          await client.query("BEGIN");
+          await client.query("SET LOCAL lock_timeout='2s'");
+          await client.query("SELECT shop_touch(false)");
+        }
+        assert.equal(await stamp(), before);
+        await second.query("COMMIT");
+        const secondVisible = await stamp();
+        assert.notEqual(secondVisible, before);
+        await first.query("COMMIT");
+        const bothVisible = await stamp();
+        assert.notEqual(bothVisible, secondVisible);
+        await first.query("BEGIN");
+        await first.query("SELECT shop_touch(false)");
+        await first.query("ROLLBACK");
+        assert.equal(await stamp(), bothVisible);
+        await second.query("SELECT shop_touch(false)");
+        assert.equal((await pool.query("SELECT count(*) FROM shop_revisions WHERE NOT peer")).rows[0].count, "1");
+      } finally {
+        for (const client of [first, second]) {
+          await client.query("ROLLBACK");
+          client.release();
+        }
+      }
+    });
     const favoriteUrl = `/shop/favorites/${id}`;
     const saveFavorite = (active, token = customer.token, status) => call("PUT", favoriteUrl, { active }, token, status);
     const favorites = (token = customer.token) => call("GET", "/shop/favorites", {}, token);

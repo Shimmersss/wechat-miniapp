@@ -13,7 +13,10 @@ const { EMPTY_FILTERS, PRICE_RANGES, BATTERY_OPTIONS, toQuery, priceError, filte
 const { findBrandEntry, brandRank } = require('../../constants/shop-brands');
 
 Component({
-  properties: { compact: { type: Boolean, value: false }, value: { type: Object, value: EMPTY_FILTERS } },
+  properties: {
+    compact: { type: Boolean, value: false }, value: { type: Object, value: EMPTY_FILTERS },
+    keyword: { type: String, value: '' }, dark: { type: Boolean, value: false }
+  },
 
   data: {
     open: '', // grade | price | battery | drawer
@@ -25,7 +28,7 @@ Component({
     priceRanges: PRICE_RANGES,
     batteryOptions: BATTERY_OPTIONS,
     conditionOptions: [{ value: '', label: '全部' }].concat(CONDITION_TYPE),
-    categories: [],
+    categories: [], modelLoading: false, modelError: '',
     categoryIndex: 0,
     brandIndex: 0,
     modelDraft: { id: '', name: '' },
@@ -37,7 +40,7 @@ Component({
   },
 
   lifetimes: {
-    detached() { this.cancelPreview(); }
+    detached() { this.modelRevision = (this.modelRevision || 0) + 1; this.cancelPreview(); }
   },
   methods: {
     cancelPreview() {
@@ -46,6 +49,7 @@ Component({
     },
     close() {
       this.cancelPreview();
+      this.modelRevision = (this.modelRevision || 0) + 1;
       this.setData({ open: '', modelOpen: false });
       this.notifyOverlay();
     },
@@ -97,12 +101,13 @@ Component({
     /** 按当前草稿统计台数；连续点选时只保留最后一次结果 */
     preview() {
       this.cancelPreview();
+      this.setData({ previewTotal: null });
       const revision = this.revision;
       this.previewTimer = setTimeout(async () => {
         const { draft } = this.data;
         if (priceError(draft.priceMin, draft.priceMax)) return this.setData({ previewTotal: null });
         try {
-          const res = await api.shop.units({ ...toQuery(draft), page: 1, pageSize: 1, countOnly: true });
+          const res = await api.shop.units({ ...toQuery(draft), keyword: this.data.keyword, page: 1, pageSize: 1, countOnly: true });
           if (revision === this.revision) this.setData({ previewTotal: res.total });
         } catch (e) {
           if (revision === this.revision) this.setData({ previewTotal: null });
@@ -129,21 +134,30 @@ Component({
     // ---------- 选择型号 ----------
 
     async onOpenModel() {
+      const revision = this.modelRevision = (this.modelRevision || 0) + 1;
       const fromDrawer = this.data.open === 'drawer';
       if (!fromDrawer) this.setData({ open: '', draft: { ...this.data.value } });
-      this.setData({ modelOpen: true, modelDraft: { id: this.data.draft.modelId, name: this.data.draft.modelName } });
+      this.setData({ modelOpen: true, categories: [], modelLoading: true, modelError: '',
+        modelDraft: { id: this.data.draft.modelId, name: this.data.draft.modelName } });
       this.fromDrawer = fromDrawer;
       this.notifyOverlay();
       try {
         const categories = await api.shop.categories();
+        if (revision !== this.modelRevision) return;
         this.setData({ categories, ...this.modelPosition(categories, this.data.draft) });
       } catch (e) {
-        wx.showToast({ title: e.message || '型号加载失败', icon: 'none' });
-      }
+        if (revision === this.modelRevision) this.setData({ modelError: e.message || '型号加载失败' });
+      } finally { if (revision === this.modelRevision) this.setData({ modelLoading: false }); }
     },
 
     /** 首页已选入口时，型号弹层定位到对应分类和品牌 */
     modelPosition(categories, draft) {
+      if (draft.modelId) {
+        for (const [categoryIndex, category] of categories.entries()) {
+          const brandIndex = category.brands.findIndex(b => b.series.some(s => s.models.some(m => m.id === draft.modelId)));
+          if (brandIndex !== -1) return { categoryIndex, brandIndex };
+        }
+      }
       const category = scopeCategory(draft);
       const categoryIndex = Math.max(0, categories.findIndex((c) => c.value === category));
       const entry = draft.brandKey ? findBrandEntry(draft.brandKey) : null;
@@ -163,6 +177,7 @@ Component({
     },
 
     onCloseModel() {
+      this.modelRevision = (this.modelRevision || 0) + 1;
       this.setData({ modelOpen: false });
       this.notifyOverlay();
     },
@@ -171,6 +186,7 @@ Component({
 
     /** 选型号后清掉品牌和首页入口，避免两个条件互相矛盾 */
     onConfirmModel() {
+      this.modelRevision = (this.modelRevision || 0) + 1;
       const { id, name } = this.data.modelDraft;
       const keep = this.data.draft;
       const draft = { ...keep, modelId: id, modelName: name, brand: id ? '' : keep.brand, brandKey: id ? '' : keep.brandKey, category: id ? '' : keep.category };

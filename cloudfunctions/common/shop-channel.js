@@ -85,7 +85,15 @@ async function list(ctx, user) {
   };
 }
 function shareStamp(units) {
-  return require("./gateway").hash(JSON.stringify(units.map(u => [u.id, u.price])));
+  return require("./gateway").hash(JSON.stringify(units.map(u => [
+    u.id, u.price, u.name, u.brand, u.grade, u.storage, u.ram, u.color, u.battery, u.desc,
+    u.publicFields.filter(f => f.type !== "image")
+  ])));
+}
+async function catalogScope(ctx, user) {
+  if (!sid(ctx)) return null;
+  const { units } = await share(ctx, user, "home");
+  return { ids: units.map(unit => unit.id), stamp: shareStamp(units) };
 }
 async function availability(ctx, user) {
   if (!sid(ctx)) return { stamp: user
@@ -120,4 +128,4 @@ async function detail(ctx, user) {
   return { ...publicView(r, user?.role === "peer" ? "peer" : "customer"), stamp: r.stamp,
     favorite: !!r.favoriteIds?.includes(r.id), favoriteCount: r.favoriteCount || 0 };
 }
-module.exports = { sid, list, home, detail, availability };
+module.exports = { sid, list, home, detail, availability, catalogScope };

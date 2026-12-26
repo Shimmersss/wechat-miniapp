@@ -90,7 +90,7 @@
     </view>
   </block>
   <view id="filter-anchor"></view>
-  <shop-filter id="filter" class="filter-sticky {{filterRaised ? 'raised' : ''}}" compact="{{true}}" value="{{filters}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
+  <shop-filter id="filter" class="filter-sticky {{filterRaised ? 'raised' : ''}}" compact="{{true}}" dark="{{shopDark}}" value="{{filters}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
   <view wx:if="{{filtered}}" class="filter-summary">
     <text>{{loading ? '正在筛选' : error ? '未能获取数量' : '找到 ' + total + ' 款现货'}}</text>
     <view class="clear-filters" role="button" bindtap="onReset">清空筛选</view>

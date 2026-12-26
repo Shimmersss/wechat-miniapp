@@ -111,3 +111,5 @@
 .compact .sort.on { color: var(--c-accent); font-weight: 750; }
 .compact .sort-leading.on { color: var(--c-ink); }
 .compact .sort-leading.on::after { content: ""; width: 42rpx; height: 6rpx; border-radius: var(--radius-pill); background: var(--c-accent); position: absolute; bottom: 8rpx; left: 1rpx; }
+.models-status { padding: var(--gutter); align-items: center; justify-content: center; color: var(--c-muted); font-size: 27rpx; text-align: center; }
+.models-error { color: var(--c-red); }

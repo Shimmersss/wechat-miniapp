@@ -26,7 +26,7 @@ function page(q) {
 
 // 仅保存已裁剪的零售资料。每次都从同一个数据库快照取在售范围、顺序、数量和价格。
 const publicPages = new Map();
-let bannerSnapshot, catalogSnapshot;
+let bannerSnapshot;
 
 async function banners(blocks) {
   const key = JSON.stringify(blocks);
@@ -39,11 +39,12 @@ async function banners(blocks) {
 }
 
 async function catalog(ctx) {
-  if (!ctx.data.fresh && catalogSnapshot?.until > Date.now())
-    return catalogSnapshot.value;
-  const value = require("./shared/shop-catalog").categories(await rpc("api_shop_catalog", {}));
-  catalogSnapshot = { value, until: Date.now() + 120000 };
-  return value;
+  const user = await currentUser(ctx);
+  const scope = await sharedChannel.catalogScope(ctx, user);
+  const result = await rpc("api_shop_visible_catalog", { p_user: user, p_ids: scope?.ids || null });
+  const categories = require("./shared/shop-catalog").categories(result).filter(c => c.total > 0);
+  return ctx.data.withStamp === true || ctx.data.withStamp === "true"
+    ? { categories, stamp: scope?.stamp || result.stamp } : categories;
 }
 
 async function units(ctx) {

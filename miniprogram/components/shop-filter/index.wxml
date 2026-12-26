@@ -5,7 +5,7 @@
       价格<view class="arrows"><view class="up {{value.sort === 'price_asc' ? 'lit' : ''}}"></view><view class="down {{value.sort === 'price_desc' ? 'lit' : ''}}"></view></view>
     </view>
     <view class="sort {{value.modelId ? 'on' : ''}}" bindtap="onOpenModel"><text class="sort-text">{{value.modelName || '型号'}}</text></view>
-    <view class="sort sort-last {{count ? 'on' : ''}}" data-panel="drawer" bindtap="onPanel"><image class="filter-icon" src="/assets/icons/ui-filter.svg" />筛选<text wx:if="{{count}}" class="count">{{count}}</text></view>
+    <view class="sort sort-last {{count ? 'on' : ''}}" data-panel="drawer" bindtap="onPanel"><image class="filter-icon" src="/assets/icons/ui-filter{{dark ? '-light' : ''}}.svg" />筛选<text wx:if="{{count}}" class="count">{{count}}</text></view>
   </view>
   <view wx:if="{{!compact}}" class="chips">
     <view class="chip {{open === 'grade' || value.grade ? 'on' : ''}}" data-panel="grade" bindtap="onPanel"><text>{{value.grade || '成色'}}</text><view class="caret {{open === 'grade' ? 'flip' : ''}}"></view></view>
@@ -89,7 +89,10 @@
         <view wx:for="{{categories}}" wx:key="value" class="cat {{categoryIndex === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onCategory">{{item.label}}</view>
       </view>
     </scroll-view>
-    <view class="sheet-body">
+    <view wx:if="{{modelLoading}}" class="sheet-body models-status">正在获取现货型号…</view>
+    <view wx:elif="{{modelError}}" class="sheet-body models-status models-error" bindtap="onOpenModel">{{modelError}}，点击重试</view>
+    <view wx:elif="{{!categories.length}}" class="sheet-body models-status">暂无在售型号</view>
+    <view wx:else class="sheet-body">
       <scroll-view scroll-y="{{true}}" class="side">
         <view wx:for="{{categories[categoryIndex].brands}}" wx:key="value" class="side-item {{brandIndex === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onBrand">{{item.label}}</view>
       </scroll-view>
@@ -97,7 +100,7 @@
         <block wx:for="{{categories[categoryIndex].brands[brandIndex].series}}" wx:for-item="series" wx:key="label">
           <view class="series">{{series.label}}</view>
           <view class="model-grid">
-            <view wx:for="{{series.models}}" wx:for-item="model" wx:key="name" class="model {{model.id && modelDraft.id === model.id ? 'on' : ''}}" data-id="{{model.id}}" data-name="{{model.name}}" bindtap="onModel">{{model.name}}</view>
+            <view wx:for="{{series.models}}" wx:for-item="model" wx:key="id" class="model {{model.id && modelDraft.id === model.id ? 'on' : ''}}" data-id="{{model.id}}" data-name="{{model.name}}" bindtap="onModel">{{model.name}}</view>
           </view>
         </block>
         <view wx:if="{{!categories[categoryIndex].brands.length}}" class="models-empty">该分类暂无现货</view>
