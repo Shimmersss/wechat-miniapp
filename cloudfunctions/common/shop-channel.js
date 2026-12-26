@@ -88,7 +88,9 @@ function shareStamp(units) {
   return require("./gateway").hash(JSON.stringify(units.map(u => [u.id, u.price])));
 }
 async function availability(ctx, user) {
-  if (!sid(ctx)) return { stamp: await rpc("api_shop_stamp", { p_peer: user?.role === "peer" }) };
+  if (!sid(ctx)) return { stamp: user
+    ? await rpc("api_shop_my_stamp", { p_user: user })
+    : await rpc("api_shop_stamp", { p_peer: false }) };
   const { units } = await share(ctx, user, "home");
   return { stamp: shareStamp(units), items: units.map(({ id, price }) => ({ id, price })) };
 }
@@ -115,6 +117,7 @@ async function detail(ctx, user) {
   }
   const r = await rpc("api_shop_live_unit", { p_id: ctx.params.id, p_user: user });
   await resolveFiles(r, user);
-  return { ...publicView(r, user?.role === "peer" ? "peer" : "customer"), stamp: r.stamp };
+  return { ...publicView(r, user?.role === "peer" ? "peer" : "customer"), stamp: r.stamp,
+    favorite: !!r.favoriteIds?.includes(r.id), favoriteCount: r.favoriteCount || 0 };
 }
 module.exports = { sid, list, home, detail, availability };

@@ -53,10 +53,10 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   });
 
   const headers = (token) => token ? { Authorization: "Bearer " + token } : {};
-  async function call(method, path, data = {}, token, expected = 200) {
+  async function call(method, path, data = {}, token, expected = 200, extraHeaders = {}) {
     const url = "/api/v1" + path;
     const requestData = method === "GET" ? { query: new URLSearchParams(data).toString() } : { payload: data };
-    const response = await app.inject({ method, url, headers: headers(token), ...requestData });
+    const response = await app.inject({ method, url, headers: { ...headers(token), ...extraHeaders }, ...requestData });
     assert.equal(response.statusCode, expected, `${method} ${path} ${response.body.slice(0, 240)}`);
     const env = response.json();
     assert.equal(env.code, expected === 200 ? 0 : expected);
@@ -301,7 +301,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.ok(logs.rows[0].n >= 2);
   });
 
-  await t.test("采购作废、库存成本编辑、借还作废、收银退款与导出", async () => {
+  await t.test("采购作废、库存成本编辑、借还作废、收银退款与导出", async (business) => {
     const stock = (method, path, data, token = boss.token, expected) =>
       call(method, path, data, token, expected);
     const supplier = await stock("POST", "/suppliers", { name: "VPS 测试供应商 " + randomUUID() });
@@ -395,6 +395,58 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal((await card()).price, 1000);
     assert.equal((await card()).cost, undefined);
     assert.ok(!JSON.stringify(firstPage).includes(imei));
+    const favoriteUrl = `/shop/favorites/${id}`;
+    const saveFavorite = (active, token = customer.token, status) => call("PUT", favoriteUrl, { active }, token, status);
+    const favorites = (token = customer.token) => call("GET", "/shop/favorites", {}, token);
+    const compare = (ids, token, status) => call("GET", "/shop/compare", { ids: ids.join(",") }, token, status);
+    const other = await session();
+    const missing = randomUUID();
+    await business.test("收藏隔离账号与渠道，命中商品缓存也不泄漏，游客可按顺序对比", async () => {
+      await call("GET", "/shop/favorites", {}, undefined, 401);
+      await call("PUT", favoriteUrl, { active: true }, undefined, 401);
+      await call("PUT", favoriteUrl, { active: true, price: 1 }, customer.token, 400);
+      await call("GET", "/shop/favorites", { userId: customer.user.id }, other.token, 400);
+      await call("GET", "/shop/favorites", { page: -1 }, customer.token, 400);
+      await call("GET", "/shop/compare", { ids: id, audience: "peer" }, customer.token, 400);
+      const scoped = { "X-Channel": "abcdefgh12345678" };
+      await call("GET", "/shop/favorites", {}, customer.token, 403, scoped);
+      await call("PUT", favoriteUrl, { active: true }, customer.token, 403, scoped);
+      await call("GET", "/shop/compare", { ids: id }, customer.token, 403, scoped);
+      for (const invalid of [[], [id, id], [id, id.toUpperCase()], [id, missing, randomUUID(), randomUUID()], ["bad"]])
+        await compare(invalid, undefined, 400);
+      const pair = await compare([missing, id]);
+      assert.deepEqual(pair.list[0], { id: missing, unavailable: true });
+      assert.equal(pair.list[1].id, id);
+      assert.equal(pair.list[1].price, 1000);
+      assert.doesNotMatch(JSON.stringify(pair), new RegExp(imei));
+      const saves = await Promise.all([saveFavorite(true), saveFavorite(true)]);
+      assert.ok(saves.every(r => r.active === true && r.favoriteCount === 1));
+      assert.equal((await favorites(other.token)).total, 0);
+      const mine = await favorites();
+      assert.equal(mine.list[0].priceDelta, 0);
+      assert.equal(mine.list[0].favorite, true);
+      assert.equal(mine.list[0].priceType, "retail");
+      assert.equal(mine.stamp, (await call("GET", "/shop/availability", {}, customer.token)).stamp);
+      assert.notEqual(mine.stamp, firstPage.stamp);
+      for (const token of [customer.token, other.token, undefined, customer.token]) {
+        const page = await call("GET", "/shop/units", { page: 1, pageSize: 20 }, token);
+        const detail = await call("GET", `/shop/units/${id}`, {}, token);
+        assert.equal(page.stamp, detail.stamp);
+        for (const item of [page.list.find(u => u.id === id), detail, (await compare([id], token)).list[0]]) {
+          assert.equal(item.favorite, token === customer.token);
+          for (const key of ["imei1", "serialNo", "cost", "wholesale", "saved_price", "supplier", "internalNote", "template_snapshot"])
+            assert.equal(Object.hasOwn(item, key), false);
+        }
+      }
+      await owner.query("UPDATE users SET role='peer' WHERE id=$1", [other.user.id]);
+      await saveFavorite(true, other.token);
+      assert.equal((await favorites(other.token)).list[0].price, 900);
+      assert.equal((await compare([id], other.token)).list[0].priceType, "wholesale");
+      await owner.query("UPDATE users SET role='customer' WHERE id=$1", [other.user.id]);
+      assert.equal((await favorites(other.token)).total, 0);
+      assert.equal((await compare([id], other.token)).list[0].favorite, false);
+      assert.equal((await compare([id], other.token)).list[0].price, 1000);
+    });
     // 先命中同一页的静态缓存，再从员工端改价，过时版本必须冲突。
     const reprice = (retail, priceVersion, expected) => stock("PATCH", `/units/${id}/price`,
       { retail, priceVersion, reason: "验证公开在售价格" }, boss.token, expected);
@@ -402,6 +454,9 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     await reprice(998, unit.priceVersion, 409);
     assert.notEqual(await stamp(), firstPage.stamp);
     assert.equal((await card()).price, 1088);
+    await saveFavorite(true);
+    assert.equal((await favorites()).list[0].priceDelta, 88);
+    assert.equal((await compare([id], customer.token)).list[0].price, 1088);
     const candidates = (unitIds, token = sales.token, expected) =>
       call("POST", "/sales/candidates", { unitIds }, token, expected);
     const picked = await candidates([id, randomUUID()]);
@@ -447,6 +502,16 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal((await stock("GET", `/units/${id}`, {})).status, "loaned_out");
     assert.deepEqual((await candidates([id])).list, []);
     assert.deepEqual((await loanCandidates([id])).list, []);
+    await business.test("设备离开在库状态后收藏只留旧名称，可移除，不能新增或对比旧价", async () => {
+      const inactive = (await favorites()).list[0];
+      assert.deepEqual(Object.keys(inactive).sort(), ["favorite", "id", "name", "savedAt", "unavailable"]);
+      assert.equal(inactive.unavailable, true);
+      assert.deepEqual((await compare([id])).list, [{ id, unavailable: true }]);
+      await saveFavorite(true, customer.token, 404);
+      assert.equal((await saveFavorite(false)).favoriteCount, 0);
+      assert.equal((await saveFavorite(false)).favoriteCount, 0);
+      assert.equal((await favorites()).total, 0);
+    });
     assert.equal(await card(), undefined);
     await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, warehouse.token, 403);
     assert.equal((await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, boss.token)).deleted, true);

@@ -13,6 +13,8 @@
       "pages": [
         "search/index",
         "product/index",
+        "favorites/index",
+        "compare/index",
         "consult/index",
         "poster/index",
         "collection/index",
@@ -135,6 +137,7 @@
     "metric-item": "/components/metric-item/index",
     "empty-state": "/components/empty-state/index",
     "product-card": "/components/product-card/index",
+    "compare-tray": "/components/compare-tray/index",
     "staff-tabbar": "/components/staff-tabbar/index",
     "theme-shell": "/components/theme-shell/index"
   },

@@ -1,5 +1,5 @@
 const { SENSITIVE_FIELDS } = require("./roles");
-// 公开参数里永远不展示的字段（与 share-service.js publicView 一致）
+// 列表、详情、分享、收藏与对比共用同一份公开字段裁剪。
 const FORBIDDEN = new Set([
   ...Object.keys(SENSITIVE_FIELDS),
   "imei1",
@@ -21,7 +21,7 @@ function publicView(u, channel) {
   const a = u.attributes || {},
     fields = u.template_snapshot?.fields || [];
   const open = (f) =>
-    f.visibility.includes(audience) && !f.visibility.includes("internal");
+    Array.isArray(f.visibility) && f.visibility.includes(audience) && !f.visibility.includes("internal");
   const value = (key) =>
     fields.some((f) => f.key === key && open(f)) ? a[key] : undefined;
   const warranty = value("shopWarranty");
@@ -64,6 +64,8 @@ function publicView(u, channel) {
           ? "wholesale"
           : "retail",
     imeiMasked: u.imei_masked,
+    serialMasked: u.serial_masked || null,
+    lotCount: u.lot_count ? Number(u.lot_count) : null,
     // 未填写时属性可能是 null，不能转成 0 天
     warrantyDays:
       warranty === undefined || warranty === null || String(warranty).trim() === "" ||

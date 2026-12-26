@@ -3,6 +3,7 @@ const api = require('../../api/index');
 const { brandAssetsBaseUrl, brandTitle } = require('../../config/index');
 const { titleLayout } = require('../../utils/window');
 const live = require('../../utils/shop-live');
+const selection = require('../../utils/shop-selection');
 const events = require('../../utils/events');
 const { snapshot, save } = require('../../utils/shop-snapshot');
 const channel = require('../../utils/channel');
@@ -20,14 +21,17 @@ function highlights(units) {
 }
 
 createPage({
+  ...selection.methods,
   data: {
+    ...selection.defaults,
     titleTop: 44, titleHeight: 46, titleRight: 108, titleBottom: 90,
     homeBlocks: [], homeSlide: 0, homePosterHeight: 304, homeImageWidths: {},
     spotlight: [], spotlightIndex: 0, tilePage: 0, tilePages: brandTiles(brandAssetsBaseUrl),
     brandImagesReady: {}, filters: EMPTY_FILTERS, filterRaised: false, filtered: false,
-    list: [], page: 1, total: null, hasMore: false, loading: true, error: '', scoped: false
+    list: [], page: 1, total: null, hasMore: false, loading: true, error: '', filterVisible: false
   },
   onLoad() {
+    selection.attach(this);
     this._context = channel.getHeaderValue();
     this.setData({ ...titleLayout(), homeBlocks: this._context ? [] : snapshot('banners') || [] });
     const invalidate = () => {
@@ -41,6 +45,7 @@ createPage({
   onResize() { this.setData(titleLayout()); },
   onShow() {
     live.show(this);
+    selection.sync(this);
     this._visible = true;
     const source = channel.getHeaderValue();
     if (source !== this._context) {
@@ -58,6 +63,7 @@ createPage({
   },
   onUnload() {
     live.hide(this);
+    selection.detach(this);
     this._offShop?.forEach(off => off());
     this._units = (this._units || 0) + 1;
   },
@@ -110,7 +116,7 @@ createPage({
       const list = reset ? r.list : this.data.list.concat(r.list);
       const spotlight = !filtered && !this.data.scoped ? highlights(list) : [];
       this.setData({
-        list, page, hasMore: list.length < r.total, total: r.total,
+        list, page, hasMore: list.length < r.total, total: r.total, favoriteCount: r.favoriteCount || 0,
         ...(reset ? { spotlight, spotlightIndex: Math.min(this.data.spotlightIndex, Math.max(spotlight.length - 1, 0)) } : {})
       });
       if (includeHome) {
@@ -139,14 +145,15 @@ createPage({
   onFilterOverlay(e) {
     const { open, full } = e.detail;
     this.getTabBar?.()?.setHidden?.(open);
-    this.setData({ filterRaised: !!full });
+    this.setData({ filterRaised: !!full, filterVisible: !!open });
     if (open && !full) wx.pageScrollTo({
       selector: '#filter-anchor',
       offsetTop: -this.data.titleBottom - 106 * wx.getWindowInfo().windowWidth / 750,
       duration: 150
     });
   },
-  onBrowseAll() { channel.clear(); this._context = ''; return this.onReset(); },
+  onSelectionUnavailable() { this.refresh(); },
+  onBrowseAll() { channel.clear(); selection.sync(this); this._context = ''; return this.onReset(); },
   onSearchTap() { this.$go(ROUTES.SEARCH); },
   onUnitSelect(e) { this.$go(ROUTES.PRODUCT, { id: e.currentTarget.dataset.id || e.detail.id }); },
   onShareAppMessage() { return { title: brandTitle, path: ROUTES.SHOP }; }

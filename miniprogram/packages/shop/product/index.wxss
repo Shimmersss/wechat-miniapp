@@ -44,3 +44,7 @@
 .product-actions button.quick { flex: 0 0 84rpx; width: 84rpx; margin: 0; padding: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 4rpx; font-size: 22rpx; line-height: 1.35; color: var(--c-ink-2); }
 .quick::after { border: 0; }
 .quick-icon { width: 42rpx; height: 42rpx; }
+.browse-actions { margin-top: 22rpx; display: grid; grid-template-columns: minmax(0,.86fr) minmax(0,1fr) minmax(0,1fr); gap: 14rpx; }
+.browse-btn { min-height: 76rpx; display: flex; align-items: center; justify-content: center; gap: 9rpx; background: var(--c-well); color: var(--c-ink-2); font-size: 25rpx; font-weight: 560; border-radius: var(--radius-sm); }
+.browse-btn image { width: 32rpx; height: 32rpx; }
+.browse-btn.active { color: var(--c-accent); background: var(--c-accent-soft); }

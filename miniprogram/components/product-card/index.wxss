@@ -16,3 +16,10 @@
 .battery image { width: 30rpx; height: 30rpx; }
 .foot { margin-top: 10rpx; gap: 8rpx; min-height: 52rpx; justify-content: space-between; flex-wrap: wrap; }
 .price-note { font-size: 22rpx; color: var(--c-muted); }
+.favorite, .heart, .compare { display: flex; align-items: center; justify-content: center; }
+.favorite { position: absolute; right: 0; top: 0; width: 88rpx; height: 88rpx; }
+.heart { width: 60rpx; height: 60rpx; border-radius: var(--radius-pill); background: var(--c-photo-label); box-shadow: var(--e1); }
+.heart image { width: 34rpx; height: 34rpx; }
+.compare { font-size: 23rpx; color: var(--c-ink-2); gap: 6rpx; border-radius: var(--radius-pill); font-weight: 530; line-height: 1; padding: 0 14rpx; height: 56rpx; background: var(--c-well); }
+.compare.chosen { background: var(--c-accent-soft); color: var(--c-accent); }
+.compare image { width: 26rpx; height: 26rpx; }

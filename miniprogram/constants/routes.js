@@ -11,6 +11,8 @@ module.exports = {
   SEARCH: '/packages/shop/search/index',
   COLLECTION: '/packages/shop/collection/index',
   PRODUCT: '/packages/shop/product/index',
+  FAVORITES: '/packages/shop/favorites/index',
+  COMPARE: '/packages/shop/compare/index',
   MY_REQUESTS: '/packages/shop/requests/index',
   MY_REQUEST_DETAIL: '/packages/shop/requests/detail',
   CUSTOMER_REQUESTS: '/packages/staff/consults/index',

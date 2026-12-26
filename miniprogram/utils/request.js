@@ -72,7 +72,7 @@ function request(options) {
     authorization = headers.Authorization;
     try {
       const result = await send(headers);
-      if (headers.Authorization && method !== 'GET' && !/^\/(auth|visits)(\/|$)/.test(url)) {
+      if (headers.Authorization && method !== 'GET' && !/^\/(auth|visits|shop\/favorites|sales\/candidates|loans\/candidates|units\/labels\/export)(\/|$)/.test(url)) {
         events.emit('business:changed');
       }
       return result;

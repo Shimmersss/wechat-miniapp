@@ -6,21 +6,26 @@ const track = require('../../../utils/track');
 const channel = require('../../../utils/channel');
 const { ROUTES } = require('../../../utils/router');
 const { productInfo } = require('../../../utils/product-info');
+const selection = require('../../../utils/shop-selection');
 const PRICE_LABEL = { retail: '零售价', wholesale: '同行价', agent: '代理分享价' };
 
 createPage({
+  ...selection.methods,
   data: {
+    ...selection.defaults,
     id: '', shareId: '', unit: null, share: null, priceLabel: '', current: 0, pane: 'images',
     loading: false, error: '', similar: [], sameModel: [], metrics: [], specs: [], photos: []
   },
   onLoad(query) {
     channel.captureFromLaunch({ query });
+    selection.attach(this, ['unit', 'sameModel', 'similar']);
     this.setData({ id: query.id || '', shareId: query.s || channel.getHeaderValue() });
     return this.load();
   },
   onHide() { live.hide(this); this._returning = true; },
   onShow() {
     live.show(this);
+    selection.sync(this);
     if (this._returning) {
       this._returning = false;
       if ((channel.getHeaderValue() || '') !== (this.data.shareId || '')) {
@@ -30,7 +35,20 @@ createPage({
     }
   },
   onPullDownRefresh() { this.load().finally(() => wx.stopPullDownRefresh()); },
-  onUnload() { live.hide(this); this._revision = (this._revision || 0) + 1; },
+  onUnload() { selection.detach(this); live.hide(this); this._revision = (this._revision || 0) + 1; },
+  onShopIdentityChanged() {
+    this._revision = (this._revision || 0) + 1;
+    this.setData({ unit: null, similar: [], sameModel: [], share: null });
+    if (!this._shopHidden) this.load();
+  },
+  onSelectionUnavailable() { return this.load(); },
+  onCompareRelated(e) {
+    const id = e.detail.id;
+    if (this.data.comparing[id]) return this.onCompare(e);
+    const candidate = this.data.sameModel.concat(this.data.similar).find(item => item.id === id);
+    if (!selection.add([this.data.unit, candidate])) return this.$toast('最多对比 3 台，可先移除一台');
+    this.onViewCompare();
+  },
   trackExtra() { return this.data.id ? { unitId: this.data.id } : {}; },
   async load() {
     live.stop(this);

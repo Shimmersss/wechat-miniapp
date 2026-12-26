@@ -5,107 +5,23 @@ const { createHandler, rpc, fail, text } = require("./shared/gateway");
 const { resolveThumbnails } = require("./shared/stock-files");
 const { currentUser } = require("./shared/identity");
 const sharedChannel = require("./shared/shop-channel");
-const { SENSITIVE_FIELDS } = require("./shared/roles");
+const { publicView } = require("./shared/public-unit");
+const selection = require("./selection");
 const { expandBrandKey } = require("./shared/shop-brands");
 const { signBlocks } = require("./shared/shop-home");
-
-// 公开参数里永远不展示的字段（与 share-service.js publicView 一致）
-const FORBIDDEN = new Set([
-  ...Object.keys(SENSITIVE_FIELDS),
-  "imei1",
-  "imei2",
-  "serialNo",
-  "noSerialReason",
-  "receipt",
-  "supplier",
-  "internalNote",
-  "cost",
-  "retail",
-  "wholesale",
-  "agentBase",
-]);
 
 function page(q) {
   const p = Number(q.page || 1),
     size = Number(q.pageSize || 20);
   if (
     !Number.isInteger(p) ||
-    p < 1 ||
+    p < 1 || p > 1000000 ||
     !Number.isInteger(size) ||
     size < 1 ||
     size > 100
   )
     fail(400, "分页参数无效");
   return { page: p, pageSize: size, offset: (p - 1) * size };
-}
-
-/** 公开视图：只按模板对该渠道公开且非内部的字段取值。图片在PG侧按scope/模板可见范围筛选，并由服务端签名 */
-function publicView(u, audience) {
-  const a = u.attributes || {},
-    fields = u.template_snapshot?.fields || [];
-  const open = (f) =>
-    f.visibility.includes(audience) && !f.visibility.includes("internal");
-  const value = (key) =>
-    fields.some((f) => f.key === key && open(f)) ? a[key] : undefined;
-  const warranty = value("shopWarranty");
-  return {
-    id: u.id,
-    modelId: u.model_id,
-    name: u.name,
-    brand: u.brand,
-    category: u.category_id,
-    condition: u.condition_type,
-    storage: value("storage") || "",
-    ram: value("ram"),
-    color: value("color") || "",
-    grade: value("grade") || "",
-    battery: value("battery"),
-    version: value("version"),
-    images: (u.attached || [])
-      .filter(
-        (f) => f.field_key === "publicImages" && f.mime.startsWith("image/"),
-      )
-      .map((f) => f.resolved_url).filter(Boolean),
-    videos: (u.attached || [])
-      .filter(
-        (f) => f.field_key === "publicImages" && f.mime.startsWith("video/"),
-      )
-      .map((f) => f.resolved_url).filter(Boolean),
-    thumbUrl: u.thumb_url,
-    posterUrl: u.poster_url || (u.attached || []).find(f => f.field_key === "publicImages" && f.poster_url)?.poster_url,
-    cover:
-      u.thumb_url || u.poster_url ||
-      (u.attached || []).find(
-        (f) => f.field_key === "publicImages" && f.mime.startsWith("image/"),
-      )?.resolved_url || "",
-    desc: u.desc,
-    price: Number(u.price),
-    priceType: audience === "peer" ? "wholesale" : "retail",
-    imeiMasked: u.imei_masked,
-    serialMasked: u.serial_masked || null,
-    // 按数量入库的同批设备在列表里折叠为一张卡片，lotCount 为在售件数
-    lotCount: u.lot_count ? Number(u.lot_count) : null,
-    // 未填写时属性可能是 null，不能转成 0 天（与 common/public-unit.js 一致）
-    warrantyDays:
-      warranty === undefined || warranty === null || String(warranty).trim() === "" ||
-      !Number.isFinite(Number(warranty))
-        ? null
-        : Number(warranty),
-    publicFields: fields
-      .filter((f) => !FORBIDDEN.has(f.key) && open(f))
-      .map((f) => ({
-        key: f.key,
-        label: f.label,
-        type: f.type,
-        value:
-          f.type === "image"
-            ? (u.attached || [])
-                .filter((file) => file.field_key === f.key && file.resolved_url)
-                .map((file) => ({ fileId: file.id, url: file.resolved_url }))
-            : a[f.key],
-      }))
-      .filter((f) => f.value !== undefined && f.value !== ""),
-  };
 }
 
 // 仅保存已裁剪的零售资料。每次都从同一个数据库快照取在售范围、顺序、数量和价格。
@@ -196,9 +112,8 @@ async function units(ctx) {
   const cacheable = !peer && (!user || user.role === "customer") && !query.keyword && p.pageSize <= 40;
   const entryBeforeRead = cacheable && publicPages.get(key);
   const cached = entryBeforeRead?.until > Date.now() ? entryBeforeRead : null;
-  const res = await rpc("api_shop_feed", {
-    p: query, p_known: cached?.tag || null, p_home: includeHome,
-  });
+  const params = { p: query, p_known: cached?.tag || null, p_home: includeHome };
+  const res = user ? await rpc("api_shop_my_feed", { ...params, p_user: user }) : await rpc("api_shop_feed", params);
   let list;
   if (cached && res.live && res.tag === cached.tag) {
     list = res.live.map((row, i) => {
@@ -218,9 +133,12 @@ async function units(ctx) {
       if (publicPages.size > 24) publicPages.delete(publicPages.keys().next().value);
     }
   }
+  // 收藏状态只能在缓存写入完成后合并，不能在共享的零售卡片上原地修改。
+  const saved = new Set(res.favoriteIds || []);
   const result = {
     stamp: res.stamp,
-    list,
+    list: list.map(card => ({ ...card, favorite: saved.has(card.id) })),
+    favoriteCount: res.favoriteCount || 0,
     total: Number(res.total),
     page: p.page,
     pageSize: p.pageSize,
@@ -258,6 +176,9 @@ exports.main = createHandler([
   ["GET", "/shop/home", home],
   ["GET", "/shop/categories", catalog],
   ["GET", "/shop/units", units],
+  ["GET", "/shop/favorites", selection.favorites],
+  ["PUT", "/shop/favorites/:id", selection.save],
+  ["GET", "/shop/compare", selection.compare],
   ["GET", "/shop/availability", async ctx => sharedChannel.availability(ctx, await currentUser(ctx))],
   [
     "GET",

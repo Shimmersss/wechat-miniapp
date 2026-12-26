@@ -45,11 +45,12 @@
 
   <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm" bindtap="onRetry">重试</button></view>
   <view class="grid-2">
-    <product-card wx:for="{{list}}" wx:key="id" unit="{{item}}" bind:select="onUnitSelect" />
+    <product-card wx:for="{{list}}" wx:key="id" unit="{{item}}" actions="{{!scoped}}" dark="{{shopDark}}" comparing="{{!!comparing[item.id]}}" bind:select="onUnitSelect" bind:favorite="onFavorite" bind:compare="onCompare" />
   </view>
 
   <view wx:if="{{loading}}" class="tiny muted end">加载中…</view>
   <empty-state wx:if="{{!loading && !error && !list.length}}" text="没有符合条件的现货，换个条件试试" />
   <view wx:if="{{list.length && !hasMore}}" class="tiny muted end">— 已经到底了 —</view>
+  <compare-tray wx:if="{{!scoped}}" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
 </view>
 </theme-shell>

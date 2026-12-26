@@ -40,6 +40,11 @@
         </view>
         <view class="product-name">{{unit.name}}</view>
         <view wx:if="{{subtitle}}" class="product-subtitle">{{subtitle}}</view>
+        <view wx:if="{{!shareId && !scoped}}" class="browse-actions">
+          <view class="browse-btn" aria-role="button" bindtap="onFavorite" data-id="{{unit.id}}"><image src="/assets/icons/ui-heart{{unit.favorite ? '-saved' : shopDark ? '-light' : '-ink'}}.svg" />{{unit.favorite ? '已收藏' : '收藏'}}</view>
+          <view class="browse-btn {{comparing[unit.id] ? 'active' : ''}}" aria-role="button" bindtap="onCompare" data-id="{{unit.id}}"><image src="/assets/icons/ui-{{comparing[unit.id] ? 'check-on' : 'compare'}}{{shopDark ? '-light' : ''}}.svg" />{{comparing[unit.id] ? '移出对比' : '加入对比'}}</view>
+          <view class="browse-btn" aria-role="button" bindtap="onOpenFavorites">我的收藏<image src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" /></view>
+        </view>
         <view wx:if="{{metrics.length}}" class="facts">
           <view class="fact" wx:for="{{metrics}}" wx:key="key">
             <view class="fact-value {{item.value.length > 5 ? 'long' : ''}}">{{item.value}}</view>
@@ -70,10 +75,11 @@
     <view wx:if="{{sameModel.length || similar.length}}" class="related">
       <view class="row mb"><view class="h2">{{sameModel.length ? '同型号现货' : '同品牌在售'}}</view></view>
       <view class="grid-2">
-        <product-card wx:for="{{sameModel.length ? sameModel : similar}}" wx:key="id" unit="{{item}}" bind:select="onSimilarSelect" />
+        <product-card wx:for="{{sameModel.length ? sameModel : similar}}" wx:key="id" unit="{{item}}" actions="{{!shareId && !scoped}}" dark="{{shopDark}}" comparing="{{!!comparing[item.id]}}" pair="{{true}}" bind:select="onSimilarSelect" bind:favorite="onFavorite" bind:compare="onCompareRelated" />
       </view>
     </view>
     <view class="footer-space"></view>
+    <compare-tray wx:if="{{!shareId && !scoped}}" placement="product" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
     <view class="product-actions">
       <button class="quick" bindtap="onPoster"><image class="quick-icon" src="/assets/icons/ui-poster.svg" /><text>海报</text></button>
       <button class="quick" open-type="share"><image class="quick-icon" src="/assets/icons/ui-send.svg" /><text>转发</text></button>

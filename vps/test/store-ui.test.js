@@ -62,3 +62,21 @@ test("三个主题的正文、辅助文字、价格、标签和按钮均有清�
     }
   }
 });
+
+test("对比按公开参数键对齐，保留 0、否和缺失，整列失效不参与差异判断", () => {
+  const { comparison } = require("../../miniprogram/packages/shop/compare/table");
+  const a = { id: "a", storage: "128G", grade: "99新", battery: 90, warrantyDays: 0, publicFields: [
+    { key: "activation", value: false }, { key: "cycles", label: "循环次数", value: 0 }
+  ] };
+  const b = { id: "b", storage: "128G", grade: "95新", battery: "90%", warrantyDays: 0, publicFields: [
+    { key: "cycles", label: "循环次数", value: 0 }, { key: "repairStatus", value: "无拆修" }
+  ] };
+  const inactive = { id: "x", unavailable: true };
+  const table = comparison([a, inactive, b]);
+  assert.equal(table.active, 2);
+  assert.deepEqual(table.differences.map(r => r.key), ["grade", "repairStatus", "activation"]);
+  assert.deepEqual(table.rows.find(r => r.key === "activation").values.map(v => v.value), ["否", "", ""]);
+  assert.deepEqual(table.rows.find(r => r.key === "cycles").values.map(v => v.value), ["0", "", "0"]);
+  assert.equal(comparison([a, inactive]).differences.length, 0);
+  assert.equal(comparison([inactive]).rows.length, 0);
+});

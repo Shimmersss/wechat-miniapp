@@ -1,0 +1,47 @@
+<theme-shell>
+<view class="container favorites">
+  <view class="collection-head row" wx:if="{{list.length}}">
+    <view class="collection-title">已收藏 {{total}} 台</view>
+    <view class="disclaimer">{{user.role === 'peer' ? '同行价' : '零售价'}} · 最近收藏在前</view>
+  </view>
+  <view wx:for="{{list}}" wx:key="id" class="saved {{item.unavailable ? 'inactive' : ''}}">
+    <view class="body" bindtap="onUnit" data-id="{{item.id}}">
+      <image class="saved-photo" mode="{{item.thumbUrl || item.cover ? 'aspectFill' : 'aspectFit'}}" lazy-load="{{true}}" src="{{item.thumbUrl || item.cover || '/assets/images/device-placeholder.png'}}" />
+      <view class="flex-1">
+        <view class="name">{{item.name}}</view>
+        <view wx:if="{{item.unavailable}}" class="unavailable">暂不可售</view>
+        <block wx:else>
+          <view wx:if="{{item.spec}}" class="spec">{{item.spec}}</view>
+          <view class="price-row"><price-tag value="{{item.price}}" size="md" /></view>
+          <view wx:if="{{item.delta}}" class="delta {{item.priceDelta < 0 ? 'down' : ''}}">{{item.delta}}</view>
+        </block>
+      </view>
+    </view>
+    <view class="bottom">
+      <view class="saved-date">{{item.savedDate}} 收藏</view>
+      <view class="cancel" bindtap="onFavorite" data-id="{{item.id}}" aria-role="button">{{item.unavailable ? '移除' : '取消收藏'}}</view>
+      <view wx:if="{{!item.unavailable}}" class="compare {{comparing[item.id] ? 'selected' : ''}}" bindtap="onCompare" data-id="{{item.id}}" aria-role="button">
+        <image src="/assets/icons/ui-{{comparing[item.id] ? 'check-on' : 'compare'}}{{shopDark ? '-light' : ''}}.svg" />
+        {{comparing[item.id] ? '已选' : '对比'}}
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{scoped}}" class="saved-state">
+    <view>返回普通商城后可查看个人收藏</view>
+    <button class="btn btn-line" bindtap="onShop">查看分享商品</button>
+  </view>
+  <view wx:elif="{{error}}" class="saved-state">
+    <view class="failure">{{error}}</view>
+    <button class="btn btn-primary" bindtap="onRetry">重新获取</button>
+  </view>
+  <view wx:elif="{{loading}}" class="end">正在核对收藏…</view>
+  <view wx:elif="{{!list.length}}" class="saved-state">
+    <view class="icon"><image src="/assets/icons/ui-heart{{shopDark ? '-light' : '-ink'}}.svg" /></view>
+    <view class="h2">还没有收藏的设备</view>
+    <view class="tip">点商品图上的爱心，就能在这里查看机况和价格变化。</view>
+    <button class="btn btn-primary" bindtap="onShop">去看现货</button>
+  </view>
+  <view wx:elif="{{!hasMore}}" class="end">收藏不锁库存，价格以当前在售状态为准</view>
+  <compare-tray wx:if="{{!scoped}}" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
+</view>
+</theme-shell>

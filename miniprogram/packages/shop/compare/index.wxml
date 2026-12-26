@@ -1,0 +1,63 @@
+<theme-shell>
+<view class="container board">
+  <view wx:if="{{scoped}}" class="board-state">
+    <view class="h2">分享内的设备单独展示</view>
+    <button class="btn btn-primary" bindtap="onShop">查看分享商品</button>
+  </view>
+  <view wx:elif="{{error}}" class="board-state">
+    <view class="failure">{{error}}</view>
+    <button class="btn btn-primary" bindtap="load">重新核验</button>
+  </view>
+  <view wx:elif="{{!list.length}}" class="board-state">
+    <image class="board-icon" src="/assets/icons/ui-compare{{shopDark ? '-light' : ''}}.svg" />
+    <view class="h2">{{loading ? '正在核对设备' : '还没有加入对比的设备'}}</view>
+    <button wx:if="{{!loading}}" class="btn btn-primary" bindtap="onAdd">去选设备</button>
+  </view>
+  <block wx:else>
+    <view class="toolbar">
+      <view class="title">已选 {{list.length}} 台</view>
+      <view class="clear" aria-role="button" bindtap="onClear">清空</view>
+      <view wx:if="{{list.length < 3}}" class="pick-more" aria-role="button" bindtap="onAdd"><image src="/assets/icons/ui-plus{{shopDark ? '-light' : ''}}.svg" />再选一台</view>
+    </view>
+    <view class="pinned">
+      <view class="columns c{{list.length}}">
+        <view class="device {{item.unavailable ? 'unavailable' : ''}}" wx:for="{{list}}" wx:key="id">
+          <view class="device-photo" bindtap="onSelect" data-id="{{item.id}}">
+            <image class="photo" mode="aspectFill" src="{{item.thumbUrl || item.cover || '/assets/images/device-placeholder.png'}}" />
+            <view class="remove" catchtap="onRemove" data-id="{{item.id}}" aria-role="button" aria-label="移除第 {{index+1}} 台"><image src="/assets/icons/ui-close-ink.svg" /></view>
+          </view>
+          <view class="caption" bindtap="onSelect" data-id="{{item.id}}">
+            <view class="device-name">{{item.unavailable ? '暂不可售' : item.name}}</view>
+            <view class="price-row" wx:if="{{!item.unavailable}}"><price-tag value="{{item.price}}" size="{{list.length === 3 || item.price > 99999 ? 'sm' : 'md'}}" /></view>
+          </view>
+          <view class="actions" wx:if="{{!item.unavailable}}">
+            <view bindtap="onSelect" data-id="{{item.id}}" aria-role="button" class="details-link">详情</view>
+            <view bindtap="onFavorite" data-id="{{item.id}}" aria-role="button" aria-label="{{item.favorite ? '取消收藏' : '收藏'}}{{item.name}}" class="heart"><image src="/assets/icons/ui-heart{{item.favorite ? '-saved' : shopDark ? '-light' : ''}}.svg" /></view>
+          </view>
+          <view wx:else bindtap="onRemove" data-id="{{item.id}}" class="inactive">移除</view>
+        </view>
+        <view wx:if="{{list.length === 1}}" class="add-device" aria-role="button" bindtap="onAdd">
+          <image src="/assets/icons/ui-plus{{shopDark ? '-light' : ''}}.svg" />继续选设备
+        </view>
+      </view>
+      <view class="summary row">
+        <text>{{loading ? '重新核验中…' : active >= 2 ? differences.length + ' 项参数不同' : '至少选两台在售设备进行对比'}}</text>
+        <view wx:if="{{active >= 2}}" class="difference" bindtap="onDifference" aria-role="button" aria-label="只看不同">只看不同<view class="toggle {{onlyDifference ? 'on' : ''}}"><view /></view></view>
+      </view>
+    </view>
+    <view wx:if="{{active > 0}}" class="comparison">
+      <view class="spec" wx:for="{{onlyDifference ? differences : rows}}" wx:key="key" wx:for-item="row">
+        <view class="label {{row.different ? 'accent' : ''}}">{{row.label}}</view>
+        <view class="columns c{{list.length}}">
+          <view wx:for="{{row.values}}" wx:key="id" class="value {{!item.value ? 'absent' : row.different ? 'strong' : ''}}">{{item.value || (item.unavailable ? '—' : '未提供')}}</view>
+          <view class="value absent" wx:if="{{list.length === 1}}">—</view>
+        </view>
+      </view>
+      <view class="no-diff" wx:if="{{onlyDifference && !differences.length}}">已公开的参数相同，可进详情查看实拍和检测照片。</view>
+      <view class="no-diff" wx:elif="{{!rows.length}}">这些设备还没有公开参数</view>
+    </view>
+    <view wx:else class="no-diff">这些设备暂不可售，请重新选择。</view>
+    <view class="note" wx:if="{{active}}">{{user.role === 'peer' ? '同行价' : '零售价'}}按当前在售状态展示。未提供的项目请向门店确认。</view>
+  </block>
+</view>
+</theme-shell>

@@ -1,6 +1,7 @@
 const { createPage } = require('../../../utils/page');
 const api = require('../../../api/index');
 const live = require('../../../utils/shop-live');
+const selection = require('../../../utils/shop-selection');
 const config = require('../../../config/index');
 const { ROUTES } = require('../../../utils/router');
 const { CONDITION_TYPE, GRADE_OPTIONS } = require('../../../constants/status');
@@ -19,7 +20,9 @@ function readHistory() {
  * 成色/电池/价格筛选由服务端按当前渠道公开取值完成，前端只提交条件。
  */
 createPage({
+  ...selection.methods,
   data: {
+    ...selection.defaults,
     keyword: '',
     input: '',
     modelId: '',
@@ -46,6 +49,7 @@ createPage({
   },
 
   onLoad(query) {
+    selection.attach(this);
     const q = query || {};
     const keyword = decode(q.keyword).trim();
     this.setData({
@@ -63,11 +67,18 @@ createPage({
   onHide() { live.hide(this); this._returning = true; },
   onShow() {
     live.show(this);
+    selection.sync(this);
     if (!this._returning) return;
     this._returning = false;
     return this.load(true);
   },
-  onUnload() { live.hide(this); this._revision = (this._revision || 0) + 1; },
+  onUnload() { selection.detach(this); live.hide(this); this._revision = (this._revision || 0) + 1; },
+  onShopIdentityChanged() {
+    this._revision = (this._revision || 0) + 1;
+    this.setData({ list: [] });
+    if (!this._shopHidden) this.load(true);
+  },
+  onSelectionUnavailable() { this.load(true); },
 
   onPullDownRefresh() {
     return this.load(true).finally(() => wx.stopPullDownRefresh());

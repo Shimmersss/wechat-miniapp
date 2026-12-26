@@ -67,7 +67,7 @@
 
 ```
 miniprogram/
-  app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 60 页）、全局样式
+  app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 62 页）、全局样式
   config/index.js                环境配置（后端选择与网关地址、品牌文案、storage key）
   constants/
     roles.js                     角色、权限点 PERM、默认角色权限、敏感字段可见角色
@@ -94,7 +94,7 @@ miniprogram/
   assets/icons/                  公共 SVG 图标（新导航用 ui-*，-on 表示选中，-light 用于深色底）
   assets/images/                 商品及首页入口占位图，16 张品牌插画发布到 xiamu-brand-assets
   pages/                         主包：顾客端 tabBar 四页 + 员工登录
-  packages/shop                  顾客端分包：搜索、单机详情、咨询预约、分享海报
+  packages/shop                  顾客端分包：搜索、单机详情、收藏与对比、咨询预约、分享海报
   packages/agent                 代理端分包：申请、代理中心、加价、订单、收益明细、邀请
   packages/staff                 员工经营端分包：工作台、采购/验收、入库、模板、库存、收银、销售、
                                  维修、出借、分享、代理审核与收益转账、统计、员工权限、审计日志、我的
@@ -122,6 +122,7 @@ miniprogram/
 - **价格由服务端计算**：前端不计算零售价/同行价/代理分享价，提交的金额只是意图；代理加价只提交 `markup`，由服务端校验范围并返回 `sharePrice`。
 - **字段裁剪在服务端**：成本、供应商、内部备注、完整 IMEI、毛利，服务端按角色不返回；前端字段为 `undefined` 时显示“无权限查看”，不要在前端用角色判断去“隐藏”已经拿到的数据。
 - 公开页面只能显示 `imeiMasked`，完整 IMEI 不进入任何顾客/同行/代理页面。
+- 收藏只在普通商城使用，按账号与零售/同行渠道隔离，基准价和差额由服务端给出。对比只保留本次浏览的选择，最多三台。分享渠道不复用普通商城的收藏、对比或价格。公开卡片缓存不可含个人收藏状态。
 - 分享链接、小程序码只带 `s=<shareId>`（scene 限 32 字符），不带价格；`app.js` 会捕获并通过 `X-Channel` 头传给服务端。
 - 退款、改价、导出、代理收益标记转账、权限变更必须走 `confirmSensitive({ needReason: true })`：二次点击确认，不要求手动输入文字，以弹窗标题作为原因随请求提交（2026-11-17 用户定案）。
 - 金额遮挡（`privacy`）只遮屏幕，不能替代授权。
