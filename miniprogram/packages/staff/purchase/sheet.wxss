@@ -1,0 +1,15 @@
+.po-shade { position:fixed; inset:0; background:var(--c-mask); z-index:20; }
+.po-sheet { position:fixed; z-index:21; left:0; bottom:0; right:0; max-height:92vh; display:flex; flex-direction:column; overflow:hidden; background:var(--c-sheet-bg); border-radius:var(--radius-xl) var(--radius-xl) 0 0; }
+.po-sheet-head { flex:none; padding:18rpx 18rpx 12rpx 32rpx; }
+.po-sheet-scroll { flex:1; height:0; min-height:0; }
+.po-sheet-main { padding:8rpx 32rpx 32rpx; overflow-wrap:anywhere; }
+.po-sheet-end { flex:none; display:flex; align-items:center; gap:16rpx; background:var(--c-surface); padding:18rpx var(--gutter) calc(18rpx + env(safe-area-inset-bottom)); box-shadow:var(--e-tab); }
+.po-sheet-end button.btn { flex:1; padding:0 12rpx; }
+.po-sheet-end .po-link { justify-content:center; min-width:140rpx; }
+.po-sheet .field-label,.po-panel .field-label { color:var(--c-ink-2); font-weight:600; }
+.po-sheet .input,.po-panel .input { height:88rpx; padding:0 22rpx; line-height:88rpx; min-width:0; }
+.po-sheet .textarea,.po-panel .textarea { height:156rpx; }
+.po-blocks { display:flex; gap:12rpx; flex-wrap:wrap; }
+.po-block { font-size:26rpx; line-height:70rpx; font-weight:550; border-radius:var(--radius-sm); background:var(--c-well); padding:0 24rpx; text-align:center; }
+.po-block.active { color:var(--c-on-selected); background:var(--c-selected); font-weight:700; }
+@media (max-height:400px) { .po-sheet { max-height:98vh; } .po-sheet-head { padding-top:6rpx; padding-bottom:4rpx; } .po-sheet-end { padding-top:10rpx; padding-bottom:12rpx; } }

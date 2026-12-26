@@ -17,7 +17,7 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
     setStorageSync: (key, data) => storage.set(key, structuredClone(data)),
     removeStorageSync: key => storage.delete(key),
     getWindowInfo: () => ({ windowWidth: 375, windowHeight: 752 }),
-    pageScrollTo() {}, stopPullDownRefresh() {}, hideKeyboard() {}, showLoading() {}, hideLoading() {},
+    setNavigationBarTitle() {}, pageScrollTo() {}, stopPullDownRefresh() {}, hideKeyboard() {}, showLoading() {}, hideLoading() {},
     showModal: options => modals.push(options), showToast: ({ title }) => toasts.push(title),
     navigateTo: ({ url }) => navigation.push(url), redirectTo: ({ url }) => navigation.push(url),
     navigateBack: () => navigation.push("back"), switchTab: ({ url }) => navigation.push(url), reLaunch: ({ url }) => navigation.push(url),

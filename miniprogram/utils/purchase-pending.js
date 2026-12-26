@@ -1,0 +1,77 @@
+const config = require('../config/index');
+const events = require('./events');
+const { storeTime } = require('./format');
+const { isStaff,can } = require('./permission');
+const { PERM } = require('../constants/roles');
+const validId = id => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+const api = require('../api/index');
+const names = {create:'新建采购单',update:'更新采购单',accept:'到货验收',reinspect:'异常复验'};
+const group = kind => ['create','update'].includes(kind)?'order':'receipt';
+let counter = 0;
+function keyFor(user,kind) {
+  if (!user?.id || !isStaff(user) || !Object.keys(names).includes(kind)) return '';
+  if (group(kind)==='order' ? !(can(user,PERM.PURCHASE_MANAGE) && can(user,PERM.SUPPLIER_VIEW) &&
+      user.visibleFields?.includes('supplier')) : !can(user,PERM.ACCEPTANCE)) return '';
+  return ['purchase_pending_v1',config.env,config.backend,config.gatewayBaseUrl,user.id,group(kind)].map(encodeURIComponent).join(':');
+}
+function read(user,kind) {
+  const key = keyFor(user,kind), row = key && wx.getStorageSync(key);
+  if (!row) return null;
+  if (!names[row.kind] || group(row.kind)!==group(kind) || !Number.isFinite(row.at) ||
+    !/^[a-zA-Z0-9_-]{10,80}$/.test(row.requestKey||'') || (row.kind!=='create'&&!validId(row.poId))) {
+    throw Error('本机核对信息不完整，请先核实采购记录');
+  }
+  return { ...row,label:names[row.kind],time:storeTime(row.at,'MM-DD HH:mm') };
+}
+function begin(user,kind,poId='') {
+  const key=keyFor(user,kind);
+  if (!key || wx.getStorageSync(config.storageKeys.user)?.id!==user.id) throw Error('当前账号不能提交，请重新登录');
+  if (read(user,kind)) throw Error('还有一笔采购操作待核对');
+  const at=Date.now();
+  const requestKey=['po',at,++counter,Math.random().toString(36).slice(2),Math.random().toString(36).slice(2)].join('_');
+  try {
+    wx.setStorageSync(key,{kind,requestKey,at,poId});
+    const saved=read(user,kind);
+    if (saved?.requestKey===requestKey) return saved;
+  } catch (_) {}
+  throw Error('无法保存核对编号，本次未提交，请检查存储空间');
+}
+function finish(user,row) {
+  try {
+    if (read(user,row.kind)?.requestKey===row.requestKey) wx.removeStorageSync(keyFor(user,row.kind));
+    return !read(user,row.kind);
+  } catch (_) { return false; }
+}
+function validResult(row,data) {
+  if (!data) return false;
+  if (group(row.kind)==='order') return validId(data.id) && (!row.poId || row.poId===data.id) && !!data.no && data.qty>0;
+  if (data.poId!==row.poId) return false;
+  if (row.kind==='reinspect') return data.resolved && validId(data.unitId);
+  return validId(data.batchId) && Number.isInteger(data.accepted) && Number.isInteger(data.rejected) &&
+    data.accepted+data.rejected>0 && data.unitIds?.length===data.accepted && data.unitIds.every(validId);
+}
+function complete(user,row,result) {
+  if (!validResult(row,result)) throw Error('回执不完整，请核对原提交');
+  finish(user,row);
+  events.emit('purchase:changed',{id:result.id||row.poId});
+  if (group(row.kind)==='receipt') events.emit('inventory:changed',result);
+  return result;
+}
+async function check(user,row) {
+  const result=await api.purchase.reconcile({kind:row.kind,requestKey:row.requestKey});
+  if (result?.state==='committed') return complete(user,row,result);
+  if (result?.state!=='closed') throw Error('暂时不能确认结果，请稍后核对');
+  if (!finish(user,row)) throw Error('本机记录清除失败，请重新核对');
+  return null;
+}
+async function submit(user,row,write) {
+  try {
+    const result=await write(row.requestKey);
+    return complete(user,row,result);
+  } catch(error) {
+    // 超时或响应损坏时不判断成败，也不自动重发原表单。
+    if ([400,403,404,409,413,422].includes(Number(error.code))) finish(user,row);
+    throw error;
+  }
+}
+module.exports = { read,begin,check,submit,group,validId };

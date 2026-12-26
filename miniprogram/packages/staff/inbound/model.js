@@ -38,7 +38,7 @@ async function loadSuppliers(user) {
   if (!repeat.supplierAllowed(user)) return [];
   const list = [];
   for (let page = 1; ; page++) {
-    const response = await api.supplier.list({ active: true, page, pageSize: 100 });
+    const response = await api.supplier.list({ active: true, view: 'options', page, pageSize: 100 });
     list.push(...response.list.map(({ id, name }) => ({ id, name })));
     if (list.length >= response.total || !response.list.length) return list;
   }

@@ -91,27 +91,70 @@ function prepare(action, input, params, user) {
     d.imei = text(d.imei, 'IMEI', 15);
     if (!isImei(d.imei)) fail(400, 'IMEI 格式或校验位无效');
   }
-  if (/suppliers\.(create|update)/.test(action) && d.active!==undefined && typeof d.active!=='boolean') fail(400,'供应商状态无效');
-  if(action==='suppliers.list' && d.active!==undefined) choice(String(d.active),['true','false'],'供应商状态');
-  if(/purchase\.(create|update)/.test(action)) {
-    rows(d.lines,'采购明细'); date(d.expectedAt);
-    d.lines=d.lines.map(x=>{integer(x.quantity,'采购数量',1,1000);money(x.unitCost);if(x.attributes!==undefined)object(x.attributes,'采购规格');return x;});
-    if(d.freight!==undefined)money(d.freight);
+  if (/^(suppliers|purchase|shipment|acceptance)\./.test(action)) {
+    const uuid = (v,label) => {
+      if (typeof v !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v)) fail(400,label + '标识无效');
+    };
+    const shipment = data => {
+      object(data,'运单');
+      choice(data.carrier,CARRIERS.map(c=>c.value),'承运商');
+      const trackingNo = text(data.trackingNo,'运单号',40);
+      if (!/^[A-Za-z0-9]{8,40}$/.test(trackingNo)) fail(400,'运单号需为 8～40 位字母或数字');
+      return { carrier: data.carrier, trackingNo };
+    };
+    if (d.version !== undefined) d.version=integer(d.version,'记录版本',1,Number.MAX_SAFE_INTEGER);
+    if (d.supplierVersion !== undefined) d.supplierVersion=integer(d.supplierVersion,'供应商版本',1,Number.MAX_SAFE_INTEGER);
+    if (d.requestKey !== undefined || action==='purchase.reconcile' || action==='acceptance.submit') {
+      d.requestKey=text(d.requestKey,'提交编号',80);
+      if (action!=='acceptance.submit' && !/^[A-Za-z0-9_-]{10,80}$/.test(d.requestKey)) fail(400,'提交编号无效');
+    }
+    if (action==='purchase.reconcile') choice(d.kind,['create','update','accept','reinspect'],'核对类型');
+    if (/\.list$/.test(action)) {
+      d.keyword=String(d.keyword || '').normalize('NFKC').trim();
+      if (d.keyword.length>80) fail(400,'关键词最多 80 字');
+      d.tokens=d.keyword.toLowerCase().split(/\s+/).filter(Boolean);
+      if (d.tokens.length>8) fail(400,'最多同时搜索 8 项');
+      if (d.view==='cards' && p.pageSize>100) fail(400,'每页最多 100 条');
+    }
+    if (/suppliers\.(create|update)/.test(action) && d.active!==undefined && typeof d.active!=='boolean') fail(400,'供应商状态无效');
+    if (action==='suppliers.list') {
+      if (d.active!==undefined) choice(String(d.active),['true','false'],'供应商状态');
+      if (d.view!==undefined) choice(d.view,['cards','options'],'供应商视图');
+    }
+    if (/purchase\.(create|update|preview)/.test(action)) {
+      rows(d.lines,'采购明细'); date(d.expectedAt); uuid(d.supplierId,'供应商');
+      d.lines=d.lines.map(x=>({
+        modelId: text(x.modelId,'型号',60), quantity: integer(x.quantity,'采购数量',1,1000),
+        unitCost: money(x.unitCost), attributes: x.attributes===undefined ? {} : object(x.attributes,'采购规格')
+      }));
+      if (d.freight!==undefined) d.freight=money(d.freight);
+      if (d.shipment!==undefined) d.shipment=shipment(d.shipment);
+    }
+    if (action==='purchase.list') {
+      if (d.status) choice(d.status,Object.keys(PURCHASE_STATUS).filter(s=>s!=='voided'),'采购状态');
+      if (d.supplierId) uuid(d.supplierId,'供应商');
+      if (d.bucket) choice(d.bucket,['open','late','due','inspection','transit'],'采购进度');
+      if (d.sort) choice(d.sort,['new','expected','work'],'排序');
+      if (d.view!==undefined) choice(d.view,['cards'],'采购视图');
+      if (d.bucket && d.view!=='cards') fail(400,'该筛选仅适用于采购卡片');
+    }
+    if (d.exceptionId!==undefined) uuid(d.exceptionId,'异常记录');
+    if (action==='purchase.void') {
+      if (Object.keys(d).some(k=>!['reason','version'].includes(k))) fail(400,'删除参数无效');
+      d.reason=text(d.reason,'删除原因',200);
+    }
+    if (action==='purchase.shipment') Object.assign(d,shipment(d));
+    if (action==='shipment.receive') {
+      d.reason=text(d.reason,'签收说明',500);
+      if (d.receiptFileId!==undefined) uuid(d.receiptFileId,'签收凭证');
+    }
+    if (action==='acceptance.submit') {
+      rows(d.items,'验收设备');
+      if (integer(d.declaredCount,'本次实收数量',1,100)!==d.items.length) fail(400,'实收数量与逐台扫码数量不一致');
+      d.items.forEach(x=>choice(x.result,['pass','fail'],'验收结论'));
+    }
+    if (action==='acceptance.resolve') choice(d.action,['return','dispute','reinspect'],'异常处理方式');
   }
-  if(action==='purchase.list' && d.status) choice(d.status,Object.keys(PURCHASE_STATUS).filter(s=>s!=='voided'),'采购状态');
-  if(action==='purchase.void') {
-    if(Object.keys(d).some(k=>k!=='reason'))fail(400,'删除参数无效');
-    d.reason=text(d.reason,'删除原因',200);
-  }
-  if(action==='purchase.shipment') {
-    choice(d.carrier,CARRIERS.map(c=>c.value),'承运商');
-    if(typeof d.trackingNo!=='string'||!/^[A-Za-z0-9]{8,40}$/.test(d.trackingNo)) fail(400,'运单号无效');
-  }
-  if(action==='acceptance.submit') {
-    rows(d.items,'验收设备');if(integer(d.declaredCount,'本次实收数量',1,100)!==d.items.length)fail(400,'实收数量与逐台扫码数量不一致');
-    d.items.forEach(x=>choice(x.result,['pass','fail'],'验收结论'));
-  }
-  if(action==='acceptance.resolve') choice(d.action,['return','dispute','reinspect'],'异常处理方式');
   if (action === 'pricing.suggest') {
     d.cost = money(d.cost);
     const targets = ['retailProfit','wholesaleProfit','agentProfit','retailMargin','wholesaleMargin','agentMargin'];

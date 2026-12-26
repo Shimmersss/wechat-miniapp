@@ -83,7 +83,7 @@ miniprogram/
     track.js                     UV/PV/事件批量上报
     permission.js                isStaff / isAgent / can / canSeeField
     confirm.js                   敏感操作二次确认（以弹窗标题记原因）
-    sales-pending.js / inbound-pending.js  开单、退款、入库先写核对编号。无回执只能核对原提交，禁止自动重发
+    sales-pending.js / inbound-pending.js / purchase-pending.js  开单、退款、入库、采购与验收先写核对编号。无回执只能核对原提交，禁止自动重发
     format.js / filters.wxs      JS 与 WXML 两套格式化（金额、遮挡、百分比、IMEI 脱敏、状态 label/tone）
     theme.js                     主题管理（浅色 / 深色 / 零售绿），由 theme-shell 组件应用
     validate.js / scan.js / router.js / events.js

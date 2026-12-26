@@ -1,0 +1,35 @@
+@import "../purchase/base.wxss";
+@import "../purchase/sheet.wxss";
+.po-filter-row { display:flex; padding-bottom:0; }
+.po-filter { text-align:center; padding:0 10rpx; flex:1; }
+.dir-title { padding:10rpx 4rpx 18rpx; }
+.directory { padding:0 24rpx; }
+.supplier { padding:28rpx 0; gap:14rpx; border-bottom:1rpx solid var(--c-line); }
+.supplier:last-child { border:0; }
+.mark { width:82rpx; height:82rpx; flex:none; text-align:center; line-height:82rpx; font-size:36rpx; font-weight:700; border-radius:var(--radius); }
+.hue0 { color:var(--c-accent); background:var(--c-accent-soft); }
+.hue1 { color:var(--c-blue); background:var(--c-blue-soft); }
+.hue2 { color:var(--c-orange); background:var(--c-orange-soft); }
+.hue3 { color:var(--c-green); background:var(--c-green-soft); }
+.mark.inactive,.off { background:var(--c-well); color:var(--c-muted); }
+.supplier-title { font-size:30rpx; font-weight:700; }
+.supplier-sub { color:var(--c-ink-2); margin:6rpx 0 2rpx; font-size:25rpx; }
+.dir-arrow { flex:none; width:28rpx; height:28rpx; }
+.off,.ongoing { flex:none; font-size:23rpx; padding:5rpx 12rpx; border-radius:var(--radius-sm); }
+.ongoing { color:var(--c-accent); background:var(--c-accent-soft); }
+.po-sheet.editor { height:1220rpx; }
+.po-sheet.profile { height:1040rpx; max-height:88vh; }
+.contacts { display:grid; grid-template-columns:minmax(0,4fr) minmax(0,6fr); gap:18rpx; }
+.presets { margin-bottom:14rpx; }
+.presets .po-block { flex:auto; padding:0 12rpx; }
+.profile-name { gap:22rpx; padding:0 0 24rpx; }
+.archive { padding:24rpx; border-radius:var(--radius); color:var(--c-accent); background:var(--c-accent-soft); gap:12rpx; }
+.archive .num { font-size:38rpx; font-weight:750; }
+.archive .small { margin-top:4rpx; }
+.archive-live { font-weight:650; }
+.list-item { gap:16rpx; min-height:104rpx; padding:12rpx 0; }
+.value { color:var(--c-ink); flex:1; min-width:0; text-align:right; font-weight:550; }
+.notes { margin:12rpx 0 24rpx; white-space:pre-wrap; }
+.notes .small { margin-bottom:8rpx; }
+.delete { font-size:26rpx; line-height:84rpx; text-align:center; }
+.error { margin:0 var(--gutter) 12rpx; }

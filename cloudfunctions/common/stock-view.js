@@ -56,12 +56,36 @@ function unit(row,u) {
   return r;
 }
 function purchase(row,u) {
-  const shipments=(row.shipments||[]).map(s=>({id:s.id,carrier:s.carrier,trackingNo:s.tracking_no,status:s.status,shippedAt:s.shipped_at,signedAt:s.signed_at}));
-  const r={id:row.id,no:row.no,status:row.status,qty:row.quantity,owner:row.owner||'',expectedAt:row.expected_at,createdAt:row.created_at,shipments,shipment:shipments[0]||null,tracks:[],remark:row.remark};
-  if(canSee(u,'supplier')){r.supplier=row.supplier_name||'';r.supplierId=row.supplier_id;}
+  const notes=canSee(u,'internalNote');
+  const shipments=(row.shipments||[]).map(s=>{
+    const photo = notes && s.attached?.find(f=>f.scope==='internal' && f.resolved_url && f.id===s.receipt_file_id);
+    return {
+      id:s.id,carrier:s.carrier,trackingNo:s.tracking_no,status:s.status,
+      shippedAt:s.shipped_at,signedAt:s.signed_at,signer:s.signer || '',
+      ...(notes ? { note:s.receipt_note || '' } : {}),
+      ...(photo ? { receipt:fileView(photo) } : {})
+    };
+  });
+  const r={id:row.id,no:row.no,status:row.status,qty:row.quantity,owner:row.owner||'',
+    expectedAt:row.expected_at,createdAt:row.created_at,shipments,shipment:shipments[0]||null,tracks:[],
+    version:row.revision,today:row.today,unresolved:row.unresolved};
+  if(notes)r.remark=row.remark;
+  if(canSee(u,'supplier') && u.permissions.includes(PERM.SUPPLIER_VIEW)) {
+    r.supplier=row.supplier_name||'';r.supplierId=row.supplier_id;
+    r.supplierActive=row.supplier_active;r.supplierVersion=row.supplier_version;
+  }
   if(canSee(u,'cost')){r.amount=Number(row.amount);r.freight=Number(row.freight);}
-  if(row.lines)r.lines=row.lines.map(l=>({id:l.id,modelId:l.model_id,modelName:l.name,templateId:l.template_id,attributes:l.expected_attributes,quantity:l.quantity,received:l.received_count,accepted:l.accepted_count,rejected:l.rejected_count,remaining:l.quantity-l.received_count,...(canSee(u,'cost')?{unitCost:Number(l.unit_cost)}:{})}));
-  if(row.exceptions)r.exceptions=row.exceptions.map(a=>({id:a.id,lineId:a.purchase_line_id,modelId:a.model_id,modelName:a.name,imeiMasked:mask(a.imei1),serialMasked:maskSerial(a.serial_no),noSerialReason:a.no_serial_reason||null,...(canSee(u,'fullImei')?{imei1:a.imei1,imei2:a.imei2,serialNo:a.serial_no}:{}),reason:a.reason,resolution:a.resolution,observedModel:a.attributes?._observedModel||''}));
+  if(row.lines)r.lines=row.lines.map(l=>({
+    id:l.id,modelId:l.model_id,modelName:l.name,templateId:l.template_id,attributes:l.expected_attributes,
+    quantity:l.quantity,received:l.received_count,accepted:l.accepted_count,rejected:l.rejected_count,
+    remaining:l.quantity-l.received_count,...(canSee(u,'cost')?{unitCost:Number(l.unit_cost)}:{})
+  }));
+  if(row.exceptions)r.exceptions=row.exceptions.map(a=>({
+    id:a.id,lineId:a.purchase_line_id,modelId:a.model_id,modelName:a.name,imeiMasked:mask(a.imei1),
+    serialMasked:maskSerial(a.serial_no),noSerialReason:a.no_serial_reason||null,
+    ...(canSee(u,'fullImei')?{imei1:a.imei1,imei2:a.imei2,serialNo:a.serial_no}:{}),
+    ...(notes?{reason:a.reason,observedModel:a.attributes?._observedModel||''}:{}),resolution:a.resolution
+  }));
   if(row.canVoid===true && u.role==='boss')r.canVoid=true;
   return r;
 }
@@ -122,7 +146,7 @@ function view(action,r,p,u) {
   }
   if(action==='purchase.list')return {...paged(r.rows.map(x=>purchase(x,u))),summary:r.summary};
   if(['purchase.create','purchase.update','purchase.get'].includes(action))return purchase(r,u);
-  if(action==='purchase.acceptance'){const x=purchase(r,u);return {poId:x.id,no:x.no,status:x.status,lines:x.lines,exceptions:x.exceptions,items:[],expectedTotal:x.qty,remaining:x.lines.reduce((n,l)=>n+l.remaining,0),canAccept:['arrived','accepting','exception'].includes(x.status)};}
+  if(action==='purchase.acceptance'){const x=purchase(r,u);return {poId:x.id,no:x.no,status:x.status,version:x.version,lines:x.lines,exceptions:x.exceptions,items:[],expectedTotal:x.qty,remaining:x.lines.reduce((n,l)=>n+l.remaining,0),canAccept:x.lines.some(l=>l.remaining>0)&&['arrived','accepting','exception'].includes(x.status)};}
   if(action==='pricing.presets')return canSee(u,'cost')?r:[];
   if(action==='sessions.units')return paged(r.rows.map(x=>x.model_id?unit(x,u):{...x,code:maskCode(u,x.code)}));
   if(action==='sessions.scan')return {...r,code:maskCode(u,r.code),unit:r.unit?unit(r.unit,u):null};

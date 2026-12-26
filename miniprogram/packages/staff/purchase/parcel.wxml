@@ -1,0 +1,9 @@
+<template name="parcelFields">
+  <view class="po-blocks">
+    <view wx:for="{{carriers}}" wx:key="value" class="po-block flex-1 {{parcel.carrier===item.value?'active':''}}" data-value="{{item.value}}" bindtap="onCarrier">{{item.label}}</view>
+  </view>
+  <view class="row mt-sm">
+    <input class="input flex-1" placeholder="输入或扫描运单号" value="{{parcel.trackingNo}}" bindinput="onTracking" maxlength="40" disabled="{{saving}}"/>
+    <view class="po-scan" aria-label="扫描运单号" bindtap="onScanParcel"><image src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view>
+  </view>
+</template>

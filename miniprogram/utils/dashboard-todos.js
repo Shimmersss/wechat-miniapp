@@ -1,5 +1,6 @@
 const drafts = require("./inbound-draft-key");
 const inbound = require("./inbound-pending");
+const purchase = require("./purchase-pending");
 const submissions = require("./sales-pending");
 const { ROUTES } = require("./router");
 function withDrafts(todos, user) {
@@ -13,6 +14,15 @@ function withDrafts(todos, user) {
         text: kind === "sale" ? "核对开单结果" : "核对退款结果",
         count: 1, urgent: true,
         url: kind === "sale" ? ROUTES.POS : ROUTES.SALES_DETAIL + "?id=" + pending.orderId,
+      });
+    } catch (_) {}
+  }
+  for (const kind of ["create", "accept"]) {
+    try {
+      const request = purchase.read(user, kind);
+      if (request) local.push({
+        key: kind === "create" ? "pendingPurchase" : "pendingAcceptance",
+        text: "核对" + request.label + "结果", count: 1, urgent: true, url: ROUTES.PURCHASE_LIST,
       });
     } catch (_) {}
   }

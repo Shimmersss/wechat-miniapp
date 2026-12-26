@@ -20,13 +20,24 @@ function add(method,path,action,permissions) {
     if(action==='units.void' && user.role!=='boss')fail(403,'仅老板账号可以删除库存设备');
     if(action==='purchase.void' && user.role!=='boss')fail(403,'仅老板账号可以删除采购单');
     for(const group of permissions.map(x=>Array.isArray(x)?x:[x])) if(!group.some(p=>user.permissions.includes(p)))fail(403,'无权限执行该操作');
-    if(action.startsWith('suppliers.')||action==='purchase.create'||action==='purchase.update'||(action==='purchase.list'&&ctx.data.supplierId)) {
+    if(action.startsWith('suppliers.')||['purchase.create','purchase.update','purchase.preview'].includes(action)||(action==='purchase.list'&&ctx.data.supplierId)) {
       if(!user.permissions.includes(PERM.SUPPLIER_VIEW)||!canSee(user,'supplier'))fail(403,'无权限查看供应商');
     }
     const {d,p}=prepare(action,ctx.data,ctx.params,user);
     if (action === 'suppliers.delete') {
       if (user.role !== 'boss') fail(403, '仅老板可以删除供应商');
       d.reason = text(d.reason, '删除原因', 200);
+    }
+    if (action.startsWith('suppliers.')) {
+      return rpc('api_supply_directory', { p_action:action, p_params:p, p_data:d, p_user:user, p_request_id:ctx.requestId });
+    }
+    if (action === 'purchase.list' && d.view === 'cards') {
+      return rpc('api_purchase_board', { p_params:p, p_data:d, p_user:user });
+    }
+    if (/^(purchase|shipment|acceptance)\./.test(action) && !['purchase.list','shipment.tracks'].includes(action)) {
+      const result = await rpc('api_procurement', { p_action:action, p_params:p, p_data:d, p_user:user, p_request_id:ctx.requestId });
+      if (action === 'purchase.get') await resolveFiles(result,user);
+      return view(action,result,p,user);
     }
     if (action === 'models.library') return rpc('api_model_library', { p_data: d, p_user: user });
     if (['models.profile','models.create','models.update','models.delete','categories.create','categories.update'].includes(action)) {
@@ -161,10 +172,13 @@ add('GET','/templates/:id/versions','templates.versions',[PERM.TEMPLATE_MANAGE])
 add('POST','/templates/:id/versions','templates.publish',[PERM.TEMPLATE_MANAGE]);
 add('GET','/templates/:id','templates.get',[readTemplate]);
 add('GET','/suppliers','suppliers.list',[PERM.SUPPLIER_VIEW]);
+add('GET','/suppliers/:id','suppliers.get',[PERM.SUPPLIER_VIEW]);
 add('POST','/suppliers','suppliers.create',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
 add('PUT','/suppliers/:id','suppliers.update',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
 add('DELETE','/suppliers/:id','suppliers.delete',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
 add('GET','/purchase-orders','purchase.list',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
+add('POST','/purchase-orders/preview','purchase.preview',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
+add('POST','/purchase-orders/reconcile','purchase.reconcile',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
 add('POST','/purchase-orders','purchase.create',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
 add('PUT','/purchase-orders/:id','purchase.update',[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW]);
 add('GET','/purchase-orders/:id','purchase.get',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);

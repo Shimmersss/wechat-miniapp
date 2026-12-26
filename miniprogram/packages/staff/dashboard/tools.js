@@ -30,6 +30,8 @@ const TOOLS = [
 const TODO_TOOL = {
   customerRequests: 'consult',
   acceptance: 'purchase',
+  pendingPurchase: 'purchase',
+  pendingAcceptance: 'purchase',
   recheck: 'inventory',
   agentApplications: 'agentReview',
   agentOrders: 'agentOrders',

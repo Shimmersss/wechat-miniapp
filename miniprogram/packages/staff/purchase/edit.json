@@ -1,4 +1,4 @@
 {
   "navigationBarTitleText": "采购单编辑",
-  "usingComponents": { "template-fields": "/components/template-fields/index" }
+  "usingComponents": { "theme-switch": "/components/theme-switch/index", "template-fields": "/components/template-fields/index" }
 }
