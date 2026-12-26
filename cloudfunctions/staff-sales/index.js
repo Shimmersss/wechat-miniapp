@@ -34,6 +34,7 @@ async function listUnits(ctx) {
   return { list: result.rows, total: Number(result.total), page, pageSize, summary: result.summary };
 }
 const definitions = [
+  ['GET', '/sales/register', 'sales.register', read],
   ['GET', '/sales/lookup', 'sales.lookup', [PERM.SALES_CREATE]],
   ['POST', '/sales/candidates', 'sales.candidates', [PERM.SALES_CREATE]],
   ['POST', '/sales/quote', 'sales.quote', [PERM.SALES_CREATE]],
@@ -50,6 +51,7 @@ const definitions = [
 const handler = createHandler([['GET', '/sales/units', listUnits], ...definitions.map(([method,path,action,permissions]) => [method,path,async ctx => {
   const user = await requireUser(ctx);
   if (!user.staffNo || !permissions.some(p => user.permissions.includes(p))) fail(403, '无权限执行该操作');
+  if (action === 'sales.register') return require('./register').register(ctx.data, user);
   if (action === 'sales.candidates') {
     const ids = ctx.data.unitIds;
     if (!Array.isArray(ids) || !ids.length || ids.length > 100 ||

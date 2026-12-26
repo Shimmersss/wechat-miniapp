@@ -17,12 +17,16 @@ module.exports = {
   ticketPreview: id => http.get(`/sales-orders/${id}/ticket`, {}, { showError: false }),
   /** 导出单张销售小票 {width:58|80,refundCount,reason} → 只含成交快照、退款与净实收的顾客联 */
   ticket: (id, data) => http.post(`/sales-orders/${id}/ticket`, data, { showError: false }),
+  /** { mode: orders|events|sold|archived|day, from?, to?, keyword?, sellerId?, method?, status?, receipt?, page?, pageSize? }
+   * → { list, total, page, pageSize, counts, summary: { qty, returned, gross, refund, net } }
+   * orders 按成交日含后续退款，events 各按实际收退款日，day 的 from 和 to 须为同一成交日。 */
+  register: params => http.get('/sales/register', params, { showError: false }),
   /** {page,pageSize,status?,sellerId?,keyword?,from?,to?} → 分页销售单及全部匹配订单的台次、成交、退款和净收 */
   list: (params) => http.get('/sales-orders', params),
   /** {mode: day|sold|archived, day?, from?, to?, keyword?, page, pageSize} → 逐台成交快照及全部匹配设备汇总 */
   units: params => http.get('/sales/units', params),
   /** 销售单里出现过的销售员 → [{id,name}]，用于列表筛选 */
-  sellers: () => http.get('/sales-orders/sellers'),
+  sellers: () => http.get('/sales-orders/sellers', {}, { showError: false }),
   /** 销售单详情；agentSources:[{orderId,unitId,agentName,sharePrice,markup?,earnings?:[{kind,amount,status,settledAt}]}]，加价与收益仅代理审核/收益转账权限返回 */
   detail: (id) => http.get(`/sales-orders/${id}`),
   /** 补传收款凭证 {receipts:[{fileId}],reason} → 最新详情；凭证须为本人上传的内部图片，已关联本单的文件重试不重复记录 */

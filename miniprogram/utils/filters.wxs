@@ -22,6 +22,12 @@ function maskMoney(n, privacy, digits) {
   return privacy ? '••••' : money(n, digits);
 }
 
+function currency(n, privacy, digits) {
+  if (privacy) return '¥••••';
+  if (n === null || n === undefined || n === '') return '—';
+  return n < 0 ? '−¥' + money(-n, digits) : '¥' + money(n, digits);
+}
+
 function percent(n, privacy) {
   if (privacy) return '••';
   if (n === null || n === undefined) return '--';
@@ -80,6 +86,7 @@ module.exports = {
   battery: battery,
   money: money,
   maskMoney: maskMoney,
+  currency: currency,
   percent: percent,
   maskImei: maskImei,
   code: code,

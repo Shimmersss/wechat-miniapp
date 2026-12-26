@@ -10,7 +10,7 @@ const events = require('../../../utils/events');
 const { ROW_SIZE } = tools;
 const { ROUTES } = require('../../../utils/router');
 const { money } = require('../../../utils/format');
-const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+const { today } = require('../../../utils/store-dates');
 const CELL_RPX = 168; // 编辑网格的行高，与 index.wxss 的 .edit-tool 保持一致
 const DRAG_START = 6; // 手指移动超过这个距离才算拖动，避免点删除时误触发
 
@@ -56,8 +56,11 @@ createPage({
     if (this.data.canViewInventory) this.$go(ROUTES.INVENTORY, { status: e.currentTarget.dataset.status });
   },
   onReport() { this.$go(ROUTES.STATS); },
-  onDailyOrders() {
-    if (this.data.canViewSales) this.$go(ROUTES.SALES_LIST, { from: this.day, to: this.day });
+  onDailyOrders(e) {
+    if (this.data.canViewSales) this.$go(ROUTES.SALES_LIST, {
+      mode: e?.currentTarget?.dataset?.mode === 'events' ? 'events' : 'orders',
+      from: this.day || today(), to: this.day || today()
+    });
     else this.onReport();
   },
   onAvailable() {

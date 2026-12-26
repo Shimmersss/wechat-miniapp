@@ -1,0 +1,138 @@
+<empty-state wx:if="{{devices && !canViewUnits}}" text="当前账号无法查看已售设备" />
+<view wx:else class="container register">
+  <view class="row switch-row">
+    <view class="switch">
+      <view wx:for="{{modes}}" wx:key="*this" class="switch-item {{mode === item ? 'chosen' : ''}}" aria-role="button" aria-selected="{{mode === item}}" data-mode="{{item}}" bindtap="onMode">
+        {{options[item].label}}<text class="num" wx:if="{{devices && summary}}">{{counts[item] || 0}}</text>
+      </view>
+    </view>
+    <view wx:if="{{canViewUnits}}" class="link" bindtap="onRelated" aria-role="button">
+      {{devices ? '销售总表' : '已售设备'}}<image src="/assets/icons/ui-arrow{{dark ? '-light' : '-ink'}}.svg" />
+    </view>
+  </view>
+  <view class="summary {{large && !privacy ? 'wide' : ''}}">
+    <view class="row">
+      <view class="row-start">
+        <text>{{mode === 'events' ? '期间净收' : '成交净收'}}</text>
+        <view class="eye" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
+          <image src="/assets/icons/eye{{privacy ? '-off' : ''}}-white.svg" />
+        </view>
+      </view>
+      <view class="period" aria-role="button" bindtap="onOpenFilter">
+        <image src="/assets/icons/calendar-white.svg" /><text class="ellipsis num">{{period}}</text>
+      </view>
+    </view>
+    <view class="balance num">{{summary ? f.currency(summary.net, privacy, 2) : '—'}}</view>
+    <view class="sums num">
+      <view><view class="subtitle">收款</view><view class="sum">{{summary ? '¥' + f.maskMoney(summary.gross,privacy) : '—'}}</view></view>
+      <view><view class="subtitle">退款</view><view class="sum">{{summary ? '¥' + f.maskMoney(summary.refund,privacy) : '—'}}</view></view>
+      <view><view class="subtitle">{{devices ? '已售台数' : '售出 / 退货'}}</view><view class="sum">{{summary ? summary.qty : '—'}}{{devices ? ' 台' : summary ? ' / ' + summary.returned : ''}}</view></view>
+    </view>
+  </view>
+  <view class="meta row">
+    <text>{{options[mode].note}}</text>
+    <text class="num">{{summary ? '共 ' + total + ' ' + options[mode].unit : ''}}</text>
+  </view>
+  <view class="toolbar">
+    <view class="row gap-sm">
+      <view class="search row-start flex-1">
+        <image class="glass-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+        <input class="flex-1" value="{{keyword}}" maxlength="100" confirm-type="search" placeholder-class="placeholder" placeholder="{{scanned ? '已按扫码筛选' : devices ? '单号、型号或串码' : '单号、顾客、型号或串码'}}" bindinput="onInput" bindconfirm="onSearch" />
+        <view class="reset" wx:if="{{keyword || scanned}}" bindtap="onClearSearch" aria-role="button" aria-label="清空搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+        <view class="scan" bindtap="onScan" aria-role="button" aria-label="扫码查销售记录"><image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg" /></view>
+      </view>
+      <view class="filters {{tags.length ? 'active' : ''}}" bindtap="onOpenFilter" aria-role="button">
+        <image src="/assets/icons/ui-filter{{dark ? '-light' : '-ink'}}.svg" />筛选{{tags.length || ''}}
+      </view>
+    </view>
+    <scroll-view wx:if="{{!devices}}" scroll-x="{{true}}" class="states" show-scrollbar="{{false}}" scroll-into-view="choice-{{status}}">
+      <view wx:for="{{options[mode].tabs}}" wx:key="key" id="choice-{{item.key}}" class="state {{item.key === status ? 'current' : ''}}" bindtap="onStatus" data-key="{{item.key}}" aria-role="button" aria-selected="{{item.key === status}}">
+        {{item.label}}<text wx:if="{{summary}}" class="num">{{counts[item.key] || 0}}</text>
+      </view>
+    </scroll-view>
+  </view>
+  <view wx:if="{{tags.length}}" class="row-start tags">
+    <view class="tag" wx:for="{{tags}}" wx:key="key" aria-label="移除{{item.label}}" aria-role="button" bindtap="onRemoveTag" data-key="{{item.key}}">
+      <text class="ellipsis">{{item.label}}</text><image src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" />
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="row failed"><text class="flex-1">{{error}}</text><view bindtap="onRetry" aria-role="button" class="retry">重新加载</view></view>
+  <block wx:for="{{list}}" wx:key="id">
+    <view wx:if="{{!index || list[index-1].day !== item.day}}" class="day num">{{item.day}}</view>
+    <view class="entry" bindtap="onSale" data-id="{{item.orderId}}" aria-role="button">
+      <view class="row item-meta">
+        <view class="row-start flex-1">
+          <view class="hour num">{{item.hour}}</view>
+          <text class="seller ellipsis">{{item.seller}}</text><text class="way">{{item.originalDay ? '原单' : ''}}{{item.payMethod}}</text>
+        </view>
+        <view wx:if="{{!devices}}" class="flag {{item.status}}">{{item.label}}</view>
+        <view wx:else class="serial num">{{f.code(item) || '无串码'}}</view>
+      </view>
+      <view class="row product">
+        <view class="flex-1">
+          <view class="name ellipsis">{{item.name}}</view>
+          <view class="small muted ellipsis" wx:if="{{item.spec || item.quantity > 1}}">{{item.spec}}{{item.quantity > 1 ? ' 等 ' + item.quantity + ' 台' : ''}}</view>
+        </view>
+        <view class="money {{item.originalDay ? 'negative' : ''}}">
+          <view class="amount num">{{f.currency(item.net,privacy,2)}}</view>
+          <view class="reversal num" wx:if="{{item.originalDay}}">{{item.originalDay}} 成交</view>
+          <view class="reversal num" wx:elif="{{item.refund || item.refunded}}">已退 ¥{{f.maskMoney(item.refund || item.refunded,privacy)}}</view>
+          <view class="reversal" wx:elif="{{mode !== 'events'}}">净收</view>
+        </view>
+      </view>
+      <view class="row bottom">
+        <view class="number row-start flex-1" catchtap="onCopy" data-index="{{index}}" aria-role="button" aria-label="复制完整销售单号"><text class="ellipsis num">{{item.shortNo}}</text><image src="/assets/icons/ui-copy{{dark ? '-light' : ''}}.svg" /></view>
+        <view wx:if="{{devices && item.canOpenUnit}}" class="target" catchtap="onUnit" data-id="{{item.unitId}}" aria-role="button">设备资料</view>
+        <text wx:elif="{{!devices}}">{{item.receiptCount ? item.receiptCount + ' 张凭证' : '未传凭证'}}</text>
+        <view class="target sale">{{devices ? '销售单' : '详情'}}<image src="/assets/icons/ui-arrow{{dark ? '-light' : '-ink'}}.svg" /></view>
+      </view>
+    </view>
+  </block>
+  <empty-state wx:if="{{!loading && !error && !list.length}}" text="{{tags.length || keyword || scanned || status !== 'all' ? '未找到匹配的记录' : devices ? (mode === 'archived' ? '暂无已归档设备' : '暂无已售设备') : '暂无销售记录'}}" actionText="{{tags.length || keyword || scanned || status !== 'all' ? '查看全部' : ''}}" bind:action="onClearAll" />
+  <view wx:if="{{loading}}" class="hint">正在读取销售记录…</view>
+  <view wx:elif="{{!hasMore && list.length && !error}}" class="hint">共 {{total}} {{options[mode].unit}}，已全部显示</view>
+</view>
+<block wx:if="{{panel}}">
+  <view class="shade" bindtap="onCloseFilter" catchtouchmove="preventMove" />
+  <view class="panel">
+    <view class="row panel-title">
+      <text>{{devices ? '筛选设备' : '筛选记录'}}</text>
+      <view class="dismiss" aria-role="button" aria-label="关闭筛选" bindtap="onCloseFilter"><image src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
+    </view>
+    <scroll-view class="form" scroll-y="{{true}}">
+      <view class="form-pad">
+        <view class="section">{{mode === 'events' ? '收退款日期' : '成交日期'}}<text>北京时间</text></view>
+        <view class="options">
+          <view wx:for="{{presets}}" wx:key="id" class="opt {{draft.from === item.from && draft.to === item.to ? 'selected' : ''}}" data-index="{{index}}" bindtap="onPreset">{{item.label}}</view>
+        </view>
+        <view class="date-line">
+          <picker mode="date" value="{{draft.from}}" data-key="from" bindchange="onDate"><view class="date num">{{draft.from || '开始日期'}}</view></picker>
+          <text>至</text>
+          <picker mode="date" value="{{draft.to}}" data-key="to" bindchange="onDate"><view class="date num">{{draft.to || '结束日期'}}</view></picker>
+        </view>
+        <view class="section">销售员</view>
+        <view class="row staff-error" wx:if="{{staffError}}"><text>{{staffError}}</text><text class="retry" bindtap="loadStaff">重试</text></view>
+        <picker wx:else range="{{sellers}}" range-key="name" value="{{sellerIndex}}" bindchange="onSeller" disabled="{{staffLoading}}">
+          <view class="row staff-name">
+            <text class="ellipsis">{{staffLoading ? '正在读取…' : draft.sellerId && !sellerIndex ? '指定销售员' : sellers[sellerIndex].name}}</text>
+            <image src="/assets/icons/ui-arrow{{dark ? '-light' : ''}}.svg" />
+          </view>
+        </picker>
+        <view class="section">原单收款方式</view>
+        <view class="options">
+          <view wx:for="{{methods}}" wx:key="*this" class="opt {{draft.method === item ? 'selected' : ''}}" data-key="method" data-value="{{item}}" bindtap="onChoice">{{item || '不限'}}</view>
+        </view>
+        <block wx:if="{{!devices}}">
+          <view class="section">收款凭证</view>
+          <view class="options">
+            <view wx:for="{{receipts}}" wx:key="value" class="opt {{draft.receipt === item.value ? 'selected' : ''}}" data-key="receipt" data-value="{{item.value}}" bindtap="onChoice">{{item.label}}</view>
+          </view>
+        </block>
+      </view>
+    </scroll-view>
+    <view class="actions">
+      <button class="btn btn-soft" bindtap="onResetDraft">重置</button>
+      <button class="btn btn-primary" bindtap="onApply">查看结果</button>
+    </view>
+  </view>
+</block>

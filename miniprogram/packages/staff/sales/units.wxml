@@ -1,36 +1,4 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<import src="./unit-item.wxml" />
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view class="chips mb">
-    <view class="chip {{mode === 'sold' ? 'active' : ''}}" data-mode="sold" bindtap="onMode">已售设备</view>
-    <view class="chip {{mode === 'archived' ? 'active' : ''}}" data-mode="archived" bindtap="onMode">已归档</view>
-  </view>
-  <view class="card">
-    <input class="input mb" placeholder="型号、规格、串码尾号或单号" value="{{keyword}}" data-field="keyword" bindinput="onInput" bindconfirm="onReload" confirm-type="search" />
-    <view class="grid-2">
-      <picker mode="date" value="{{from}}" data-field="from" bindchange="onInput"><view class="picker">{{from || '成交开始日期'}}</view></picker>
-      <picker mode="date" value="{{to}}" data-field="to" bindchange="onInput"><view class="picker">{{to || '成交结束日期'}}</view></picker>
-    </view>
-    <view class="row gap-sm mt">
-      <button class="btn btn-soft btn-sm" bindtap="onReload">查看统计</button>
-      <button class="btn btn-line btn-sm" bindtap="onClear">清除筛选</button>
-    </view>
-  </view>
-  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm" bindtap="onReload">重试</button></view>
-  <view wx:if="{{summary}}" class="card">
-    <view class="h3 mb">{{mode === 'sold' ? '已售设备' : '已归档'}} · {{total}} 台</view>
-    <view class="grid-3">
-      <view><view class="tiny muted">成交额</view><view class="small strong">¥{{f.maskMoney(summary.gross,privacy)}}</view></view>
-      <view><view class="tiny muted">已退金额</view><view class="small strong">¥{{f.maskMoney(summary.refund,privacy)}}</view></view>
-      <view><view class="tiny muted">净收</view><view class="small strong">¥{{f.maskMoney(summary.net,privacy)}}</view></view>
-    </view>
-    <view class="tiny muted mt-sm">按每台设备最近一次成交日期统计，含后续退款。</view>
-  </view>
-  <block wx:for="{{list}}" wx:key="id">
-    <template is="sale-unit-item" data="{{item: item, privacy: privacy}}" />
-  </block>
-  <view wx:if="{{loading}}" class="small muted">加载中…</view>
-  <empty-state wx:if="{{!list.length && !loading && !error}}" text="{{mode === 'archived' ? '暂无已归档设备' : '暂无已售设备'}}" />
-</view>
+  <include src="./register.wxml" />
 </theme-shell>

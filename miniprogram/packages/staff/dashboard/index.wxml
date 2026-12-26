@@ -28,7 +28,7 @@
         <view class="report-link" role="button" bindtap="onHeroTap">{{stockFocus ? '查看库存' : '经营报表'}}<image src="/assets/icons/ui-chevron-white.svg" /></view>
       </view>
       <view wx:if="{{stockFocus}}" class="hero-amount num" bindtap="onAvailable">{{stats ? stats.inventory.inStock : '—'}}<text class="currency"> 台</text></view>
-      <view wx:else class="hero-amount num {{!privacy ? amountSize : ''}}" role="button" bindtap="onReport"><text class="currency">¥</text>{{stats ? f.maskMoney(stats.sales.amount,privacy,2) : '—'}}</view>
+      <view wx:else class="hero-amount num {{!privacy ? amountSize : ''}}" role="button" data-mode="events" bindtap="onDailyOrders"><text class="currency">{{stats && stats.sales.amount < 0 && !privacy ? '−¥' : '¥'}}</text>{{stats ? f.maskMoney(stats.sales.amount < 0 ? -stats.sales.amount : stats.sales.amount,privacy,2) : '—'}}</view>
       <view wx:if="{{stockFocus}}" class="hero-footer">
         <view class="hero-cell">
           <view class="hero-label">今日入库</view>
