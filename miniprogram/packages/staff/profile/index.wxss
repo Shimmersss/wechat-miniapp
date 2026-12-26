@@ -1,1 +1,12 @@
-
+@import "../../../styles/account.wxss";
+.account-meta { margin-top: 6rpx; }
+.account-line { min-height: 132rpx; }
+.toggle { padding: 6rpx; width: 92rpx; border-radius: var(--radius-pill); background: var(--c-ink-4); transition: background .16s; }
+.toggle view { width: 42rpx; height: 42rpx; background: var(--c-inverse); border-radius: var(--radius-pill); box-shadow: var(--e1); transition: transform .18s; }
+.toggle.enabled { background: var(--c-action); }
+.toggle.enabled view { transform: translateX(38rpx); background: var(--c-action-ink); }
+.group { padding: 25rpx 16rpx 30rpx; }
+.group-head { margin: 0 12rpx 24rpx; font-size: 31rpx; font-weight: 700; }
+.tools { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 29rpx 10rpx; }
+.tool { display: flex; align-items: center; flex-direction: column; gap: 12rpx; font-size: 26rpx; font-weight: 580; }
+.tool image { width: 78rpx; height: 78rpx; }

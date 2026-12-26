@@ -209,3 +209,26 @@ test("系统存储写满时外观仍可切换，恢复后保存选择", t => {
   assert.equal(theme.set("retail"), "retail");
   assert.equal(wx.getStorageSync("xm_theme"), "retail");
 });
+
+test("登录回跳仅允许注册的员工路由，根据工作台权限选落点", () => {
+  const { staffEntry, loginTarget } = require("../../miniprogram/utils/account");
+  const url = ROUTES.INVENTORY + "?keyword=" + encodeURIComponent("新机 & 平板");
+  assert.equal(loginTarget(encodeURIComponent(url)), url);
+  for (const invalid of [ROUTES.SHOP, ROUTES.LOGIN, ROUTES.AGENT_CENTER, "/packages/staff/unknown", "https://store.example", "%2x", url + "#"]) {
+    assert.equal(loginTarget(invalid), "");
+  }
+  assert.equal(staffEntry({ role: "customer" }), ROUTES.LOGIN);
+  assert.equal(staffEntry({ role: "sales", permissions: [] }), ROUTES.STAFF_PROFILE);
+  assert.equal(staffEntry({ role: "sales", permissions: [PERM.DASHBOARD_VIEW] }), ROUTES.DASHBOARD);
+});
+
+test("代理入口分辨申请和停用状态，零上限可显示，金额遮挡生效", () => {
+  const { applicationState } = require("../../miniprogram/utils/agent-entry");
+  const active = { status: "active", markupMax: 0 };
+  assert.equal(applicationState().status, "none");
+  assert.match(applicationState(active).note, /¥0/);
+  assert.doesNotMatch(applicationState({ ...active, markupMax: 98 }, true).note, /98/);
+  assert.equal(applicationState({ status: "rejected", reviewRemark: "核实地区" }).note, "核实地区");
+  assert.equal(applicationState({ status: "pending" }).button, "刷新审核进度");
+  for (const status of ["staff", "disabled"]) assert.doesNotMatch(applicationState({ status }).button, /申请/);
+});

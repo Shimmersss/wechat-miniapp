@@ -1,0 +1,14 @@
+<view class="picker" aria-role="radiogroup" aria-label="外观主题">
+  <view class="title">外观</view>
+  <view class="choices">
+    <view wx:for="{{themes}}" wx:key="key" class="option {{item.key}} {{current === item.key ? 'active' : ''}}" bindtap="choose" data-value="{{item.key}}" aria-role="radio" aria-label="{{item.label}}" aria-checked="{{current === item.key}}">
+      <view class="swatch" aria-hidden="{{true}}">
+        <view class="page">
+          <view class="heading"></view>
+          <view class="pair"><view class="sample-item"></view><view class="sample-item"></view></view>
+        </view>
+      </view>
+      <view class="name">{{item.label}}<image class="check" wx:if="{{current === item.key}}" src="/assets/icons/ui-check-on{{current === 'dark' ? '-light' : ''}}.svg" /></view>
+    </view>
+  </view>
+</view>

@@ -1,31 +1,55 @@
 <theme-shell>
-<view class="container has-tabbar">
-  <view class="profile card">
-    <view class="avatar">{{user && user.nickname ? user.nickname[0] : '访'}}</view>
-    <view class="flex-1">
-      <view class="h2">{{user && user.nickname ? user.nickname : '微信用户'}}</view>
-      <status-pill text="{{roleLabel}}" tone="gold" />
+<view class="container has-tabbar account">
+  <view class="identity">
+    <image src="/assets/account/wave.svg" class="wave" aria-hidden="{{true}}" />
+    <image src="/assets/account/profile.svg" class="avatar" aria-hidden="{{true}}" />
+    <view class="info">
+      <view class="name ellipsis">{{displayName}}</view>
+      <view class="caption">
+        <text wx:if="{{user && displayName !== roleLabel}}" class="role">{{roleLabel}}</text>
+        <text class="ellipsis">{{user ? brand.name : '登录同步收藏与服务记录'}}</text>
+      </view>
+    </view>
+    <button wx:if="{{!user}}" class="btn entry" bindtap="onLogin" loading="{{loginBusy}}" disabled="{{loginBusy}}">{{loginBusy ? '登录中' : '微信登录'}}</button>
+  </view>
+  <view wx:if="{{issue}}" class="account-warning" aria-role="alert">{{issue}}</view>
+
+  <view wx:if="{{!scoped}}" class="grid-2">
+    <view class="quick" bindtap="onOpenFavorites" aria-role="button" hover-class="account-press">
+      <image class="account-icon" src="/assets/account/saved.svg" />
+      <view><view class="account-title">我的收藏</view><view class="quick-note">查看价格变化</view></view>
+    </view>
+    <view class="quick" bindtap="onComparison" aria-role="button" hover-class="account-press">
+      <image class="account-icon" src="/assets/account/compare.svg" />
+      <view><view class="account-title">本次对比</view><view class="quick-note">{{compareRows.length ? '已选 ' + compareRows.length + ' 台' : '选机比参数'}}</view></view>
     </view>
   </view>
 
-  <section-card title="我的服务">
-    <view class="list-item" bindtap="onNavigate" data-url="/packages/shop/requests/index"><text>我的咨询与预约记录</text><text class="muted">›</text></view>
-    <view class="list-item" bindtap="onNavigate" data-url="/packages/shop/consult/index"><text>咨询与预约到店</text><text class="muted">›</text></view>
-    <view class="list-item" bindtap="goAgent"><text>{{agent ? '代理中心' : '成为代理'}}</text><text class="muted">›</text></view>
-    <view class="list-item" bindtap="goStaff"><text>{{staff ? '员工经营台' : '员工登录'}}</text><text class="muted">›</text></view>
-  </section-card>
-
-  <section-card title="外观">
-    <view class="list-item">
-      <text>主题</text>
-      <view class="theme-seg">
-        <view wx:for="{{themeOptions}}" wx:key="value" class="theme-opt {{themePreference === item.value ? 'on' : ''}}"
-              data-value="{{item.value}}" bindtap="onThemeTap">{{item.label}}</view>
+  <view class="account-section service-box">
+    <view class="section-head">门店服务</view>
+    <view class="grid-3">
+      <view class="service" wx:for="{{services}}" wx:key="icon" data-index="{{index}}" bindtap="onService" hover-class="account-press" aria-role="button">
+        <image src="/assets/account/{{item.icon}}.svg" />
+        <text>{{item.label}}</text>
       </view>
     </view>
-  </section-card>
+  </view>
 
-  <view class="small muted center">{{brand.name}} · {{brand.slogan}}</view>
-  <button wx:if="{{staff}}" class="btn btn-line btn-block mt" bindtap="onLogout">退出员工账号</button>
+  <view class="account-section">
+    <view wx:if="{{!staff}}" class="account-line" bindtap="goAgent" hover-class="account-press" aria-role="button">
+      <image class="account-icon" src="/assets/account/agent.svg" />
+      <view class="account-title">{{agent ? '代理中心' : '成为代理'}}</view>
+      <text class="account-meta">{{checkingAgent ? '核对资格中' : user.agentStatus === 'pending' ? '审核中' : agent ? '订单与收益' : '了解申请流程'}}</text>
+      <image class="account-chevron" src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
+    </view>
+    <view class="account-line" bindtap="goStaff" hover-class="account-press" aria-role="button">
+      <image class="account-icon" src="/assets/account/staff.svg" />
+      <text class="account-title">{{staff ? '返回经营端' : '员工登录'}}</text>
+      <text class="account-meta">{{staff ? roleLabel : '已绑定的员工微信'}}</text>
+      <image class="account-chevron" src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
+    </view>
+  </view>
+  <theme-picker bind:change="onThemeChange" />
+  <button wx:if="{{user}}" class="btn btn-block sign-out" bindtap="onLogout">{{staff ? '退出员工账号' : '退出登录'}}</button>
 </view>
 </theme-shell>

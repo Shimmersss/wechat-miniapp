@@ -5,20 +5,20 @@
     <view wx:if="{{unit.grade || unit.condition === 'new'}}" class="grade">{{unit.condition === 'new' ? '全新' : unit.grade}}</view>
     <view wx:if="{{unit.lotCount > 1}}" class="remaining">余 {{unit.lotCount}} 件</view>
     <view wx:if="{{actions}}" class="favorite" catchtap="onFavorite" aria-role="button" aria-label="{{unit.favorite ? '取消收藏' : '收藏'}}{{unit.name}}">
-      <view class="heart"><image src="/assets/icons/ui-heart{{unit.favorite ? '-saved' : '-ink'}}.svg" /></view>
+      <view class="heart"><image class="heart-icon" src="/assets/icons/ui-heart{{unit.favorite ? '-saved' : '-ink'}}.svg" /></view>
     </view>
   </view>
   <view class="content">
     <view class="name">{{unit.name}}</view>
     <view wx:if="{{spec || batteryLabel}}" class="spec">
       <text class="spec-text">{{spec}}</text>
-      <view wx:if="{{batteryLabel}}" class="battery"><image src="/assets/icons/ui-battery{{dark ? '-light' : ''}}.svg" />{{batteryLabel}}</view>
+      <view wx:if="{{batteryLabel}}" class="battery"><image class="battery-icon" src="/assets/icons/ui-battery{{dark ? '-light' : ''}}.svg" />{{batteryLabel}}</view>
     </view>
     <view class="foot">
       <price-tag value="{{unit.price}}" size="{{unit.price >= 100000 ? 'sm' : 'md'}}" />
       <text wx:if="{{unit.priceType === 'wholesale' && !actions}}" class="price-note">同行价</text>
       <view wx:if="{{actions}}" class="compare {{comparing ? 'chosen' : ''}}" catchtap="onCompare" aria-role="button" aria-label="{{comparing ? '移出对比' : '加入对比'}}{{unit.name}}">
-        <image src="/assets/icons/ui-{{comparing ? 'check-on' : 'compare'}}{{dark ? '-light' : ''}}.svg" />
+        <image class="compare-icon" src="/assets/icons/ui-{{comparing ? 'check-on' : 'compare'}}{{dark ? '-light' : ''}}.svg" />
         <text>{{comparing ? '已选' : pair ? '与本机比' : '对比'}}</text>
       </view>
     </view>

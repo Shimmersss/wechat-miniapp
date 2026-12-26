@@ -1,59 +1,55 @@
 const { createPage } = require('../../utils/page');
-const auth = require('../../utils/auth');
 const { ROUTES } = require('../../utils/router');
-const { isStaff, isAgent } = require('../../utils/permission');
-const { openAgentCenter } = require('../../utils/agent-entry');
-const { ROLE_LABELS } = require('../../constants/roles');
+const auth = require('../../utils/auth');
 const theme = require('../../utils/theme');
+const { openAgentCenter } = require('../../utils/agent-entry');
+const { profile, signOut, staffEntry } = require('../../utils/account');
+const selection = require('../../utils/shop-selection');
 
 createPage({
+  ...selection.methods,
   data: {
-    roleLabel: '',
-    staff: false,
-    agent: false,
-    // 主题切换：system 跟随系统，light / dark 写死
-    themeOptions: [
-      { value: 'light', label: '浅色' },
-      { value: 'dark', label: '深色' },
-      { value: 'retail', label: '零售绿' }
-    ],
-    themePreference: 'light'
+    ...selection.defaults, ...profile(null), loginBusy: false, checkingAgent: false, issue: '',
+    services: [
+      { icon: 'chat', label: '咨询门店', url: ROUTES.CONSULT },
+      { icon: 'calendar', label: '预约到店', url: ROUTES.CONSULT, mode: 'appointment' },
+      { icon: 'record', label: '服务记录', url: ROUTES.MY_REQUESTS }
+    ]
   },
-
+  onLoad() { selection.attach(this, []); },
   onShow() {
-    this.setData({ themePreference: theme.getPreference() });
     this.refresh();
-  },
-
-  refresh() {
-    const user = auth.getCachedUser();
-    const role = (user && user.role) || 'customer';
-    this.setData({
-      user,
-      roleLabel: ROLE_LABELS[role],
-      staff: isStaff(user),
-      agent: isAgent(user)
+    if (this.data.user) auth.verifySession().catch(() => {
+      if (this.__visible) this.setData({ issue: '暂时无法核对账号，请稍后重试' });
     });
   },
-
-  goStaff() {
-    this.$go(this.data.staff ? ROUTES.DASHBOARD : ROUTES.LOGIN);
+  onUnload() { selection.detach(this); },
+  onUserChanged() { this.refresh(); },
+  refresh() {
+    selection.sync(this);
+    const user = auth.getCachedUser();
+    this.setData({ user, ...profile(user), issue: '' });
   },
-
+  async onLogin() {
+    if (this.data.loginBusy || this.data.user) return;
+    this.setData({ loginBusy: true, issue: '' });
+    try { await auth.silentLogin(); }
+    catch (e) { if (this.__visible) this.setData({ issue: e.message || '微信登录未完成，请重试' }); }
+    finally { if (this.__authOk) this.setData({ loginBusy: false }); }
+  },
+  onService(e) {
+    const item = this.data.services[e.currentTarget.dataset.index];
+    if (item) this.$go(item.url, item.mode ? { mode: item.mode } : undefined);
+  },
+  onComparison() {
+    if (this.data.scoped) return;
+    this.$go(this.data.compareRows.length ? ROUTES.COMPARE : ROUTES.SEARCH);
+  },
+  goStaff() { this.$go(staffEntry(auth.getCachedUser())); },
   goAgent() {
     if (this.data.agent) return openAgentCenter(this, () => this.refresh());
-    return this.$go(ROUTES.AGENT_LANDING);
+    this.$go(ROUTES.AGENT_LANDING);
   },
-
-  /** 切换主题：换的是 theme-shell 的类名，页面样式一行都不用改 */
-  onThemeTap(e) {
-    const value = e.currentTarget.dataset.value;
-    if (value === this.data.themePreference) return;
-    theme.set(value);
-    this.setData({ themePreference: theme.getPreference() });
-  },
-
-  onLogout() {
-    auth.logout().then(() => this.refresh());
-  }
+  onThemeChange() { this.setData({ shopDark: theme.get() === 'dark' }); },
+  onLogout: signOut
 });

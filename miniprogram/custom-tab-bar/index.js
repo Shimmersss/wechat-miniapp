@@ -6,11 +6,14 @@
  * 图标（*-light.svg）。组件自己订阅 theme 变化，页面不用管。
  */
 const theme = require('../utils/theme');
+const auth = require('../utils/auth');
+const events = require('../utils/events');
+const { isStaff, isAgent } = require('../utils/permission');
 
 const TABS = [
   { path: 'pages/shop/index', text: '首页', icon: 'home' },
   { path: 'pages/category/index', text: '分类', icon: 'grid' },
-  { path: 'pages/agent-landing/index', text: '成为代理', icon: 'agent' },
+  { path: 'pages/agent-landing/index', text: '代理合作', icon: 'agent' },
   { path: 'pages/mine/index', text: '我的', icon: 'user' }
 ];
 
@@ -20,14 +23,21 @@ Component({
   lifetimes: {
     attached() {
       this.updateTheme(theme.get());
+      this.updateAgent(auth.getCachedUser());
+      this._offUser = events.on('auth:changed', user => this.updateAgent(user));
       this._off = theme.onChange(({ theme: t }) => this.updateTheme(t));
     },
     detached() {
       if (this._off) this._off();
+      this._offUser?.();
     }
   },
 
   methods: {
+    updateAgent(user) {
+      const text = isAgent(user) ? '代理中心' : !isStaff(user) && user?.agentStatus === 'pending' ? '申请进度' : '代理合作';
+      if (this.data.tabs[2].text !== text) this.setData({ 'tabs[2].text': text });
+    },
     updateTheme(t) { this.setData({ dark: t === 'dark', className: theme.classes(t) }); },
     sync(route) {
       const index = TABS.findIndex((t) => t.path === route);

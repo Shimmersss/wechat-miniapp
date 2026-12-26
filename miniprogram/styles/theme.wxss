@@ -38,6 +38,13 @@
   --hero-ink: #FFFFFF;
   --hero-ink-2: #C8DEDC;
   --hero-chip: rgba(244,255,253,.13);
+  /* 外观选择器始终预览实际配色，不随当前主题反转。 */
+  --preview-light: #EFF3F3;
+  --preview-light-ink: #006C60;
+  --preview-dark: #142126;
+  --preview-dark-ink: #80DFC8;
+  --preview-retail: #E4EEDC;
+  --preview-retail-ink: #276339;
   --c-aura-1: #DBEFEB;
   --c-aura-2: #E3F1EF;
   --c-aura-3: #E9F0F1;

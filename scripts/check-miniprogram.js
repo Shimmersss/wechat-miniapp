@@ -44,6 +44,54 @@ for (const file of paths("json")) {
     for (const ext of ["js", "wxml", "json"]) assert.ok(files.includes(base + "." + ext), file + " 引用了不存在的组件 " + base);
   }
 }
+// 在没有 wx 与网络入口的上下文注册控制器，禁止加载开发者私有配置。
+// 展开 include 后核对事件，覆盖通过工厂或对象展开混入的方法。
+function checkBindings() {
+  const modules = new Map();
+  const controllers = new Map();
+  let active;
+  const context = vm.createContext({
+    Page: options => controllers.set(active, options),
+    Component: options => controllers.set(active, options.methods || {})
+  });
+  function load(file) {
+    if (modules.has(file)) return modules.get(file).exports;
+    assert.ok(files.includes(file) && !file.endsWith(".local.js"), "不允许加载 " + file);
+    const mod = { exports: {} };
+    modules.set(file, mod);
+    const resolve = id => {
+      assert.ok(id.startsWith(".") || id.startsWith("/"), "小程序依赖须为本地源码 " + id);
+      const base = path.posix.normalize(id.startsWith("/") ? id.slice(1) : path.posix.join(path.posix.dirname(file), id));
+      if (/\.local(?:\.js)?$/.test(base)) return null;
+      return load(base.endsWith(".js") ? base : base + ".js");
+    };
+    const fn = new vm.Script("(function (require,module,exports){\n" + source(file) + "\n})", { filename: file });
+    fn.runInContext(context)(resolve, mod, mod.exports);
+    return mod.exports;
+  }
+  let bindings = 0;
+  for (const file of paths("wxml")) {
+    active = file.slice(0, -5);
+    if (!pages.includes(active) && !files.includes(active + ".js")) continue;
+    load(active + ".js");
+    const handlers = controllers.get(active);
+    assert.ok(handlers, file + " 未注册页面或组件");
+    const content = markup(file).replace(/<!--[\s\S]*?-->/g, "");
+    for (const [, handler] of content.matchAll(/\s(?:capture-)?(?:bind|catch):?[\w-]+\s*=\s*["']([\w$]+)["']/g)) {
+      assert.equal(typeof handlers[handler], "function", file + " 事件未实现 " + handler);
+      bindings++;
+    }
+    for (const [, url] of content.matchAll(/\sdata-url=["']\/([^"'?{]+)["']/g))
+      assert.ok(registered.has(url), file + " 路由未注册 " + url);
+    for (const [, url] of content.matchAll(/<image\b[^>]*?\ssrc=["']([^"'{}]+)["']/g)) {
+      const icon = url.startsWith("/") ? url.slice(1) : path.posix.join(path.posix.dirname(file), url);
+      if (!url.includes("://")) assert.ok(files.includes(icon), file + " 图片缺失 " + url);
+    }
+  }
+  return bindings;
+}
+const bindings = checkBindings();
+
 const style = [...paths("wxss"), ...paths("wxml")].map(source).join("\n");
 const tokens = new Set([...style.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]));
 for (const [, key] of style.matchAll(/var\((--[\w-]+)\)/g)) assert.ok(tokens.has(key), "样式变量未定义 " + key);
@@ -53,16 +101,28 @@ const mainSourceBytes = main.reduce((sum, file) => sum + fs.statSync(path.join(r
 assert.ok(mainSourceBytes < 2 * 1024 * 1024, "主包源文件已达 2 MiB，请检查体积并以开发者工具的上传包分析为准");
 
 const tools = process.env.WECHAT_WCC_DIR || "/Applications/wechatwebdevtools.app/Contents/Resources/app.asar.unpacked/node_modules/wcc-exec";
-function compile(name, args) {
+function compile(name, args, capture = false) {
   const bin = path.join(tools, name + (process.platform === "win32" ? ".exe" : ""));
   if (!fs.existsSync(bin)) throw new Error("请将 WECHAT_WCC_DIR 设为开发者工具中包含 wcc 和 wcsc 的目录");
-  const result = spawnSync(bin, args, { cwd: root, encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] });
+  const result = spawnSync(bin, args, { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", capture ? "pipe" : "ignore", "pipe"] });
   if (result.error) throw result.error;
   if (result.status !== 0 || result.stderr.trim()) throw new Error(name + " 编译诊断 " + (result.stderr || result.status));
+  return result.stdout;
 }
 compile("wcc", [...paths("wxml"), ...paths("wxs")].map(f => "./" + f));
-compile("wcsc", ["-js", ...paths("wxss").map(f => "./" + f)]);
+// 不传 -pc 时只有第一个样式表是编译入口，其余只在被 @import 时使用。
+const stylesheets = paths("wxss").map(f => "./" + f);
+const compiled = compile("wcsc", ["-js", "-pc", String(stylesheets.length), ...stylesheets], true);
+const chunks = compiled.split("=");
+const generated = new Map();
+for (let i = 0; i < chunks.length - 1; i += 2) generated.set(chunks[i], chunks[i + 1]);
+for (const file of stylesheets) {
+  const css = generated.get(file);
+  assert.ok(css, file + " 未生成样式");
+  if (/^\.\/(components\/|custom-tab-bar\/)/.test(file))
+    assert.ok(!css.includes("Some selectors are not allowed"), file + " 组件样式含有不受支持的选择器");
+}
 console.log(JSON.stringify({
   pages: pages.length, js: paths("js").length, wxml: paths("wxml").length, wxss: paths("wxss").length,
-  mainSourceBytes, compiler: "wcc + wcsc", diagnostics: 0
+  bindings, mainSourceBytes, compiler: "wcc + wcsc", diagnostics: 0
 }));

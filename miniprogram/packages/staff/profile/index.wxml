@@ -1,25 +1,35 @@
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container has-staff-tabbar">
-  <view class="card row">
-    <view>
-      <view class="h2">{{user.nickname}}</view>
-      <view wx:if="{{user.staffNo}}" class="tiny muted">工号 {{user.staffNo}}</view>
+<view class="container has-staff-tabbar account">
+  <view class="identity">
+    <image src="/assets/account/wave.svg" class="wave" aria-hidden="{{true}}" />
+    <image src="/assets/account/profile.svg" class="avatar" aria-hidden="{{true}}" />
+    <view class="info">
+      <view class="name ellipsis">{{displayName}}</view>
+      <view class="caption"><text wx:if="{{displayName !== roleLabel}}" class="role">{{roleLabel}}</text><text class="ellipsis">{{brand.name}}</text></view>
     </view>
-    <status-pill text="{{roleLabel}}" tone="gold" />
+    <button class="btn entry" bindtap="onCustomerView">进入商城</button>
   </view>
-
-  <section-card title="管理">
-    <view wx:for="{{entries}}" wx:key="url" class="list-item" bindtap="onNavigate" data-url="{{item.url}}">
-      <text>{{item.text}}</text><text class="muted">›</text>
+  <view class="account-section">
+    <view class="account-line" bindtap="togglePrivacy" aria-role="switch" aria-checked="{{privacy}}" aria-label="金额遮挡">
+      <image class="account-icon" src="/assets/account/privacy.svg" />
+      <view class="flex-1">
+        <view class="account-title">金额遮挡</view>
+        <view class="account-meta">在工作台和报表等页面隐藏金额</view>
+      </view>
+      <view class="toggle {{privacy ? 'enabled' : ''}}" aria-hidden="{{true}}"><view></view></view>
     </view>
-  </section-card>
-
-  <section-card title="设置">
-    <view class="list-item"><text>金额遮挡</text><switch color="#1D1D1F" checked="{{privacy}}" bindchange="togglePrivacy" /></view>
-    <view class="list-item" bindtap="onCustomerView"><text>切换到顾客端</text><text class="muted">›</text></view>
-  </section-card>
-
-  <button class="btn btn-line btn-block" bindtap="onLogout">退出登录</button>
+  </view>
+  <view wx:for="{{sections}}" wx:for-item="section" wx:key="label" class="account-section group">
+    <view class="group-head">{{section.label}}</view>
+    <view class="tools">
+      <view class="tool" wx:for="{{section.items}}" wx:key="url" bindtap="onNavigate" data-url="{{item.url}}" aria-role="button" hover-class="account-press">
+        <image src="../dashboard/tools/{{item.icon}}.svg" mode="aspectFit" />
+        <text>{{item.text}}</text>
+      </view>
+    </view>
+  </view>
+  <theme-picker bind:change="onThemeChange" />
+  <button class="btn btn-block sign-out" bindtap="onLogout">退出员工账号</button>
 </view>
 <staff-tabbar active="profile" />
 </theme-shell>

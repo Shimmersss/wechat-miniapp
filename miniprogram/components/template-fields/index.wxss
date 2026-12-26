@@ -20,7 +20,7 @@
   background: var(--c-well); color: var(--c-ink-2);
   box-shadow: inset 0 1rpx 2rpx var(--c-hair);
 }
-.option::after, .photo button::after, .upload::after { border: none; }
+.option::after, .photo-remove::after, .upload::after { border: none; }
 .option.selected { color: var(--c-on-selected); background: var(--c-selected); box-shadow: var(--e-ink); }
 
 .value-input {
@@ -30,8 +30,8 @@
 
 .photos { display: flex; gap: 12rpx; flex-wrap: wrap; }
 .photo { width: 120rpx; }
-.photo image { width: 120rpx; height: 120rpx; border-radius: var(--radius-sm); }
-.photo button {
+.photo-image { width: 120rpx; height: 120rpx; border-radius: var(--radius-sm); }
+.photo-remove {
   margin: 0; font-size: 22rpx; line-height: 44rpx; padding: 0;
   color: var(--c-muted); background: transparent;
 }

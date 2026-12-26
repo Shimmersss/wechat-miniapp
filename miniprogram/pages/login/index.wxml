@@ -1,12 +1,30 @@
 <theme-shell>
-<view class="container">
-  <brand-header />
-  <view class="card">
-    <view class="h2 mb">员工登录</view>
-    <view wx:if="{{error}}" class="notice mt" aria-role="alert">{{error}}</view>
-    <button wx:if="{{bindingId}}" class="btn btn-line btn-block mt" bindtap="copyBindingId">复制微信绑定编号</button>
-    <button class="btn btn-primary btn-block" bindtap="submit" loading="{{submitting}}" disabled="{{submitting}}">微信登录员工端</button>
-    <view class="tiny muted mt">登录、改价、退款、导出等操作将记录到操作日志。</view>
+<view class="container login">
+  <view class="login-head">
+    <view class="login-brand">
+      <view class="brand-row"><image src="/assets/icons/store-mark.svg" /><text class="ellipsis">{{brand.name}}</text></view>
+      <view class="login-title">员工登录</view>
+      <view class="login-sub">门店经营端</view>
+    </view>
+    <image class="badge" mode="aspectFit" src="/assets/account/id-badge.svg" aria-hidden="{{true}}" />
   </view>
+
+  <view class="card credentials">
+    <view class="h2">验证微信身份</view>
+    <view class="intro">使用管理员已绑定的微信登录。系统会根据你的岗位显示可用功能。</view>
+    <view wx:if="{{error}}" class="problem" aria-role="alert">
+      <view class="issue-title">{{bindingId ? '需要管理员绑定' : '未能登录'}}</view>
+      <view>{{error}}</view>
+      <view wx:if="{{bindingId}}" class="binding-id" aria-role="button" bindtap="copyBindingId">
+        <view class="code">{{bindingId}}</view>
+        <view class="copy">复制编号</view>
+      </view>
+    </view>
+    <button class="btn btn-primary btn-block" bindtap="submit" loading="{{submitting}}" disabled="{{submitting || success}}">
+      {{success ? '已验证，正在进入' : submitting ? '正在验证' : bindingId ? '绑定后重新登录' : '微信登录员工端'}}
+    </button>
+    <view class="security"><image src="/assets/account/privacy.svg" /><text>登录、改价、退款和导出会记录在操作日志中</text></view>
+  </view>
+  <view class="back" bindtap="goShopping" aria-role="button">返回商城</view>
 </view>
 </theme-shell>
