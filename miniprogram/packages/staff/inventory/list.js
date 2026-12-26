@@ -5,152 +5,306 @@ const { PERM } = require('../../../constants/roles');
 const { UNIT_STATUS } = require('../../../constants/status');
 const { can } = require('../../../utils/permission');
 const { scan, unitCode } = require('../../../utils/scan');
+const { confirmSensitive } = require('../../../utils/confirm');
+const theme = require('../../../utils/theme');
 const events = require('../../../utils/events');
 const { BATCH_LIMIT, writeLabelsPdf } = require('./label-pdf');
 const { mergeLabelTemplate } = require('./label-template-config');
-const todaySold = { value: 'today_sold', label: '今日已售' };
+const { PIN_LIMIT } = require('../shop-sort/config');
+const { selectionState, selectionItem, batchAction, toggleBatch } = require('./selection');
+
+const filters = [
+  { value: '', label: '全部' }, { value: 'in_stock', label: '在库' },
+  { value: 'today_sold', label: '今日已售' },
+  ...['sold', 'recheck', 'locked', 'repairing', 'loaned_out', 'borrowed_in', 'returned', 'withdrawn']
+    .map(value => ({ value, label: UNIT_STATUS[value].label }))
+];
+const emptyFilter = { model: null, ageingOver: '', minPrice: '', maxPrice: '', noSerial: false };
+const pickTypes = {
+  sell: { title: '手动出库', hint: '确认收款后扣减库存', submit: '去收银', limit: 100 },
+  pos: { title: '添加到收银单', hint: '仅显示在库可售设备', submit: '加入收银单', limit: 100 },
+  pin: { title: '置顶设备', hint: '按勾选顺序追加到置顶列表', submit: '加入置顶', limit: PIN_LIMIT },
+  loan: { title: '选择出借设备', hint: '仅可出借在库自有设备', submit: '加入出借单', limit: 50 },
+  label: { title: '打印标签', hint: '每台一页，按勾选顺序排列', submit: '导出 PDF', limit: BATCH_LIMIT },
+  agent: { title: '代理转发', hint: '批量调整在库设备的转发权限', limit: 100 }
+};
+
+function filterTags({ model, ageingOver, minPrice, maxPrice, noSerial }, lotId) {
+  const result = [];
+  if (lotId) result.push({ key: 'lotId', value: '同批入库' });
+  if (model) result.push({ key: 'model', value: model.name });
+  if (ageingOver !== '') result.push({ key: 'ageingOver', value: '库龄 ≥ ' + ageingOver + ' 天' });
+  if (minPrice !== '' || maxPrice !== '') result.push({ key: 'price', value: (minPrice || '0') + ' 至 ' + (maxPrice || '不限') + ' 元' });
+  if (noSerial) result.push({ key: 'noSerial', value: '无串码' });
+  return result;
+}
+
 createPage({
   requireStaff: true, permission: PERM.INVENTORY_VIEW,
-  data: { list: [], page: 1, hasMore: true, loading: false, error: '', keyword: '', counts: {}, total: 0,
-    canInbound: false, canStocktake: false, canSell: false, canShare: false, canLabel: false, exporting: false, labelLimit: BATCH_LIMIT, summary: null, picking: false, pickMode: '', pickFor: '', saving: false, selected: {}, selectedCount: 0, filterOpen: false, model: null, lotId: '', ageingOver: '', minPrice: '', maxPrice: '',
-    statusChoices: [{ value: '', label: '全部状态' }, { value: 'in_stock', label: '在库' }, todaySold, { value: 'sold', label: '已售' }],
-    filters: [{ value: '', label: '全部' }, { value: 'in_stock', label: UNIT_STATUS.in_stock.label }, todaySold, ...['sold','recheck','locked','repairing','loaned_out','borrowed_in','returned','withdrawn'].map(value => ({ value, label: UNIT_STATUS[value].label }))], activeFilter: '' },
+  data: {
+    list: [], page: 0, hasMore: false, loading: false, error: '', keyword: '', counts: {}, total: 0,
+    statusMap: UNIT_STATUS, filters, activeFilter: '', summary: null, filter: emptyFilter, lotId: '',
+    panel: '', draft: emptyFilter, tags: [], dark: false,
+    canInbound: false, canStocktake: false, canSell: false, canShare: false, canLabel: false,
+    picking: false, pickMode: '', pickFor: '', pick: {}, saving: false, excluded: {}, batchText: '',
+    ...selectionState([])
+  },
+
   onLoad(query) {
-    const pickFor = (query.pick === 'pos' && can(this.data.user, PERM.SALES_CREATE)) || (query.pick === 'loan' && can(this.data.user, PERM.LOAN_MANAGE))
-      || (query.pick === 'pin' && this.data.user?.role === 'boss') ? query.pick : '';
-    this.setData({ statusMap: UNIT_STATUS, activeFilter: pickFor ? 'in_stock' : query.status || '', ageingOver: query.ageingOver || '', lotId: query.lotId || '', canInbound: can(this.data.user, PERM.INBOUND), canStocktake: can(this.data.user, PERM.STOCKTAKE), canSell: can(this.data.user, PERM.SALES_CREATE), canShare: can(this.data.user, PERM.SHARE), canLabel: can(this.data.user, PERM.LABEL_PRINT), canEditTemplate: this.data.user?.role === 'boss', picking: !!pickFor, pickMode: pickFor ? 'sell' : '', pickFor });
-    this.setData({ canSoldLedger: can(this.data.user, [PERM.STATS_VIEW, PERM.SALES_CREATE, PERM.REFUND]) });
-    this.offModel = events.on('inventory:model-selected', model => {
-      const pages = getCurrentPages(); if (pages[pages.length - 2] === this) { this.setData({ model }); this.load(true); }
+    const user = this.data.user;
+    const canSell = can(user, PERM.SALES_CREATE);
+    const allowed = { pos: canSell, loan: can(user, PERM.LOAN_MANAGE), pin: user.role === 'boss' && can(user, PERM.SHARE) };
+    const pickFor = allowed[query.pick] === true ? query.pick : '';
+    const filter = { ...emptyFilter, ageingOver: query.ageingOver || '' };
+    const lotId = query.lotId || '';
+    this.revision = 0;
+    this.setData({
+      filter, lotId, tags: filterTags(filter, lotId), dark: theme.get() === 'dark',
+      activeFilter: filters.some(f => f.value === query.status) ? query.status : '',
+      canInbound: can(user, PERM.INBOUND), canStocktake: can(user, PERM.STOCKTAKE),
+      canSell, canShare: can(user, PERM.SHARE), canLabel: can(user, PERM.LABEL_PRINT),
+      canEditTemplate: user.role === 'boss', canSoldLedger: can(user, [PERM.STATS_VIEW, PERM.SALES_CREATE, PERM.REFUND])
     });
+    this.offModel = events.on('inventory:model-selected', model => {
+      const pages = getCurrentPages();
+      if (pages[pages.length - 2] === this && this.data.panel === 'filter') this.setData({ 'draft.model': model });
+    });
+    if (pickFor) return this.startPicking(pickFor, pickFor);
     return this.load(true);
   },
-  onShow() { if (this.loaded) this.load(true); },
-  onUnload() { this.destroyed = true; if (this.offModel) this.offModel(); },
+
+  onShow() {
+    this.setData({ dark: theme.get() === 'dark' });
+    if (this.loaded && !this.data.panel && !this.data.saving) this.load(true, true);
+  },
+  onUnload() {
+    this.destroyed = true;
+    clearTimeout(this.typing);
+    if (this.offModel) this.offModel();
+  },
   onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
-  onReachBottom() { if (this.data.hasMore && !this.data.loading) this.load(false); },
-  async load(reset) {
-    const revision = this.revision = (this.revision || 0) + 1, page = reset ? 1 : this.data.page + 1;
-    this.setData({ loading: true, error: '' });
+  onReachBottom() { if (!this.data.panel && this.data.hasMore && !this.data.loading && !this.data.error) this.load(false); },
+
+  async load(reset, keepPosition = false) {
+    clearTimeout(this.typing);
+    const revision = ++this.revision;
+    const page = reset ? 1 : this.data.page + 1;
+    const pages = reset && keepPosition ? Math.max(1, Math.min(this.data.page, 5)) : 1;
+    if (reset) {
+      const { keyword, filter, lotId, activeFilter } = this.data;
+      const { model, ageingOver, minPrice, maxPrice, noSerial } = filter;
+      this.applied = { keyword: unitCode(keyword), modelId: model?.id, lotId, status: activeFilter,
+        ageingOver, minPrice, maxPrice, noSerial: noSerial || undefined };
+    }
+    const clearList = reset && !keepPosition;
+    this.setData({ loading: true, error: '', ...(clearList ? { list: [], total: 0, hasMore: false, batchText: '' } : {}) });
     try {
-      if (reset) {
-        const { keyword, model, lotId, activeFilter, ageingOver, minPrice, maxPrice } = this.data;
-        this.appliedFilters = {
-          keyword: unitCode(keyword), modelId: model?.id, lotId, status: activeFilter,
-          ageingOver, minPrice, maxPrice
-        };
-      }
-      const res = await api.inventory.list({ ...this.appliedFilters, page, pageSize: 20 });
+      const res = await api.inventory.cards({ ...this.applied, page, pageSize: 20 * pages });
       if (this.destroyed || revision !== this.revision) return;
-      const list = reset ? res.list : this.data.list.concat(res.list);
-      this.setData({ list, page, total: res.total, hasMore: list.length < res.total, counts: res.counts || {}, summary: res.summary || null }); this.loaded = true;
-    } catch (e) { if (!this.destroyed && revision === this.revision) this.setData({ error: e.message }); }
-    finally { if (!this.destroyed && revision === this.revision) this.setData({ loading: false }); }
+      const before = reset ? [] : this.data.list;
+      const seen = new Set(before.map(u => u.id));
+      const added = res.list.filter(u => !seen.has(u.id));
+      const list = before.concat(added);
+      const summary = res.summary || null;
+      const wide = summary && (summary.retailTotal >= 1000000 || summary.costTotal >= 1000000);
+      const current = reset ? pages : page;
+      const batch = this.batch(list);
+      const patch = { page: current, total: res.total, hasMore: res.list.length > 0 && current * 20 < res.total,
+        counts: res.counts || {}, summary, wide, batchText: batch?.text || '' };
+      // 翻页只向视图层发送新增卡片，避免重复序列化已经加载过的图片签名。
+      if (reset) patch.list = list;
+      else added.forEach((item, i) => { patch['list[' + (before.length + i) + ']'] = item; });
+      this.setData(patch);
+      this.loaded = true;
+    } catch (error) {
+      if (!this.destroyed && revision === this.revision) {
+        this.retryReset = reset;
+        this.setData({ error: error.message || '库存读取失败' });
+      }
+    } finally {
+      if (!this.destroyed && revision === this.revision) this.setData({ loading: false });
+    }
   },
-  /** 同批按数量入库的设备：收银时可在此全选或逐件勾选 */
-  onClearLot() { this.setData({ lotId: '' }); return this.load(true); },
-  onSoldLedger() { this.$go(ROUTES.SALES_UNITS); },
-  onKeyword(e) { this.setData({ keyword: e.detail.value }); },
+
+  onRetry() { return this.load(this.retryReset); },
+  onSoldLedger() { if (this.data.canSoldLedger) this.$go(ROUTES.SALES_UNITS); },
+  onKeyword(e) {
+    clearTimeout(this.typing);
+    this.revision++;
+    this.setData({ keyword: e.detail.value, loading: true, batchText: '', error: '' });
+    this.typing = setTimeout(() => this.load(true), 320);
+  },
+  onClearKeyword() { this.setData({ keyword: '' }); return this.load(true); },
   onSearch() { return this.load(true); },
-  async onScan() { try { const keyword = unitCode(await scan()); this.setData({ keyword }); return this.load(true); } catch (_) {} },
-  onFilterTap(e) { this.setData({ activeFilter: e.currentTarget.dataset.value }); return this.load(true); },
-  onToggleFilter() { this.setData({ filterOpen: !this.data.filterOpen }); },
-  onChooseModel() { this.$go(ROUTES.TEMPLATES, { select: '1', from: 'inventory' }); },
-  onFilterInput(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value }); },
-  onApplyFilter() {
-    const { minPrice, maxPrice, ageingOver } = this.data;
-    if (ageingOver !== '' && (!/^\d+$/.test(String(ageingOver)) || Number(ageingOver) > 36500)) return this.$toast('库龄须为 0～36500 天整数');
-    if ([minPrice, maxPrice].some(v => v !== '' && !/^\d+(\.\d{1,2})?$/.test(String(v)))) return this.$toast('价格须为非负金额，最多两位小数');
-    if (minPrice !== '' && maxPrice !== '' && Number(minPrice) > Number(maxPrice)) return this.$toast('最低价不能高于最高价');
-    this.setData({ filterOpen: false }); return this.load(true);
-  },
-  onResetFilter() { this.setData({ model: null, lotId: '', ageingOver: '', minPrice: '', maxPrice: '', keyword: '', activeFilter: '' }); return this.load(true); },
-  onItemTap(e) {
-    const { id, status } = e.currentTarget.dataset;
-    if (!this.data.picking) return this.$go(ROUTES.INVENTORY_DETAIL, { id });
-    const labelMode = this.data.pickMode === 'label';
-    if (!labelMode && status !== 'in_stock') return this.$toast(this.data.pickMode === 'agent' ? '仅在库可售设备可调整代理转发' : '仅在库设备可出库');
-    const selected = { ...this.data.selected };
-    if (selected[id]) delete selected[id];
-    else if (labelMode && this.data.selectedCount >= BATCH_LIMIT) return this.$toast(`一次最多导出 ${BATCH_LIMIT} 张标签`);
-    else selected[id] = true;
-    this.setData({ selected, selectedCount: Object.keys(selected).length });
-  },
-  /** 手动出库：多选在库设备 → 收银开单（实际扣库在收银确认收款时由服务端事务完成） */
-  onStartPick() { if (!this.data.canSell) return; this.setData({ picking: true, pickMode: 'sell', selected: {}, selectedCount: 0, activeFilter: 'in_stock' }); return this.load(true); },
-  /** 批量代理转发（框架文档 十三.7）：多选在库可售设备后一键开启/关闭，服务端整批事务并逐台审计 */
-  onStartAgent() { if (!this.data.canShare) return; this.setData({ picking: true, pickMode: 'agent', selected: {}, selectedCount: 0, activeFilter: 'in_stock' }); return this.load(true); },
-  /** 批量打印标签：任意状态均可勾选，按勾选顺序合成一个 PDF */
-  onStartLabel() { if (!this.data.canLabel) return; this.setData({ picking: true, pickMode: 'label', selected: {}, selectedCount: 0, activeFilter: 'in_stock' }); return this.load(true); },
-  onCancelPick() { if (this.data.exporting) return; if (this.data.pickFor) return this.$back(); this.setData({ picking: false, pickMode: '', selected: {}, selectedCount: 0 }); },
-  onSelectAll() {
-    const labelMode = this.data.pickMode === 'label';
-    const ids = this.data.list.filter(u => labelMode || u.status === 'in_stock').map(u => u.id);
-    const all = ids.length && ids.every(id => this.data.selected[id]);
-    const selected = all ? {} : Object.fromEntries(ids.slice(0, labelMode ? BATCH_LIMIT : 100).map(id => [id, true]));
-    this.setData({ selected, selectedCount: Object.keys(selected).length });
-  },
-  async onAgentShare(e) {
-    const ids = Object.keys(this.data.selected), shareAgent = e.currentTarget.dataset.on === '1';
-    if (!ids.length || this.data.saving) return ids.length ? undefined : this.$toast('请先选择设备');
-    this.setData({ saving: true, error: '' });
+  async onScan() {
     try {
-      const r = await api.inventory.batchShareAgent({ unitIds: ids, shareAgent });
-      this.setData({ picking: false, pickMode: '', selected: {}, selectedCount: 0 });
-      this.$toast(`已${shareAgent ? '开启' : '关闭'} ${r.updated} 台代理转发`);
+      const keyword = unitCode(await scan());
+      if (!keyword || this.destroyed) return;
+      this.setData({ keyword });
+      return this.load(true);
+    } catch (e) {
+      if (!this.destroyed && !/cancel/i.test(e.errMsg || '')) this.$toast('扫码失败，可输入设备编号或串码');
+    }
+  },
+  onFilterTap(e) {
+    const activeFilter = e.currentTarget.dataset.value;
+    if (activeFilter === this.data.activeFilter) return;
+    this.setData({ activeFilter });
+    return this.load(true);
+  },
+  onOpenFilter() { this.setData({ panel: 'filter', draft: { ...this.data.filter } }); },
+  onClosePanel() { this.setData({ panel: '' }); },
+  onChooseModel() { this.$go(ROUTES.TEMPLATES, { select: '1', from: 'inventory' }); },
+  onClearModel() { this.setData({ 'draft.model': null }); },
+  onToggleNoSerial() { this.setData({ 'draft.noSerial': !this.data.draft.noSerial }); },
+  onFilterInput(e) { this.setData({ ['draft.' + e.currentTarget.dataset.field]: e.detail.value }); },
+  applyFilter(filter, lotId = this.data.lotId) {
+    this.setData({ panel: '', filter, lotId, tags: filterTags(filter, lotId) });
+    return this.load(true);
+  },
+  onApplyFilter() {
+    const { minPrice, maxPrice, ageingOver } = this.data.draft;
+    if (ageingOver !== '' && (!/^\d+$/.test(String(ageingOver)) || Number(ageingOver) > 36500)) return this.$toast('库龄须为 0～36500 天整数');
+    if ([minPrice, maxPrice].some(v => v !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(String(v)))) return this.$toast('请输入有效金额，最多两位小数');
+    if (minPrice !== '' && maxPrice !== '' && Number(minPrice) > Number(maxPrice)) return this.$toast('最低价不能高于最高价');
+    return this.applyFilter({ ...this.data.draft });
+  },
+  onResetDraft() { this.setData({ draft: { ...emptyFilter } }); },
+  onClearFilters() {
+    this.setData({ keyword: '', activeFilter: this.data.picking && this.data.pickMode !== 'label' ? 'in_stock' : '' });
+    return this.applyFilter({ ...emptyFilter }, '');
+  },
+  onRemoveTag(e) {
+    const { key } = e.currentTarget.dataset;
+    const filter = { ...this.data.filter };
+    if (key === 'lotId') return this.applyFilter(filter, '');
+    if (key === 'price') filter.minPrice = filter.maxPrice = '';
+    else filter[key] = emptyFilter[key];
+    return this.applyFilter(filter);
+  },
+  onImageError(e) {
+    const { id, index } = e.currentTarget.dataset;
+    if (this.data.list[index]?.id === id) this.setData({ ['list[' + index + '].thumbUrl']: '' });
+  },
+
+  startPicking(mode, pickFor = '') {
+    const pages = getCurrentPages();
+    const existing = pickFor ? pages[pages.length - 2]?.inventoryExclusions?.() || [] : [];
+    const excluded = {};
+    existing.forEach(id => { excluded[id] = true; });
+    const pick = { ...pickTypes[mode], limit: Math.max(0, pickTypes[mode].limit - existing.length) };
+    this.previousFilter = this.data.activeFilter;
+    this.setData({ picking: true, pickFor, pickMode: mode, pick, excluded, ...selectionState([]),
+      activeFilter: mode === 'label' ? this.data.activeFilter : 'in_stock' });
+    wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+    return this.load(true);
+  },
+  onStartPick() { if (this.data.canSell) return this.startPicking('sell'); },
+  onStartAgent() { if (this.data.canShare) return this.startPicking('agent'); },
+  onStartLabel() { if (this.data.canLabel) return this.startPicking('label'); },
+  finishPicking() {
+    this.setData({ picking: false, panel: '', pickMode: '', pickFor: '', excluded: {},
+      activeFilter: this.previousFilter || '', ...selectionState([]) });
+  },
+  onCancelPick() {
+    if (this.data.saving) return;
+    if (this.data.pickFor) return this.$back();
+    this.finishPicking();
+    return this.load(true);
+  },
+  batch(list = this.data.list, selection = this.data) {
+    const { picking, pickMode, excluded, pick } = this.data;
+    return picking ? batchAction(list, pickMode, excluded, selection, pick.limit) : null;
+  },
+  updateSelection(rows) {
+    const state = selectionState(rows);
+    this.setData({ ...state, batchText: this.batch(this.data.list, state)?.text || '', panel: rows.length ? this.data.panel : '' });
+  },
+  onItemTap(e) {
+    const { index } = e.currentTarget.dataset;
+    const item = this.data.list[index];
+    if (!item || this.data.saving) return;
+    if (!this.data.picking) return this.$go(ROUTES.INVENTORY_DETAIL, { id: item.id });
+    const { selectedRows, selected, pick, excluded } = this.data;
+    if (excluded[item.id]) return this.$toast('已经选入，返回后可移除');
+    if (selected[item.id]) return this.updateSelection(selectedRows.filter(row => row.id !== item.id));
+    if (this.data.pickMode !== 'label' && item.status !== 'in_stock') return this.$toast('仅可选择在库可售设备');
+    if (selectedRows.length >= pick.limit) return this.$toast('本次最多可选 ' + pick.limit + ' 台');
+    this.updateSelection(selectedRows.concat(selectionItem(item)));
+  },
+  onSelectAll() {
+    if (this.data.saving || !this.data.batchText) return;
+    this.updateSelection(toggleBatch(this.data.selectedRows, this.batch()));
+  },
+  onReview() { if (this.data.selectedCount && !this.data.saving) this.setData({ panel: 'review' }); },
+  onRemoveSelected(e) { this.updateSelection(this.data.selectedRows.filter(item => item.id !== e.currentTarget.dataset.id)); },
+  onClearSelected() { this.updateSelection([]); },
+  async onAgentShare(e) {
+    const ids = this.data.selectedRows.map(item => item.id);
+    if (!ids.length || this.data.saving || this.data.pickMode !== 'agent') return;
+    const shareAgent = e.currentTarget.dataset.on === '1';
+    const label = shareAgent ? '开启' : '关闭';
+    this.setData({ saving: true });
+    try {
+      const { confirmed } = await confirmSensitive({ title: label + '代理转发',
+        content: '将为已选的 ' + ids.length + ' 台设备' + label + '代理转发权限。', confirmText: label });
+      if (!confirmed || this.destroyed) return;
+      const result = await api.inventory.batchShareAgent({ unitIds: ids, shareAgent });
+      if (this.destroyed) return;
+      this.finishPicking();
+      this.$toast('已' + label + ' ' + result.updated + ' 台代理转发');
       await this.load(true);
-    } catch (err) { this.setData({ error: err.message }); }
-    finally { this.setData({ saving: false }); }
+    } catch (error) { if (!this.destroyed) this.$toast(error.message); }
+    finally { if (!this.destroyed) this.setData({ saving: false }); }
   },
   onConfirmPick() {
-    const ids = Object.keys(this.data.selected);
-    if (!ids.length) return this.$toast('请先选择设备');
-    if (this.data.pickFor) { events.emit(this.data.pickFor + ':units-selected', ids); return this.$back(); }
-    this.setData({ picking: false, pickMode: '', selected: {}, selectedCount: 0 });
+    const ids = this.data.selectedRows.map(item => item.id);
+    if (!ids.length || this.data.saving) return;
+    if (this.data.pickMode === 'label') return this.exportLabels(ids);
+    if (this.data.pickFor) {
+      events.emit(this.data.pickFor + ':units-selected', ids);
+      return this.$back();
+    }
+    if (this.data.pickMode !== 'sell') return;
+    this.finishPicking();
     this.$go(ROUTES.POS, { unitIds: ids.join(',') });
   },
-  onEditTemplate() { if (this.data.canEditTemplate) this.$go(ROUTES.LABEL_TEMPLATE, {}); },
-  onExportLabels() {
-    const ids = Object.keys(this.data.selected);
-    if (!ids.length) return this.$toast('请先选择设备');
-    return this.exportLabels(ids);
-  },
-  /** 按全店标签样式导出 60 × 40 毫米 PDF，一张标签一页。 */
+  onEditTemplate() { if (this.data.canEditTemplate) this.$go(ROUTES.LABEL_TEMPLATE); },
   async exportLabels(ids) {
-    if (this.data.exporting) return;
-    this.setData({ exporting: true });
-    const progress = title => wx.showLoading({ title, mask: true });
+    this.setData({ saving: true });
+    let loading = false;
     try {
+      const { confirmed, reason } = await confirmSensitive({ title: '批量导出设备标签', needReason: true,
+        content: '将按勾选顺序导出 ' + ids.length + ' 张标签，并逐台写入操作日志。', confirmText: '导出' });
+      if (!confirmed || this.destroyed) return;
+      const progress = title => { if (!this.destroyed) wx.showLoading({ title, mask: true }); };
+      loading = true;
       progress('读取标签样式');
       const template = await api.inventory.labelTemplate();
-      // 复用单台标签接口，限 4 路并发；顺序与勾选顺序一致。
-      const labels = new Array(ids.length);
-      let next = 0, done = 0;
-      progress(`读取标签 0/${ids.length}`);
-      const worker = async () => {
-        while (next < ids.length) {
-          const index = next++;
-          labels[index] = await api.inventory.label(ids[index]);
-          progress(`读取标签 ${++done}/${ids.length}`);
-        }
-      };
-      await Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker));
+      if (this.destroyed) return;
+      progress('读取设备标签');
+      const { labels } = await api.inventory.exportLabels(ids, reason);
       if (this.destroyed) return;
       const filePath = await writeLabelsPdf(labels, this.data.brand.name, mergeLabelTemplate(template.config), {
-        fileName: '设备标签-批量',
-        onProgress: (n, total) => progress(`生成 PDF ${n}/${total}`)
+        fileName: '设备标签-批量', onProgress: (n, total) => progress('生成 PDF ' + n + '/' + total)
       });
+      if (this.destroyed) return;
       wx.hideLoading();
+      loading = false;
       await new Promise((resolve, reject) => wx.openDocument({
         filePath, fileType: 'pdf', showMenu: true, success: resolve, fail: reject
       }));
     } catch (error) {
-      wx.hideLoading();
-      this.$toast(error.message || '标签导出失败，请重试');
+      if (!this.destroyed) this.$toast(error.message || '标签导出失败，请重试');
     } finally {
-      if (!this.destroyed) this.setData({ exporting: false });
+      if (loading) wx.hideLoading();
+      if (!this.destroyed) this.setData({ saving: false });
     }
   },
   onScanOut() { if (this.data.canSell) this.$go(ROUTES.POS, { scan: '1' }); },
-  onStocktake() { if (this.data.canStocktake) this.$go(ROUTES.STOCKTAKE, this.data.model ? { modelId: this.data.model.id, modelName: this.data.model.name } : {}); }
+  onStocktake() {
+    const model = this.data.filter.model;
+    if (this.data.canStocktake) this.$go(ROUTES.STOCKTAKE, model ? { modelId: model.id, modelName: model.name } : {});
+  },
+  noop() {}
 });

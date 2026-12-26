@@ -100,6 +100,11 @@ function prepare(action, input, params, user) {
     const err=serialError(d.serialNo);if(err)fail(400,err);
   }
   if(action==='units.list') {
+    if (d.view !== undefined) {
+      choice(d.view, ['cards'], '库存视图');
+      p.view = d.view;
+      delete d.view;
+    }
     if(d.status)choice(d.status,[...Object.keys(UNIT_STATUS),'today_sold'],'库存状态');
     if(d.ageingOver!==undefined)integer(d.ageingOver,'库龄',0,36500);
     for(const k of ['minPrice','maxPrice']) if(d[k]!==undefined)d[k]=money(d[k]);
@@ -129,6 +134,14 @@ function prepare(action, input, params, user) {
   if(action==='units.void') {
     if(Object.keys(d).some(k=>k!=='reason'))fail(400,'删除参数无效');
     d.reason=text(d.reason,'删除原因',200);
+  }
+  if (action === 'units.labels.export') {
+    if (Object.keys(d).some(key => !['unitIds', 'reason'].includes(key))
+        || !Array.isArray(d.unitIds) || !d.unitIds.length || d.unitIds.length > 50
+        || d.unitIds.some(id => typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+        || new Set(d.unitIds.map(id => id.toLowerCase())).size !== d.unitIds.length)
+      fail(400, '请选择 1 至 50 台不同的设备');
+    d.reason = text(d.reason, '导出原因', 200);
   }
   if(action==='units.flags.batch') {
     if(Object.keys(d).some(k=>!['unitIds','shareAgent'].includes(k))||typeof d.shareAgent!=='boolean'||!Array.isArray(d.unitIds)||!d.unitIds.length||d.unitIds.length>100||d.unitIds.some(k=>typeof k!=='string'||!/^[0-9a-f-]{36}$/i.test(k)))fail(400,'请选择1～100台设备并指定开关');

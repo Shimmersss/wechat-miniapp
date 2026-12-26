@@ -28,7 +28,10 @@ createPage({
     this.setData({ today: new Date(Date.now() + 28800000).toISOString().slice(0, 10), 'form.type': query.type === 'borrow_in' ? 'borrow_in' : 'loan_out' });
     // 库存详情“出借给同行”带入设备
     if (query.unitId && query.type !== 'borrow_in') this.addUnits([query.unitId]);
-    this.offUnits = events.on('loan:units-selected', (ids) => { if (this.picking) { this.picking = false; this.addUnits(ids); } });
+    this.offUnits = events.on('loan:units-selected', ids => {
+      const pages = getCurrentPages();
+      if (pages[pages.length - 2] === this) this.addUnits(ids);
+    });
     this.offModel = events.on('loan:model-selected', (model) => this.selectModel(model));
   },
   async selectModel(model) {
@@ -67,7 +70,12 @@ createPage({
   onCode(e) { if (!this.locked()) this.setData({ code: e.detail.value }); },
 
   /** 出借：从库存多选，或扫码 / 输入设备编号、完整 IMEI */
-  onPickUnits() { if (this.locked()) return; this.picking = true; this.$go(ROUTES.INVENTORY, { pick: 'loan' }); },
+  onPickUnits() {
+    if (this.locked()) return;
+    if (this.data.units.length >= 50) return this.$toast('每单最多 50 台');
+    this.$go(ROUTES.INVENTORY, { pick: 'loan' });
+  },
+  inventoryExclusions() { return this.data.units.map(unit => unit.id); },
   async onScanUnit() { if (this.locked()) return; try { this.setData({ code: unitCode(await scan()) }); return this.onAddCode(); } catch (_) {} },
   async onAddCode() {
     const code = this.data.code.trim();
@@ -84,19 +92,23 @@ createPage({
   async addUnits(ids) {
     if (this.locked() || !ids || !ids.length) return;
     this.setData({ loading: true, error: '' });
-    const found = [], failed = [];
-    for (const id of ids) {
-      try { found.push(await api.inventory.detail(id)); } catch (e) { failed.push(id + '：' + e.message); }
+    try {
+      const { list } = await api.loan.candidates(ids);
+      if (this.destroyed) return;
+      const missed = ids.length - list.length;
+      this.merge(list, missed ? ['有 ' + missed + ' 台已不可出借，请核对设备'] : []);
+    } catch (e) {
+      if (!this.destroyed) this.setData({ error: e.message });
+    } finally {
+      if (!this.destroyed) this.setData({ loading: false });
     }
-    if (this.destroyed) return;
-    this.setData({ loading: false });
-    this.merge(found, failed);
   },
   merge(found, failed) {
     const units = this.data.units.slice(), errors = failed.slice();
     for (const u of found) {
       if (u.status !== 'in_stock' || u.ownership === 'borrowed') { errors.push(u.name + '：仅在库自有设备可出借'); continue; }
-      if (!units.some((x) => x.id === u.id)) units.push({ id: u.id, name: u.name, storage: u.storage, ram: u.ram, color: u.color, imeiMasked: u.imeiMasked });
+      if (!units.some((x) => x.id === u.id)) units.push({ id: u.id, name: u.name, storage: u.storage, ram: u.ram,
+        color: u.color, imeiMasked: u.imeiMasked, serialMasked: u.serialMasked, identifierMode: u.identifierMode });
     }
     if (units.length > 50) { errors.push('每单最多 50 台'); units.length = 50; }
     this.setData({ units, error: errors.join('；') });

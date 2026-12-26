@@ -21,6 +21,7 @@ function highlights(units) {
 
 createPage({
   data: {
+    titleTop: 44, titleHeight: 46, titleRight: 108, titleBottom: 90,
     homeBlocks: [], homeSlide: 0, homePosterHeight: 304, homeImageWidths: {},
     spotlight: [], spotlightIndex: 0, tilePage: 0, tilePages: brandTiles(brandAssetsBaseUrl),
     brandImagesReady: {}, filters: EMPTY_FILTERS, filterRaised: false, filtered: false,

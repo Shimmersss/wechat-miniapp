@@ -107,8 +107,10 @@ createPage({
     return this.loadReferral(id);
   },
   onPick() {
+    if (this.data.cart.length >= 100) return this.$toast('每单最多 100 台');
     if (!this.locked() && this.data.canPick) this.$go(ROUTES.INVENTORY, { pick: 'pos' });
   },
+  inventoryExclusions() { return this.data.cart.map(unit => unit.id); },
   async addUnits(ids) {
     if (this.locked()) return;
     const cart = this.data.cart;

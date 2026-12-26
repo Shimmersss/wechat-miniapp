@@ -10,6 +10,12 @@ function photos(v,required=false){if(v===undefined)v=[];if(!Array.isArray(v)||v.
 function prepare(action,input,id,user){
  const d={...input};if(id)uuid(id);
  if(action==='options'||action==='get')return d;
+ if(action==='candidates') {
+  allowed(input,['unitIds']);
+  d.unitIds=rows(d.unitIds,'请选择 1 至 50 台设备').map(id=>uuid(id).toLowerCase());
+  if(new Set(d.unitIds).size!==d.unitIds.length)fail(400,'设备重复');
+  return d;
+ }
  if(action==='list'){
   d.page=integer(d.page||1,'页码',1,1000000);d.pageSize=integer(d.pageSize||20,'每页数量',1,1000);d.offset=(d.page-1)*d.pageSize;
   if(d.type&&!['loan_out','borrow_in'].includes(d.type))fail(400,'借还类型无效');

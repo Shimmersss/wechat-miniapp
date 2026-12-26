@@ -29,7 +29,10 @@ createPage({
       this.setData({ loading: false, error: '仅老板账号可以设置商城排序' });
       return;
     }
-    this.offPins = events.on('pin:units-selected', ids => this.addPins(ids));
+    this.offPins = events.on('pin:units-selected', ids => {
+      const pages = getCurrentPages();
+      if (pages[pages.length - 2] === this) this.addPins(ids);
+    });
     return this.load();
   },
 
@@ -156,6 +159,7 @@ createPage({
     if (this.data.pins.length >= PIN_LIMIT) return this.$toast(`最多置顶 ${PIN_LIMIT} 台`);
     this.$go(ROUTES.INVENTORY, { pick: 'pin' });
   },
+  inventoryExclusions() { return this.data.pins.map(pin => pin.unitId); },
   addPins(ids) {
     const current = this.data.pins.map(pin => pin.unitId);
     const next = [...current, ...ids.filter(id => !current.includes(id))];

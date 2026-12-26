@@ -4,7 +4,7 @@ const { requireUser } = require('./shared/identity');
 const { PERM } = require('./shared/roles');
 const { prepare, money, text } = require('./input');
 const { view, canSee } = require('./view');
-const { resolveFiles } = require('./files');
+const { resolveFiles, resolveThumbnails } = require('./files');
 const { normalizeLabelTemplate, normalizeLegacyLabelTemplate } = require('./shared/label-template');
 const { normalizeShopSort, normalizePins } = require('./shared/shop-sort');
 const { normalizeShopHome, signBlocks } = require('./shared/shop-home');
@@ -30,6 +30,9 @@ function add(method,path,action,permissions) {
     }
     if (action === 'models.identify') return rpc('api_imei_model_lookup', { p_imei: d.imei });
     if (action === 'units.label') return rpc('api_stock_label', { p_id: p.id, p_user: user });
+    if (action === 'units.labels.export') return rpc('api_stock_label_export', {
+      p_ids: d.unitIds, p_user: user, p_request_id: ctx.requestId, p_reason: d.reason
+    });
     if (action.startsWith('shopSort.')) {
       if (user.role !== 'boss') fail(403, '仅老板账号可以设置商城排序');
       const op = action.split('.')[1];
@@ -94,7 +97,8 @@ function add(method,path,action,permissions) {
     }
     const result=await rpc(action === 'sales.create' ? 'api_sales_submission' : 'api_stock',
       {p_action:action,p_params:p,p_data:d,p_user:user,p_request_id:ctx.requestId});
-    await resolveFiles(result,user);
+    if (action === 'units.list' && p.view === 'cards') await resolveThumbnails(result.rows, user);
+    else await resolveFiles(result,user);
     return view(action,result,p,user);
   }]);
 }
@@ -147,6 +151,7 @@ add('PATCH','/units/:id/price','units.price',[PERM.PRICE_EDIT,...inv]);
 add('PATCH','/units/:id/share-flags','units.flags',[PERM.SHARE,...inv]);
 add('GET','/units/:id/ledger','units.ledger',inv);
 add('GET','/units/:id/label','units.label',[PERM.LABEL_PRINT,...inv]);
+add('POST','/units/labels/export','units.labels.export',[PERM.LABEL_PRINT,...inv]);
 add('GET','/label-template','labelTemplate.get',[PERM.LABEL_PRINT]);
 add('PUT','/label-template','labelTemplate.save',[PERM.LABEL_PRINT]);
 add('GET','/shop-sort','shopSort.get',[PERM.SHARE]);

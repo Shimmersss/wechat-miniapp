@@ -333,6 +333,17 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal(label.warrantyUntil, "2090-12-31");
     assert.equal(label.shopWarranty, 30);
     assert.equal(label.activation, "已激活");
+    const exportLabels = (unitIds, token = boss.token, expected = 200, reason = "导出设备标签") =>
+      stock("POST", "/units/labels/export", { unitIds, reason }, token, expected);
+    await exportLabels([id], sales.token, 403);
+    await exportLabels([id], customer.token, 403);
+    await exportLabels([id], boss.token, 400, "");
+    await exportLabels([id, id.toUpperCase()], boss.token, 400);
+    await exportLabels([id, "00000000-0000-0000-0000-000000000000"], boss.token, 404);
+    assert.deepEqual((await exportLabels([id])).labels, [label]);
+    const exportTrail = await pool.query("SELECT * FROM audit_logs WHERE action='导出设备标签' AND object_id=$1", [id]);
+    assert.equal(exportTrail.rowCount, 1);
+    assert.doesNotMatch(JSON.stringify(exportTrail.rows), new RegExp(imei));
     const edit = await stock("GET", `/units/${id}/edit-form`, {});
     const change = { editVersion: edit.editVersion, reason: "成本机况编辑验证", cost: 730, attributes: { battery: 93 } };
     await stock("PATCH", `/units/${id}/details`, change, sales.token, 403);
@@ -344,6 +355,24 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     const visible = await stock("GET", `/units/${id}`, {}, sales.token);
     assert.equal(visible.cost, undefined);
     assert.equal(visible.imei1, undefined);
+    const cards = (token, view = "cards", status = 200) =>
+      stock("GET", "/units", { view, page: 1, pageSize: 20 }, token, status);
+    const fullList = await stock("GET", "/units", { page: 1, pageSize: 20 });
+    for (const token of [boss.token, sales.token]) {
+      const data = await cards(token);
+      const card = data.list.find(item => item.id === id);
+      assert.ok(card.imeiMasked.includes("*"));
+      assert.doesNotMatch(JSON.stringify(card), new RegExp(imei));
+      for (const key of ["imei1", "imei2", "serialNo", "supplier", "parameters", "agentBase", "receiptImages", "internalNote", "publicImages"])
+        assert.equal(Object.hasOwn(card, key), false, key);
+      assert.equal(card.cost, token === boss.token ? 730 : undefined);
+      assert.equal(typeof data.summary.costTotal, token === boss.token ? "number" : "undefined");
+      assert.deepEqual(data.counts, fullList.counts);
+      assert.equal(data.total, fullList.total);
+      assert.ok(JSON.stringify(data).length < JSON.stringify(fullList).length);
+    }
+    await cards(customer.token, "cards", 403);
+    await cards(boss.token, "other", 400);
     const blockContent = ({ blocks }) => blocks.map(({ imageUrl, ...block }) =>
       ({ ...block, signed: Boolean(imageUrl) }));
     assert.deepEqual(blockContent(await call("GET", "/shop/home", { blocksOnly: true })),
@@ -384,6 +413,21 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     await candidates([id], warehouse.token, 403);
     await candidates([id, id], boss.token, 400);
     await candidates([], boss.token, 400);
+    const loanCandidates = (unitIds, token = warehouse.token, expected) =>
+      call("POST", "/loans/candidates", { unitIds }, token, expected);
+    const lending = await loanCandidates([randomUUID(), id]);
+    assert.deepEqual(lending.list.map(u => u.id), [id]);
+    for (const field of ["cost", "retail", "wholesale", "imei1", "serialNo", "internalNote", "supplier"])
+      assert.equal(Object.hasOwn(lending.list[0], field), false);
+    assert.equal(lending.list[0].imeiMasked, picked.list[0].imeiMasked);
+    await loanCandidates([id, id], warehouse.token, 400);
+    await loanCandidates([id], sales.token, 403);
+    await loanCandidates(Array.from({ length: 51 }, () => randomUUID()), warehouse.token, 400);
+    const { maskSerial } = require("../.runtime/shared/stock-view");
+    for (const [serial, masked] of [[null,null],["XYZ","****"],["XY12","****12"],["XX123","****23"],["ABC123","AB****123"]]) {
+      assert.equal(maskSerial(serial), masked);
+      assert.equal((await pool.query("SELECT stock_mask_serial($1) AS m", [serial])).rows[0].m, masked);
+    }
     assert.equal(Number((await readFeed(initial.tag)).live.find(row => row.id === id).price), 1088);
     const repriced = await reprice(1000, raised.priceVersion);
     assert.equal((await card()).price, 1000);
@@ -402,6 +446,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     }, boss.token);
     assert.equal((await stock("GET", `/units/${id}`, {})).status, "loaned_out");
     assert.deepEqual((await candidates([id])).list, []);
+    assert.deepEqual((await loanCandidates([id])).list, []);
     assert.equal(await card(), undefined);
     await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, warehouse.token, 403);
     assert.equal((await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, boss.token)).deleted, true);
@@ -638,7 +683,11 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.ok(closed.changed.some(row => row.id === id && row.from === "in_stock" && row.to === "withdrawn"));
     assert.ok(closed.changed.some(row => row.id === pristine.id && row.to === "voided"));
     assert.ok(!closed.missingIds.includes(id) && !closed.missingIds.includes(pristine.id));
-    assert.notEqual((await stock("POST", "/inbound/units", pristineInput)).id, pristine.id);
+    const replacement = await stock("POST", "/inbound/units", pristineInput);
+    assert.notEqual(replacement.id, pristine.id);
+    for (const desired of [[replacement.id, id], [id, replacement.id]]) {
+      assert.deepEqual((await exportLabels(desired)).labels.map(x => x.unitId), desired);
+    }
     await changeAvailability(false, available.withdrawalCycle, boss.token, 409);
     assert.equal((await changeAvailability(false, removed.withdrawalCycle)).status, "in_stock");
     const restored = await stock("GET", "/sales/lookup", { code: imei });

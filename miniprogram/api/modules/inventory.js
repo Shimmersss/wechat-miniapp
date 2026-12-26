@@ -6,6 +6,8 @@ module.exports = {
   setSoldArchive: (id, data) => http.patch(`/units/${id}/sold-archive`, data, { loading: true }),
   /** { status?, keyword?, imei?, modelId?, category?, lotId?, noSerial?, ageingOver?, minPrice?, maxPrice?, page?, pageSize? } → { list, total, counts, summary:{ inStock, retailTotal, costTotal? } }；summary 为全库在库（in_stock）汇总，不随筛选变化，costTotal 仅成本可见角色返回；keyword 支持型号、规格、可见串码及尾号；lotId 为按数量入库的同批，noSerial 只看无 IMEI 也无序列号的设备 */
   list: (params) => http.get('/units', params),
+  /** 分页库存卡片，筛选与 list 相同。返回脱敏串码、缩略图和可见金额，不取全量附件和模板 */
+  cards: params => http.get('/units', { ...params, view: 'cards' }, { showError: false }),
   /** { withdrawn, cycle, reason } → { id, status }；仅老板可移出或恢复自有可售设备 */
   setWithdrawal: (id, data) => http.patch(`/units/${id}/withdrawal`, data, { loading: true }),
   /** 单台档案；有借还权限且设备在未完结借还单中时带 loan{id,no,type} */
@@ -27,6 +29,8 @@ module.exports = {
   /** 标签数据（打印用） */
   /** 单台标签数据 → { unitId, qrcodeText, name, storage, ram, grade, color, battery, warrantyUntil, shopWarranty, condition, activation, networkLock, repairStatus, system, version, retail, wholesale?, imei1?, imeiMasked, serialMasked }；批发价与完整 IMEI 按权限返回 */
   label: (id) => http.get(`/units/${id}/label`),
+  /** 按勾选顺序读出 1～50 台设备的授权标签并逐台记审计 → { labels } */
+  exportLabels: (unitIds, reason) => http.post('/units/labels/export', { unitIds, reason }, { showError: false }),
   /** 全店标签样式 → { config, version }；未保存过时 config 为 {}、version 为 0 */
   labelTemplate: () => http.get('/label-template', { layout: 2 }),
   /** 保存标签样式（仅老板） { config, version } → { config, version } */

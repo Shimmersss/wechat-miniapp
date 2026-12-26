@@ -5,6 +5,7 @@ const { ROUTES } = require('../../../utils/router');
 const events = require('../../../utils/events');
 const { renderLabelPreview, writeLabelsPdf } = require('./label-pdf');
 const { mergeLabelTemplate } = require('./label-template-config');
+const { confirmSensitive } = require('../../../utils/confirm');
 
 /** 单台设备标签：按全店标签样式预览并导出 60 × 40 毫米 PDF。 */
 createPage({
@@ -22,7 +23,7 @@ createPage({
     return this.loadLabel();
   },
 
-  onUnload() { if (this.offTemplate) this.offTemplate(); },
+  onUnload() { this.destroyed = true; if (this.offTemplate) this.offTemplate(); },
 
   async loadLabel() {
     if (this.data.loading) return;
@@ -56,14 +57,26 @@ createPage({
     if (!label || !config || exporting) return;
     this.setData({ exporting: true });
     try {
-      const filePath = await writeLabelsPdf([label], this.data.brand.name, config);
+      const { confirmed, reason } = await confirmSensitive({
+        title: '导出设备标签', content: '请核对设备和标签内容，导出记录将写入操作日志。', needReason: true, confirmText: '导出'
+      });
+      if (!confirmed || this.destroyed) return;
+      const { labels } = await api.inventory.exportLabels([this.unitId], reason);
+      if (this.destroyed) return;
+      const fresh = labels[0];
+      if (Object.keys(fresh).length !== Object.keys(label).length || Object.keys(fresh).some(k => fresh[k] !== label[k])) {
+        this.setData({ label: labels[0] });
+        this.renderPreview();
+        return this.$toast('设备资料有变化，请核对新预览');
+      }
+      const filePath = await writeLabelsPdf(labels, this.data.brand.name, config);
       await new Promise((resolve, reject) => wx.openDocument({
         filePath, fileType: 'pdf', showMenu: true, success: resolve, fail: reject
       }));
     } catch (error) {
       this.$toast(error.message || 'PDF 打开失败，请重试');
     } finally {
-      this.setData({ exporting: false });
+      if (!this.destroyed) this.setData({ exporting: false });
     }
   }
 });

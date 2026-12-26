@@ -3,6 +3,8 @@ const {http}=require('../../utils/request');
 module.exports={
  /** → {financialPolicy:'none',supportsPayments:false,borrowedSalesEnabled:false,maxItems}；首期不收押金/逾期费/赔偿（框架文档 十三.3） */
  options:()=>http.get('/loans/options'),
+ /** 库存多选，按勾选顺序核对 1～50 台可出借自有设备 → { list, total, page, pageSize } */
+ candidates:unitIds=>http.post('/loans/candidates',{unitIds},{showError:false}),
  /** {type?,status?:active|overdue|returned_recheck|closed,keyword?,page?,pageSize?} → 标准分页；逾期按北京时间动态计算；returned_recheck 表示任一设备已归还待复检（含部分归还的进行中单据） */
  list:params=>http.get('/loans',params),
  /** → 当前版本、逐台状态/设备快照、归还检查时间线及内部交接凭证；完整串码按权限裁剪 */

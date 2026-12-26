@@ -4,8 +4,27 @@ const { fail } = require('./gateway');
 const canSee=(u,k)=>k==='agentBase'?['boss','manager','purchaser'].includes(u.role):!SENSITIVE_FIELDS[k]||u.visibleFields.includes(k);
 const mask=(v)=>v?`${v.slice(0,2)}****${v.slice(-4)}`:null;
 // 序列号与完整 IMEI 同级：无 fullImei 可见权限只给脱敏值
-const maskSerial=(v)=>v?`${v.slice(0,2)}****${v.slice(-3)}`:null;
+function maskSerial(v) {
+  if (!v) return null;
+  if (v.length < 4) return '****';
+  return v.length <= 5 ? '****' + v.slice(-2) : v.slice(0, 2) + '****' + v.slice(-3);
+}
 const maskCode=(u,v)=>!canSee(u,'fullImei')&&/^\d{15}$/.test(v)?mask(v):v;
+// 列表只签名首张公开图片，包含完整串码、内部凭证或备注的档案必须在详情页单独取。
+function inventoryCard(row, user) {
+  const a = row.attributes || {};
+  const card = {
+    id: row.id, name: row.name, status: row.status, identifierMode: row.identifier_mode || 'imei',
+    imeiMasked: mask(row.imei1), serialMasked: maskSerial(row.serial_no), lotId: row.lot_id || null,
+    storage: a.storage, ram: a.ram, color: a.color, grade: a.grade, retail: Number(row.retail),
+    ageDays: Math.max(0, Math.floor((Date.now() - new Date(row.created_at).getTime()) / 86400000)),
+    flags: { shareAgent: row.share_flags?.shareAgent === true, showInShop: row.share_flags?.showInShop === true },
+    thumbUrl: row.thumb_url || row.poster_url || ''
+  };
+  if (canSee(user, 'cost')) card.cost = Number(row.cost);
+  if (canSee(user, 'wholesalePrice')) card.wholesale = Number(row.wholesale);
+  return card;
+}
 function unit(row,u) {
   const a=row.attributes||{}, fields=row.template_snapshot?.fields||[], attached=row.attached||[];
   const visible=f=>f.scope==='public'||(u.staffNo&&(f.owner_id===u.id||['boss','manager','purchaser'].includes(u.role)));
@@ -66,7 +85,12 @@ function sale(row,u,detail=false) {
 }
 function view(action,r,p,u) {
   const paged=(rows)=>({list:rows,total:Number(r.total),page:p.page,pageSize:p.pageSize});
-  if(action==='units.list'){const summary={...r.summary};if(!canSee(u,'cost'))delete summary.costTotal;return {...paged(r.rows.map(x=>unit(x,u))),counts:r.counts,summary};}
+  if (action === 'units.list') {
+    const summary = { ...r.summary };
+    if (!canSee(u, 'cost')) delete summary.costTotal;
+    const present = p.view === 'cards' ? inventoryCard : unit;
+    return { ...paged(r.rows.map(x => present(x, u))), counts: r.counts, summary };
+  }
   if(action==='units.get') {
     const result=unit(r,u);
     if (u.role === 'boss' && typeof r.withdrawalCycle === 'string') result.withdrawalCycle = r.withdrawalCycle;
