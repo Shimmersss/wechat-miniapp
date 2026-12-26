@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "逐台到货验收", "usingComponents": { "template-fields": "/components/template-fields/index" } }
+{ "navigationBarTitleText": "逐台到货验收", "usingComponents": { "theme-switch": "/components/theme-switch/index", "template-fields": "/components/template-fields/index" } }

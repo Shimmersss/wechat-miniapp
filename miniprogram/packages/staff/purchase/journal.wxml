@@ -1,0 +1,29 @@
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<block wx:if="{{detail.received}}">
+  <view class="row">
+    <view class="po-find flex-1">
+      <image class="ico" src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
+      <input class="flex-1" value="{{search}}" placeholder="搜索型号或串码" maxlength="80" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search"/>
+      <view wx:if="{{search}}" class="po-touch" bindtap="onClear" aria-label="清空搜索"><image class="ico" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+    </view>
+    <view class="po-scan" wx:if="{{hasFullCode}}" bindtap="onScan" aria-label="扫描串码"><image src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view>
+  </view>
+  <scroll-view class="po-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+    <view class="po-filter-row">
+      <view wx:for="{{filters}}" wx:key="key" class="po-filter {{kind===item.key?'picked':''}}" data-key="{{item.key}}" bindtap="onFilter">{{item.label}}<text wx:if="{{counts}}"> {{counts[item.key]}}</text></view>
+    </view>
+  </scroll-view>
+  <view class="po-panel records" wx:if="{{history.length}}">
+    <view wx:for="{{history}}" wx:key="id" class="record" bindtap="onRecord" data-id="{{item.id}}" hover-class="po-touched">
+      <view class="row pair"><text class="h3 flex-1">{{item.modelName}}</text><status-pill text="{{item.meta.label}}" tone="{{item.meta.tone}}"/></view>
+      <view class="row"><text class="code">{{privacy?'串码已遮挡':f.code(item)}}</text><image class="arrow" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/></view>
+      <view wx:if="{{item.reason}}" class="cause">{{item.reason}}</view>
+      <view class="muted tiny">{{item.date}} · {{item.operator}} · 第 {{item.position}} 台</view>
+    </view>
+  </view>
+  <view wx:if="{{historyError}}" class="po-alert row"><text class="flex-1">{{historyError}}</text><text class="po-link" bindtap="onHistoryRetry">重试</text></view>
+  <view wx:elif="{{historyLoading}}" class="po-end">正在读取验收记录…</view>
+  <empty-state wx:elif="{{!history.length}}" text="没有匹配的验收记录"/>
+  <view wx:elif="{{!historyMore}}" class="po-end">共 {{historyTotal}} 条记录</view>
+</block>
+<empty-state wx:else text="这张采购单还没有验收记录"/>

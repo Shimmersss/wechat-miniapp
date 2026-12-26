@@ -18,6 +18,12 @@ module.exports = {
   addShipment: (id, data) => http.post(`/purchase-orders/${id}/shipments`, data, { loading: true }),
   /** 实际收货后人工登记签收 { reason, receiptFileId? } → { received, purchaseStatus? }，写审计 */
   receiveShipment: (shipmentId, data) => http.post(`/shipments/${shipmentId}/receive`, data, { loading: true }),
+  /** { version, items: [{ lineId, templateVersion?, imei1?, imei2?, serialNo?, noSerialReason? }] } → 逐台串码检查结果 */
+  verify: (id, data) => http.post(`/purchase-orders/${id}/verify`, data, { showError: false }),
+  /** { kind?: all | pass | todo | issues | returned, keyword?, page?, pageSize? } → 逐台记录、数量与单据版本 */
+  receipts: (id, params) => http.get(`/purchase-orders/${id}/receipts`, params),
+  /** 验收项 ID → 异常处理历史、获准查阅的初验和入库照片 */
+  evidence: id => http.get(`/acceptances/${id}/evidence`),
   /** 验收单：带出采购明细与待验收项 */
   acceptanceForm: (id, params) => http.get(`/purchase-orders/${id}/acceptance`, params),
   /**

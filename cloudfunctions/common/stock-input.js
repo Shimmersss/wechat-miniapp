@@ -138,6 +138,23 @@ function prepare(action, input, params, user) {
       if (d.view!==undefined) choice(d.view,['cards'],'采购视图');
       if (d.bucket && d.view!=='cards') fail(400,'该筛选仅适用于采购卡片');
     }
+    if (action==='acceptance.verify') {
+      rows(d.items,'验收设备');
+      const items=d.items.map(x=>{
+        uuid(x.lineId,'采购明细');
+        const item={lineId:x.lineId};
+        if (x.templateVersion!==undefined) item.templateVersion=integer(x.templateVersion,'模板版本',1,1000000);
+        for (const code of ['imei1','imei2','serialNo','noSerialReason']) {
+          if (x[code]!==undefined && x[code]!=='') item[code]=text(x[code],'设备标识',100);
+        }
+        return item;
+      });
+      return {d:{version:integer(d.version,'采购版本',1,Number.MAX_SAFE_INTEGER),items},p};
+    }
+    if (action==='acceptance.list') {
+      if (d.kind!==undefined) choice(d.kind,['all','todo','pass','issues','returned'],'验收进度');
+      if (p.pageSize>50) fail(400,'每页最多 50 条验收记录');
+    }
     if (d.exceptionId!==undefined) uuid(d.exceptionId,'异常记录');
     if (action==='purchase.void') {
       if (Object.keys(d).some(k=>!['reason','version'].includes(k))) fail(400,'删除参数无效');

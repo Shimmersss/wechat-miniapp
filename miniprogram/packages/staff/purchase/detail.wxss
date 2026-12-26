@@ -1,0 +1,47 @@
+@import "./base.wxss";
+@import "./sheet.wxss";
+.details { padding-top:18rpx; }
+.order-summary { margin-bottom:0; padding-bottom:14rpx; }
+.copy { width:30rpx; height:30rpx; margin-right:10rpx; }
+.headline { margin-top:18rpx; }
+.heading { font-size:38rpx; font-weight:750; margin-bottom:6rpx; }
+.order-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12rpx; background:var(--c-well); border-radius:var(--radius); padding:22rpx 0; margin-top:28rpx; }
+.order-metrics>view { padding-left:28rpx; font-size:25rpx; color:var(--c-muted); }
+.order-metrics>view+view { border-left:2rpx solid var(--c-line); }
+.metric { font-size:44rpx; font-weight:740; color:var(--c-ink); line-height:1.25; }
+.metric.em { color:var(--c-accent); }
+.issue-flag { margin-top:16rpx; font-size:26rpx; color:var(--c-orange); background:var(--c-orange-soft); border-radius:var(--radius); line-height:76rpx; padding:0 18rpx; font-weight:600; gap:8rpx; }
+.arrow { width:28rpx; height:28rpx; flex:none; }
+.arrow.up { transform:rotate(-90deg); }
+.arrow.down { transform:rotate(90deg); }
+.money-row { gap:10rpx; padding-top:8rpx; min-height:84rpx; }
+.money-row .num { font-weight:700; font-size:30rpx; }
+.more { color:var(--c-muted); font-size:25rpx; gap:8rpx; flex:none; }
+.more-info .row { border-top:1rpx solid var(--c-line); padding:18rpx 0; color:var(--c-muted); font-size:26rpx; gap:36rpx; align-items:flex-start; }
+.more-info .value { min-width:0; flex:1; text-align:right; color:var(--c-ink); }
+.po-tabs { position:sticky; z-index:4; top:0; padding:18rpx 0; background:var(--c-bg); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10rpx; }
+.tab { font-size:27rpx; text-align:center; font-weight:580; line-height:76rpx; border-radius:var(--radius); color:var(--c-ink-2); }
+.tab.current { background:var(--c-selected); color:var(--c-on-selected); font-weight:700; }
+.pair { gap:16rpx; }
+.rank { flex:none; font-size:25rpx; font-weight:650; color:var(--c-accent); background:var(--c-accent-soft); border-radius:var(--radius-sm); min-width:46rpx; text-align:center; line-height:46rpx; padding:0 8rpx; }
+.po-meter { margin:24rpx 0 12rpx; }
+.shipping-caption { margin:0 6rpx 18rpx; color:var(--c-muted); font-size:26rpx; }
+.parcel-no { margin:16rpx 0; padding:10rpx 0 24rpx; border-bottom:1rpx solid var(--c-line); font-size:34rpx; font-weight:650; gap:12rpx; }
+.proof { width:114rpx; height:114rpx; border-radius:var(--radius-sm); background:var(--c-well); }
+.ship-sheet { height:584rpx; }
+.ship-sheet.receive-sheet { height:940rpx; }
+.records { margin-top:10rpx; padding:0 28rpx; }
+.record { padding:26rpx 0; border-bottom:1rpx solid var(--c-line); }
+.record:last-child { border-bottom:0; }
+.cause { font-size:26rpx; color:var(--c-ink-2); margin-bottom:8rpx; }
+.code { font-size:28rpx; font-weight:600; color:var(--c-ink-2); margin:8rpx 0; overflow-wrap:anywhere; }
+.record-sheet { height:1120rpx; }
+.selected-item { background:var(--c-well); padding:22rpx; border-radius:var(--radius); margin-bottom:26rpx; }
+.batch { margin-bottom:24rpx; }
+.timeline { padding-left:12rpx; }
+.entry { padding:0 0 30rpx 32rpx; position:relative; border-left:2rpx solid var(--c-line); }
+.entry:last-child { border-color:var(--c-sheet-bg); }
+.entry::before { content:""; position:absolute; top:14rpx; left:-10rpx; width:18rpx; height:18rpx; background:var(--c-accent); border-radius:var(--radius-pill); }
+.detail-note { font-size:27rpx; margin-top:8rpx; }
+.evidence { margin-top:12rpx; }
+.returned-row { padding-top:16rpx; }

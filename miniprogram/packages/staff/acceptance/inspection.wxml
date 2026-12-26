@@ -1,0 +1,119 @@
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<view class="row accept-heading">
+  <view class="h2">{{exception?'异常复验':step===1?'核对设备':'机况与定价'}}</view>
+  <view class="progress-pill">{{exception?'原单复验':'第 '+(editorIndex+1)+' 台'}} · {{step}} / 2</view>
+</view>
+<view class="po-panel unit-head">
+  <view class="row pair"><text class="h3 flex-1">{{editor.modelName}}</text><text class="tiny muted">采购明细 {{editorLine.number}}</text></view>
+  <view class="small muted mt-sm">{{editorLine.spec || '本项未限定规格'}}</view>
+  <view wx:if="{{exception}}" class="initial">初验异常 · {{exception.reason || (canReadNotes?'无历史说明':'无权限查看')}}</view>
+  <view wx:if="{{exception.dispute}}" class="small mt-sm">争议说明 · {{exception.dispute}}</view>
+  <view wx:if="{{!exception && editor.previousResult}}" class="initial">草稿原结论 · {{editor.previousResult==='pass'?'通过':'异常'}}，请重新确认</view>
+</view>
+<block wx:if="{{step===1}}">
+  <view wx:if="{{exception}}" class="po-panel">
+    <view class="h3">{{privacy?'串码已遮挡':f.code(exception)}}</view>
+    <view class="small muted mt-sm">沿用原记录的设备标识，复验时不能更换。</view>
+  </view>
+  <view wx:else class="po-panel identifiers">
+    <view class="row"><text class="po-section">设备标识</text><text class="po-link" bindtap="onVerifyEditor">{{verifying?'核验中…':'核验串码'}}</text></view>
+    <block wx:if="{{editor.identifierMode!=='imei'}}">
+      <view class="row"><text class="field-label">序列号</text><view class="row-start pair"><text class="small">没有序列号</text><theme-switch checked="{{editor.noSerial}}" label="没有序列号" bindchange="onCode" data-field="noSerial" disabled="{{verifying||submitting}}"/></view></view>
+      <view class="row" wx:if="{{!editor.noSerial}}">
+        <input class="input flex-1" maxlength="40" placeholder="输入序列号" value="{{editor.serialNo}}" data-field="serialNo" bindinput="onCode" disabled="{{verifying||submitting}}" />
+        <view class="po-scan" aria-label="扫描序列号" bindtap="onScan" data-field="serialNo"><image src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view>
+      </view>
+      <block wx:elif="{{!editor.imei1}}">
+        <view class="po-blocks"><view wx:for="{{reasonPresets}}" wx:key="*this" class="po-block {{editor.noSerialReason===item?'active':''}}" data-value="{{item}}" bindtap="onReasonPreset">{{item}}</view></view>
+        <input class="input mt-sm" maxlength="100" placeholder="没有序列号的原因" value="{{editor.noSerialReason}}" bindinput="onCode" data-field="noSerialReason" disabled="{{verifying||submitting}}"/>
+      </block>
+    </block>
+    <block wx:if="{{editor.identifierMode!=='serial'}}">
+      <view class="field-label {{editor.identifierMode==='imei'?'required':''}}">{{editor.identifierMode==='imei'?'IMEI 1':'IMEI（选填）'}}</view>
+      <view class="row"><input type="number" maxlength="15" class="input flex-1" placeholder="15 位 IMEI" value="{{editor.imei1}}" data-field="imei1" bindinput="onCode" disabled="{{verifying||submitting}}"/>
+        <view class="po-scan" aria-label="扫描 IMEI" data-field="imei1" bindtap="onScan"><image src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view></view>
+    </block>
+    <block wx:if="{{editor.identifierMode==='imei'}}">
+      <view class="field-label">IMEI 2（双卡）</view>
+      <view class="row"><input type="number" maxlength="15" class="input flex-1" placeholder="有副卡串码时登记" value="{{editor.imei2}}" data-field="imei2" bindinput="onCode" disabled="{{verifying||submitting}}"/>
+        <view class="po-scan" aria-label="扫描副卡 IMEI" data-field="imei2" bindtap="onScan"><image src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view></view>
+    </block>
+    <view wx:if="{{identityCheck}}" class="identity-status {{identityCheck.valid?'valid':''}}">{{identityCheck.valid?(identityCheck.verifiedModel?'已核对 · '+identityCheck.verifiedModel:'未发现重复占用'):identityCheck.message}}</view>
+  </view>
+  <view class="po-panel evidence-block">
+    <view class="po-link" wx:if="{{shared.receipt.length && !editor.attributes.receipt.length}}" bindtap="onUseReceipt">使用本批共用凭证 · {{shared.receipt.length}} 张</view>
+    <template-fields fields="{{receiptFields}}" values="{{editor.attributes}}" bindchange="onAttribute" bindbusy="onFieldBusy" disabled="{{submitting||verifying}}" />
+  </view>
+  <view class="po-panel" wx:if="{{!exception}}">
+    <view class="po-section">验收结果</view>
+    <view class="po-blocks choices-result">
+      <view class="po-block flex-1 {{editor.result==='pass'?'active':''}}" bindtap="onResult" data-value="pass">通过</view>
+      <view class="po-block flex-1 {{editor.result==='fail'?'rejected':''}}" bindtap="onResult" data-value="fail">异常</view>
+    </view>
+    <block wx:if="{{editor.result==='fail'}}">
+      <view class="field-label required">异常情况</view>
+      <view class="po-blocks"><view wx:for="{{issueTypes}}" wx:key="*this" class="po-block" bindtap="onIssueType" data-value="{{item}}">{{item}}</view></view>
+      <textarea class="textarea mt-sm" value="{{editor.remark}}" maxlength="500" bindinput="onEditorInput" data-field="remark" placeholder="说明与采购不符或检测异常的情况" cursor-spacing="130" disabled="{{verifying}}"/>
+      <input class="input mt-sm" value="{{editor.observedModel}}" maxlength="100" bindinput="onEditorInput" data-field="observedModel" placeholder="实际型号或规格（选填）" disabled="{{verifying}}"/>
+      <view class="small muted mt-sm">异常设备不入库存，保留串码，后续可复验、退货或登记争议。</view>
+    </block>
+    <view wx:else class="small muted">通过后还需检查机况并填写三价。</view>
+  </view>
+</block>
+<block wx:else>
+  <view class="po-panel">
+    <view class="row"><text class="po-section">实机检查</text>
+      <view class="po-blocks"><view wx:for="{{conditionOptions}}" wx:key="value" class="po-block {{editor.condition===item.value?'active':''}}" data-value="{{item.value}}" bindtap="onCondition">{{item.label}}</view></view>
+    </view>
+    <view class="po-alert mt" wx:if="{{conflicts.length}}"><view wx:for="{{conflicts}}" wx:key="*this">{{item}}</view>请核实采购规格，不一致应返回登记异常。</view>
+    <template-fields fields="{{requiredFields}}" values="{{editor.attributes}}" bindchange="onAttribute" bindbusy="onFieldBusy" disabled="{{submitting||verifying}}" />
+    <view class="row more-checks" wx:if="{{otherFields.length}}" bindtap="onExpand">
+      <text>其他检查项 · {{otherFields.length}}</text><text class="po-link">{{expand?'收起':'展开'}}</text>
+    </view>
+    <template-fields wx:if="{{expand}}" fields="{{otherFields}}" values="{{editor.attributes}}" bindchange="onAttribute" bindbusy="onFieldBusy" disabled="{{submitting||verifying}}"/>
+  </view>
+  <view class="po-panel">
+    <view class="row"><text class="po-section">单台定价</text><view class="po-link" wx:if="{{previous && !privacy}}" bindtap="onPreviousPrice">沿用上台同款三价</view>
+      <view class="po-touch" bindtap="togglePrivacy" aria-label="{{privacy?'显示金额':'遮挡金额'}}"><image class="ico" src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/></view></view>
+    <view wx:if="{{privacy}}" class="po-link" bindtap="togglePrivacy">点击显示并填写价格</view>
+    <view class="cost-grid" wx:else><view wx:for="{{channels}}" wx:key="key">
+      <view class="field-label required">{{item.label}}</view>
+      <input class="input" type="digit" value="{{editor[item.key]}}" placeholder="元" maxlength="15" data-field="{{item.key}}" bindinput="onEditorInput" disabled="{{verifying||submitting}}" />
+    </view></view>
+    <view class="small muted mt-sm">采购成本由单据带入，入库后默认不公开展示。</view>
+  </view>
+  <view class="po-panel">
+    <view class="row"><text class="po-section">设备实拍</text><text class="small muted">{{editor.publicImages.length}} / 9</text></view>
+    <view class="small muted mt-sm">供商品展示使用，请勿上传收货凭证。</view>
+    <view class="media-grid">
+      <view wx:for="{{editor.publicImages}}" wx:key="fileId" class="public-file">
+        <image wx:if="{{item.mediaType!=='video'||item.posterUrl}}" src="{{item.posterUrl||item.url}}" mode="aspectFill" data-index="{{index}}" bindtap="onPreviewMedia"/>
+        <view class="video" wx:else data-index="{{index}}" bindtap="onPreviewMedia">查看视频</view>
+        <view class="small po-danger" bindtap="onRemoveMedia" data-index="{{index}}">移除</view>
+      </view>
+      <view class="add-file" wx:if="{{editor.publicImages.length<9}}" bindtap="onMedia"><image class="ico" src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/><text>{{uploading?'上传中':'添加实拍'}}</text></view>
+    </view>
+    <view class="row more-checks" bindtap="onToggleNotes">
+      <text>补充说明<text class="small muted"> · 选填</text></text>
+      <text class="po-link">{{showNotes?'收起':editor.customerDesc||editor.peerDesc||editor.internalNote?'已填写':'展开'}}</text>
+    </view>
+    <block wx:if="{{showNotes}}">
+    <view class="field-label mt">顾客描述</view><textarea class="textarea" placeholder="描述机况、使用体验或配件" value="{{editor.customerDesc}}" maxlength="4000" bindinput="onEditorInput" data-field="customerDesc" cursor-spacing="120" disabled="{{verifying||submitting}}"/>
+    <view class="field-label mt">同行描述</view><textarea class="textarea" placeholder="面向同行的机况说明" value="{{editor.peerDesc}}" maxlength="4000" bindinput="onEditorInput" data-field="peerDesc" cursor-spacing="120" disabled="{{verifying||submitting}}"/>
+    <block wx:if="{{canReadNotes}}"><view class="field-label mt">内部备注</view><textarea class="textarea" placeholder="仅门店内部使用" value="{{editor.internalNote}}" maxlength="4000" bindinput="onEditorInput" data-field="internalNote" cursor-spacing="120" disabled="{{verifying||submitting}}"/></block>
+    </block>
+  </view>
+  <view class="po-panel">
+    <block wx:if="{{exception}}"><view class="field-label required">复验处理情况</view><textarea class="textarea mb" placeholder="说明已解决的问题和复验结果" value="{{reviewReason}}" bindinput="onInput" data-field="reviewReason" maxlength="500" cursor-spacing="120" disabled="{{submitting}}"/></block>
+    <view class="row pair"><text class="h3 flex-1">已逐项核对实机</text><theme-switch label="已逐项核对实机" checked="{{editor.checksConfirmed}}" data-field="checksConfirmed" bindchange="onEditorInput" disabled="{{verifying||submitting||uploading||busy>0}}"/></view>
+  </view>
+</block>
+<view class="footer-space"></view>
+<view wx:if="{{editorIssue||stale}}" class="error-space"></view>
+<view class="footer-bar">
+  <button wx:if="{{step===2}}" class="btn btn-soft" bindtap="onEditBack" disabled="{{verifying||submitting||busy>0||uploading}}">上一步</button>
+  <button wx:elif="{{!exception}}" class="btn btn-soft" bindtap="onCancelEditor" disabled="{{verifying||submitting||busy>0}}">返回清单</button>
+  <button wx:if="{{step===1 && editor.result!=='fail'}}" class="btn btn-primary" bindtap="onContinue" disabled="{{verifying||submitting||busy>0||stale}}" loading="{{verifying}}">核对机况</button>
+  <button wx:elif="{{exception}}" class="btn btn-primary" bindtap="onReinspect" disabled="{{submitting||busy>0||uploading||stale}}" loading="{{submitting}}">复验入库</button>
+  <button wx:else class="btn btn-primary" bindtap="onSaveEditor" disabled="{{verifying||busy>0||uploading||stale}}" loading="{{verifying}}">{{editor.result==='fail'?'记录异常':'加入本批'}}</button>
+</view>

@@ -34,7 +34,20 @@ function add(method,path,action,permissions) {
     if (action === 'purchase.list' && d.view === 'cards') {
       return rpc('api_purchase_board', { p_params:p, p_data:d, p_user:user });
     }
-    if (/^(purchase|shipment|acceptance)\./.test(action) && !['purchase.list','shipment.tracks'].includes(action)) {
+    if (action === 'purchase.acceptance' && d.view === 'overview') {
+      return rpc('api_receiving_form',{p_id:p.id,p_exception_id:d.exceptionId||null,p_user:user});
+    }
+    if (action === 'acceptance.verify') return rpc('api_acceptance_verify', { p_id:p.id, p_data:d, p_user:user });
+    if (action === 'acceptance.list') return rpc('api_acceptance_journal', { p_params:p, p_data:d, p_user:user });
+    if (action === 'acceptance.evidence') {
+      const result=await rpc('api_acceptance_evidence',{p_id:p.id,p_user:user});
+      await resolveFiles(result,user);
+      return view(action,result,p,user);
+    }
+    if (action === 'acceptance.submit' || action === 'acceptance.resolve') {
+      return rpc('api_acceptance_action', { p_action:action, p_params:p, p_data:d, p_user:user, p_request_id:ctx.requestId });
+    }
+    if (/^(purchase|shipment)\./.test(action) && !['purchase.list','shipment.tracks'].includes(action)) {
       const result = await rpc('api_procurement', { p_action:action, p_params:p, p_data:d, p_user:user, p_request_id:ctx.requestId });
       if (action === 'purchase.get') await resolveFiles(result,user);
       return view(action,result,p,user);
@@ -188,6 +201,9 @@ add('GET','/purchase-orders/:id/acceptance','purchase.acceptance',[PERM.ACCEPTAN
 add('POST','/purchase-orders/:id/acceptance','acceptance.submit',[PERM.ACCEPTANCE]);
 add('POST','/shipments/:id/receive','shipment.receive',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
 add('GET','/shipments/:id/tracks','shipment.tracks',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
+add('POST','/purchase-orders/:id/verify','acceptance.verify',[PERM.ACCEPTANCE]);
+add('GET','/purchase-orders/:id/receipts','acceptance.list',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
+add('GET','/acceptances/:id/evidence','acceptance.evidence',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
 add('POST','/acceptances/:id/resolve','acceptance.resolve',[PERM.ACCEPTANCE]);
 add('POST','/inbound/identify-model','models.identify',[PERM.INBOUND]);
 add('POST','/inbound/check-imei','inbound.check',[[PERM.INBOUND,PERM.ACCEPTANCE]]);

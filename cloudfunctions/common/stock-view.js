@@ -82,7 +82,7 @@ function purchase(row,u) {
   }));
   if(row.exceptions)r.exceptions=row.exceptions.map(a=>({
     id:a.id,lineId:a.purchase_line_id,modelId:a.model_id,modelName:a.name,imeiMasked:mask(a.imei1),
-    serialMasked:maskSerial(a.serial_no),noSerialReason:a.no_serial_reason||null,
+    serialMasked:maskSerial(a.serial_no),noSerialReason:notes?a.no_serial_reason||null:null,
     ...(canSee(u,'fullImei')?{imei1:a.imei1,imei2:a.imei2,serialNo:a.serial_no}:{}),
     ...(notes?{reason:a.reason,observedModel:a.attributes?._observedModel||''}:{}),resolution:a.resolution
   }));
@@ -143,6 +143,10 @@ function view(action,r,p,u) {
   }
   if(action==='models.list') {
     const brands=[];for(const row of r){let b=brands.find(b=>b.id===row.brand);if(!b){b={id:row.brand,name:row.brandLabel,series:[]};brands.push(b);}let s=b.series.find(s=>s.name===row.series);if(!s){s={name:row.series,models:[]};b.series.push(s);}s.models.push(row);}return brands;
+  }
+  if (action==='acceptance.evidence') {
+    const photos = key => (r.attached||[]).filter(file => file.scope==='internal' && file.field_key===key && file.resolved_url).map(fileView);
+    return { version:r.version, history:r.history, initial:photos('initial'), inbound:photos('inbound') };
   }
   if(action==='purchase.list')return {...paged(r.rows.map(x=>purchase(x,u))),summary:r.summary};
   if(['purchase.create','purchase.update','purchase.get'].includes(action))return purchase(r,u);

@@ -26,6 +26,7 @@
 .po-scroll { white-space:nowrap; width:100%; }
 .po-filter-row { padding:20rpx 0 10rpx; display:inline-flex; gap:12rpx; }
 .po-filter { color:var(--c-ink-2); font-size:26rpx; font-weight:550; padding:0 24rpx; line-height:66rpx; border-radius:var(--radius-pill); background:var(--c-surface); }
+.po-scroll .po-filter { flex:none; display:inline-flex; align-items:center; gap:8rpx; white-space:nowrap; }
 .po-filter.picked { color:var(--c-on-selected); background:var(--c-selected); font-weight:650; }
 .po-lineup { min-height:86rpx; }
 .po-lineup .row-start { gap:14rpx; }

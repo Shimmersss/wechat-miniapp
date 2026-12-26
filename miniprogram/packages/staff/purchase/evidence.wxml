@@ -1,0 +1,68 @@
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<view class="po-sheet record-sheet" wx:if="{{selected}}">
+  <view class="po-sheet-head row">
+    <text class="po-section">验收详情</text>
+    <view class="po-touch" aria-label="关闭" bindtap="onClose"><image class="ico" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+  </view>
+  <scroll-view scroll-y="{{true}}" class="po-sheet-scroll">
+    <view class="po-sheet-main">
+      <view class="selected-item">
+        <view class="row pair"><text class="h3 flex-1">{{selected.modelName}}</text><status-pill text="{{selected.meta.label}}" tone="{{selected.meta.tone}}"/></view>
+        <view class="small muted" wx:if="{{selected.spec}}">明细 {{selected.number}} · {{selected.spec}}</view>
+        <view class="row" bindtap="onReveal">
+          <view class="flex-1 code">{{privacy && !full?'串码已遮挡':f.code(selected,full)}}
+            <view wx:if="{{full && selected.imei2}}">IMEI2 {{selected.imei2}}</view>
+            <view wx:if="{{full && selected.imei1 && selected.serialNo}}">SN {{selected.serialNo}}</view>
+          </view>
+          <text wx:if="{{selected.canReveal}}" class="po-link">{{full?'遮挡':'查看串码'}}</text>
+        </view>
+        <view wx:if="{{selected.noSerialReason}}" class="small muted">{{selected.noSerialReason}}</view>
+      </view>
+      <block wx:if="{{decision}}">
+        <view class="field-label">{{decision==='return'?'退货说明':'争议说明'}}（选填）</view>
+        <textarea value="{{note}}" class="textarea" bindinput="onNote" disabled="{{saving}}" placeholder="{{decision==='return'?'如退回日期、运单号':'如供货方反馈、后续安排'}}" maxlength="500" cursor-spacing="110"/>
+        <view class="small muted mt-sm">初验问题和照片仍会保留。</view>
+      </block>
+      <block wx:else>
+        <view class="batch small muted">批次 {{selected.batchMark}} · 批内第 {{selected.position}} 台</view>
+        <view class="timeline">
+          <view class="entry">
+            <view class="h3">{{selected.result==='pass'?'验收通过':'验收异常'}}</view>
+            <view class="small muted">{{selected.date}} · {{selected.operator}}</view>
+            <view class="detail-note" wx:if="{{selected.result==='fail'}}">{{selected.reason || (canReadNotes?'历史记录未保留初验说明':'无权限查看')}}</view>
+            <view class="small muted" wx:if="{{selected.observedModel}}">{{selected.observedModel}}</view>
+            <view class="detail-note" wx:if="{{selected.partialReason}}">分批验收 · {{selected.partialReason}}</view>
+          </view>
+          <view wx:for="{{evidence.history}}" wx:key="action" class="entry">
+            <view class="h3">{{item.label}}</view>
+            <view class="small muted">{{item.date}} · {{item.operator}}</view>
+            <view wx:if="{{item.reason && item.reason!==item.label}}" class="detail-note">{{item.reason}}</view>
+          </view>
+        </view>
+        <view wx:if="{{fetching}}" class="po-end">正在核对凭证…</view>
+        <view wx:if="{{evidence.initial.length}}" class="evidence">
+          <view class="field-label">初验异常凭证 · 内部</view>
+          <view class="po-blocks"><image wx:for="{{evidence.initial}}" wx:key="fileId" src="{{item.url}}" class="proof" mode="aspectFill" data-index="{{index}}" data-source="initial" bindtap="onPreview"/></view>
+        </view>
+        <view wx:if="{{evidence.inbound.length}}" class="evidence">
+          <view class="field-label">入库凭证 · 内部</view>
+          <view class="po-blocks"><image wx:for="{{evidence.inbound}}" wx:key="fileId" src="{{item.url}}" class="proof" mode="aspectFill" data-index="{{index}}" data-source="inbound" bindtap="onPreview"/></view>
+        </view>
+      </block>
+    </view>
+  </scroll-view>
+  <view class="po-alert row" wx:if="{{issue}}"><text class="flex-1">{{issue}}</text><view wx:if="{{!evidence}}" class="po-link" bindtap="fetchEvidence">重试</view></view>
+  <view class="po-sheet-end" wx:if="{{evidence && selected.pending && canAccept}}">
+    <block wx:if="{{decision}}">
+      <button class="btn btn-soft" bindtap="onDecision" data-value="" disabled="{{saving}}">返回</button>
+      <button class="btn btn-primary" disabled="{{saving}}" bindtap="onResolve" loading="{{saving}}">{{decision==='return'?'登记退货':'确认争议'}}</button>
+    </block>
+    <block wx:else>
+      <view class="po-link po-danger" bindtap="onDecision" data-value="return">登记退货</view>
+      <button wx:if="{{selected.resolution==='none'}}" class="btn btn-soft" bindtap="onDecision" data-value="dispute">登记争议</button>
+      <button class="btn btn-primary" bindtap="onReinspect">复验入库</button>
+    </block>
+  </view>
+  <view wx:elif="{{selected.unitId}}" class="po-sheet-end"><button class="btn btn-primary" bindtap="onUnit">查看库存档案</button></view>
+  <view wx:else class="po-sheet-end"><button class="btn btn-soft" bindtap="onClose">关闭</button></view>
+</view>

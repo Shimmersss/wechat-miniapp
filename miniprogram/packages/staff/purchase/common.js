@@ -12,7 +12,7 @@ function access(user) {
   const canManage = can(user, PERM.PURCHASE_MANAGE);
   return {
     dark: theme.get() === 'dark', canSupplier, canManage, canCreate: canManage && canSupplier,
-    canReadNotes: !!visible('internalNote'), canCost: !!visible('cost'), canAccept: can(user, PERM.ACCEPTANCE),
+    canReadNotes: !!visible('internalNote'), hasFullCode:!!visible('fullImei'), canCost: !!visible('cost'), canAccept: can(user, PERM.ACCEPTANCE),
     canOrders: can(user,[PERM.PURCHASE_MANAGE, PERM.ACCEPTANCE]), boss: user.role === 'boss'
   };
 }

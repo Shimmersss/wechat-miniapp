@@ -1,7 +1,7 @@
 const config = require('../config/index');
 const events = require('./events');
 const { storeTime } = require('./format');
-const { isStaff,can } = require('./permission');
+const { isStaff,can,accessKey } = require('./permission');
 const { PERM } = require('../constants/roles');
 const validId = id => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 const api = require('../api/index');
@@ -17,20 +17,32 @@ function keyFor(user,kind) {
 function read(user,kind) {
   const key = keyFor(user,kind), row = key && wx.getStorageSync(key);
   if (!row) return null;
-  if (!names[row.kind] || group(row.kind)!==group(kind) || !Number.isFinite(row.at) ||
+  if (!Object.keys(names).includes(row.kind) || group(row.kind)!==group(kind) || !Number.isFinite(row.at) ||
     !/^[a-zA-Z0-9_-]{10,80}$/.test(row.requestKey||'') || (row.kind!=='create'&&!validId(row.poId))) {
     throw Error('本机核对信息不完整，请先核实采购记录');
   }
   return { ...row,label:names[row.kind],time:storeTime(row.at,'MM-DD HH:mm') };
 }
-function begin(user,kind,poId='') {
+function draftKey(user,poId) {
+  const base=keyFor(user,'accept');
+  return base && validId(poId) ? [base,'draft',encodeURIComponent(accessKey(user)),poId].join(':') : '';
+}
+function readDraft(user,poId) {
+  const key=draftKey(user,poId);
+  const draft=key && wx.getStorageSync(key);
+  return draft && Number.isFinite(draft.at) && Array.isArray(draft.rows) && draft.rows.length<=100 ? draft : null;
+}
+function clearDraft(user,poId,at) {
+  if (at && readDraft(user,poId)?.at===at) wx.removeStorageSync(draftKey(user,poId));
+}
+function begin(user,kind,poId='',draftAt=0) {
   const key=keyFor(user,kind);
   if (!key || wx.getStorageSync(config.storageKeys.user)?.id!==user.id) throw Error('当前账号不能提交，请重新登录');
   if (read(user,kind)) throw Error('还有一笔采购操作待核对');
   const at=Date.now();
   const requestKey=['po',at,++counter,Math.random().toString(36).slice(2),Math.random().toString(36).slice(2)].join('_');
   try {
-    wx.setStorageSync(key,{kind,requestKey,at,poId});
+    wx.setStorageSync(key,{kind,requestKey,at,poId,...(draftAt?{draftAt}:{})});
     const saved=read(user,kind);
     if (saved?.requestKey===requestKey) return saved;
   } catch (_) {}
@@ -52,6 +64,9 @@ function validResult(row,data) {
 }
 function complete(user,row,result) {
   if (!validResult(row,result)) throw Error('回执不完整，请核对原提交');
+  if (row.kind==='accept') {
+    try { clearDraft(user,row.poId,row.draftAt); } catch (_) {}
+  }
   finish(user,row);
   events.emit('purchase:changed',{id:result.id||row.poId});
   if (group(row.kind)==='receipt') events.emit('inventory:changed',result);
@@ -74,4 +89,4 @@ async function submit(user,row,write) {
     throw error;
   }
 }
-module.exports = { read,begin,check,submit,group,validId };
+module.exports = { read,begin,check,submit,group,validId,draftKey,readDraft,clearDraft };
