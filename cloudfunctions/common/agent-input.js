@@ -105,11 +105,22 @@ function prepare(a, input, params, user, headers) {
   }
   if (d.markupMax !== undefined && Number(d.markupMax) > 100000)
     fail(400, "加价上限过大");
-  if (a === "admin.settle") {
-    d.reason = text(d.reason, "转账说明", 500);
+  if (a === "admin.earnings") {
+    allowed(["status", "agentId", "orderId", "keyword", "page", "pageSize"]);
+    if (d.orderId) d.orderId = uuid(d.orderId);
+    if (d.pageSize > 100) fail(400, "每页最多100笔");
+  }
+  if (a === "admin.settle" || a === "admin.settle.preview") {
+    allowed(a === "admin.settle" ? ["ids", "reason", "revision"] : ["ids"]);
+    if (a === "admin.settle") d.reason = text(d.reason, "转账说明", 500);
     if (!Array.isArray(d.ids) || !d.ids.length || d.ids.length > 100)
       fail(400, "请选择1～100条收益记录");
-    d.ids = [...new Set(d.ids.map(uuid))].sort();
+    d.ids = d.ids.map(id => uuid(id).toLowerCase()).sort();
+    if (new Set(d.ids).size !== d.ids.length) fail(400, "请勿重复选择同一笔收益");
+  }
+  if (a === "admin.settle.check") allowed(["revision"]);
+  if (a === "admin.settle.check" || (a === "admin.settle" && d.revision !== undefined)) {
+    if (typeof d.revision !== "string" || !/^[a-f0-9]{64}$/.test(d.revision)) fail(400, "核对编号无效");
   }
   if (d.agentId) d.agentId = uuid(d.agentId);
   if (d.status) {

@@ -16,8 +16,12 @@ module.exports = {
   updateAgent: (id, data) => http.patch(`/admin/agents/${id}`, data, { loading: true }),
   /** 代理订单 { status?: locked|sold|released, agentId?, page }；成交走收银 customerRequestId */
   orders: (params) => http.get('/admin/agent-orders', params),
-  /** 收益记录 { status?: pending|settled|reversed, agentId?, page } → 分页 + summary */
-  settlements: (params) => http.get('/admin/agent-earnings', params),
-  /** 标记已线下转账 { ids:[...], reason }：需二次确认，逐条写审计 */
-  settle: (data) => http.post('/admin/agent-earnings/settle', data, { loading: true })
+  /** 收益记录 { status?, agentId?, orderId?, keyword?, page, pageSize } → 分页、状态笔数和当前范围的汇总 */
+  settlements: params => http.get('/admin/agent-earnings', params, { showError: false }),
+  /** { ids } → 由服务端分代理计算已选正向金额、抵扣、净额和核对编号，不标记转账 */
+  previewSettlement: ids => http.post('/admin/agent-earnings/preview', { ids }, { showError: false }),
+  /** 标记已线下转账 { ids, reason, revision } → { settled, revision }，逐条写审计 */
+  settle: data => http.post('/admin/agent-earnings/settle', data, { showError: false }),
+  /** { revision } → 仅核对自己提交的转账批次，返回 committed 或 unknown */
+  checkSettlement: revision => http.post('/admin/agent-earnings/check', { revision }, { showError: false })
 };

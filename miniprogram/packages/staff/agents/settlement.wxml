@@ -1,27 +1,139 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view wx:if="{{agentId}}" class="notice">仅看代理 {{agentName || agentId}} 的收益记录<button class="btn btn-line btn-sm" bindtap="onAllAgents">查看全部代理</button></view>
-  <view wx:if="{{summary}}" class="card grid-2">
-    <view><view class="tiny muted">待转账合计（含冲回抵扣）</view><view class="h1 num">¥{{f.maskMoney(summary.pendingAmount, privacy)}}</view></view>
-    <view><view class="tiny muted">已转账累计</view><view class="h1 num">¥{{f.maskMoney(summary.settledAmount, privacy)}}</view></view>
-  </view>
-  <view class="row mb"><view class="chips"><view wx:for="{{filters}}" wx:key="value" class="chip {{status === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilter">{{item.label}}</view></view><button wx:if="{{canSettle && status === 'pending' && list.length}}" class="btn btn-line btn-sm" bindtap="onSelectAll">全选</button></view>
-  <view wx:if="{{error}}" class="notice error">{{error}}</view>
-
-  <view wx:for="{{list}}" wx:key="id" class="card earning {{selected[item.id] ? 'picked' : ''}}" data-id="{{item.id}}" bindtap="onToggle">
-    <view class="row">
-      <view class="row-start flex-1"><view wx:if="{{canSettle && item.status === 'pending'}}" class="check {{selected[item.id] ? 'on' : ''}}">{{selected[item.id] ? '✓' : ''}}</view><text class="h3 ellipsis">{{item.agentName}} · {{item.kind === 'reversal' ? '退货冲回' : item.name}}</text></view>
-      <text class="h3 num {{item.amount < 0 ? 'price' : ''}}">{{item.amount < 0 ? '-' : ''}}¥{{f.maskMoney(item.amount < 0 ? -item.amount : item.amount, privacy)}}</text>
+  <view class="container ledger">
+    <view class="account-hero">
+      <image class="account-wave" src="/assets/account/wave.svg" mode="aspectFill" />
+      <view class="hero-body">
+        <view class="row">
+          <view class="row-start">
+            <text>{{agentId || orderId || keyword ? '筛选范围内的' : ''}}待处理净额</text>
+            <view class="visibility" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
+              <image src="/assets/icons/eye{{privacy ? '-off' : ''}}-white.svg" />
+            </view>
+          </view>
+          <text wx:if="{{summary}}" class="hero-badge">{{summary.agents}} 位待核对</text>
+        </view>
+        <view class="hero-number num"><text class="currency">¥</text>{{f.maskMoney(summary.pendingAmount, privacy, 2)}}</view>
+        <view class="grid-2 hero-total">
+          <view>其中待抵扣<view class="num">¥{{f.maskMoney(summary.deductions, privacy, 2)}}</view></view>
+          <view>已转账净额<view class="num">¥{{f.maskMoney(summary.settledAmount, privacy, 2)}}</view></view>
+        </view>
+      </view>
     </view>
-    <view class="row mt-sm"><text class="tiny muted">{{item.createdText}}{{item.kind === 'reversal' ? ' · ' + item.name : ''}}</text><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-    <view wx:if="{{item.settleReason}}" class="tiny muted mt-sm">{{item.settledText ? item.settledText + ' · ' : ''}}{{item.settleReason}}</view>
+
+    <view wx:if="{{receipt}}" class="receipt card">
+      <view class="h3">上次提交还需核对</view>
+      <view class="small mt-sm">{{receipt.time}} · 批次尾号 {{receipt.number}}</view>
+      <view class="small mt-sm">请核实这批记录是否已标记，避免重复付款。</view>
+      <view class="row gap-sm mt">
+        <button class="btn btn-soft btn-sm" disabled="{{checking}}" bindtap="onDismiss">已人工核实</button>
+        <button class="btn btn-primary btn-sm" loading="{{checking}}" disabled="{{checking}}" bindtap="onCheck">核对原提交</button>
+      </view>
+    </view>
+    <view wx:if="{{notice}}" class="account-alert">{{notice}}</view>
+
+    <view class="account-bar">
+      <view class="row-start account-search">
+        <image class="search-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+        <input class="flex-1" placeholder="代理姓名或订单尾号" placeholder-class="muted" value="{{draft}}" maxlength="60" confirm-type="search" bindinput="onSearchInput" bindconfirm="onSearch" />
+        <view class="search-action" bindtap="onSearch">搜索</view>
+      </view>
+      <view class="row status-rail">
+        <view wx:for="{{filters}}" wx:key="value" class="rail-item {{status === item.value ? 'current' : ''}}" data-value="{{item.value}}" bindtap="onFilter">
+          {{item.label}}<text wx:if="{{counts[item.value || 'all']}}" class="rail-count">{{counts[item.value || 'all'] > 99 ? '99+' : counts[item.value || 'all']}}</text>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{agentId || keyword || orderId}}" class="row gap-sm account-scope" bindtap="onAllAgents">
+      <text class="flex-1 ellipsis">{{agentId ? (agentName || '指定代理') : ''}}{{orderId ? ' 订单 ' + orderNo : ''}}{{keyword ? ' 含“' + keyword + '”' : ''}}</text>
+      <text>清除筛选</text>
+    </view>
+    <view wx:if="{{list.length}}" class="row account-meta">
+      <text>{{total}} 笔{{canSettle && available && !receipt ? ' · 勾选后按代理核对' : ''}}</text>
+      <text wx:if="{{canSettle && available && !receipt}}" class="account-link" bindtap="onSelectAll">{{all ? '取消当前选择' : '全选已加载'}}</text>
+    </view>
+    <view wx:for="{{list}}" wx:key="id" class="entry {{picked[item.id] ? 'picked' : ''}}" data-id="{{item.id}}" bindtap="onToggle">
+      <view wx:if="{{canSettle && item.status === 'pending' && !receipt}}" class="mark {{picked[item.id] ? 'marked' : ''}}" role="checkbox" aria-checked="{{!!picked[item.id]}}" aria-label="选择这笔{{item.reversal ? '抵扣' : '收益'}}">
+        <image wx:if="{{picked[item.id]}}" src="/assets/icons/ui-check-on{{dark ? '-light' : ''}}.svg" />
+      </view>
+      <view class="flex-1">
+        <view class="row gap-sm">
+          <text class="h3 ellipsis flex-1">{{item.agentName || '代理'}}<text class="identifier"> {{item.agentNo}}</text></text>
+          <text class="amount num {{item.reversal ? 'minus' : ''}} {{item.cancelled ? 'cancelled' : ''}}">{{item.reversal ? '-' : ''}}¥{{f.maskMoney(item.reversal ? -item.amount : item.amount, privacy, 2)}}</text>
+        </view>
+        <view class="row gap-sm entry-desc">
+          <text class="ellipsis flex-1">{{item.name || '设备'}}</text>
+          <text class="tiny {{item.cancelled ? 'muted' : item.reversal ? 'minus' : 'earn'}}">{{item.statusText}}</text>
+        </view>
+        <view class="tiny muted">订单 {{item.shortNo}} · {{item.createdText}}</view>
+        <view wx:if="{{item.settledText || item.settleReason}}" class="entry-audit tiny">
+          <view wx:if="{{item.settledText}}">{{item.settledText}} {{item.settledName}}</view>
+          <view wx:if="{{item.settlementNo}}">批次尾号 {{item.settlementNo}}</view>
+          <view wx:elif="{{item.settleReason}}">{{item.settleReason}}</view>
+        </view>
+        <view wx:if="{{!agentId || (canOrder && item.saleOrderId)}}" class="row entry-actions">
+          <text wx:if="{{!agentId}}" class="account-link" data-id="{{item.id}}" catchtap="onAgent">只看此人</text>
+          <text wx:if="{{canOrder && item.saleOrderId}}" class="account-link" data-id="{{item.id}}" catchtap="onOrder">查看销售单</text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{error}}" class="account-alert row gap-sm"><text class="flex-1">{{error}}</text><text bindtap="onRetry">重新加载</text></view>
+    <empty-state wx:elif="{{!loading && !list.length}}" text="{{status === 'pending' ? '没有待处理的收益' : '没有匹配的记录'}}" action-text="{{agentId || orderId || keyword ? '清除筛选' : ''}}" bind:action="onAllAgents" />
+    <view wx:elif="{{loading || hasMore}}" class="account-more">{{loading ? '正在读取账目…' : '上拉查看更多'}}</view>
+    <view wx:if="{{count}}" class="footer-space"></view>
   </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无收益记录" />
-  <view wx:if="{{selectedCount}}" class="footer-space"></view>
-</view>
-<view wx:if="{{selectedCount}}" class="footer-bar">
-  <text class="small flex-1">已选 {{selectedCount}} 笔 · 合计 ¥{{f.maskMoney(selectedAmount, privacy)}}</text>
-  <button class="btn btn-primary" bindtap="onSettle" loading="{{saving}}" disabled="{{saving}}">标记已转账</button>
-</view>
+
+  <view wx:if="{{count && !receipt && !sheet}}" class="footer-bar">
+    <view class="flex-1 chosen">
+      <view class="h3">已选 {{count}} 笔</view>
+      <view wx:if="{{outside}}" class="tiny muted">含列表外 {{outside}} 笔</view>
+    </view>
+    <text class="account-link" bindtap="onClear">清空</text>
+    <button class="btn btn-primary" loading="{{previewing}}" disabled="{{loading || previewing || saving}}" bindtap="onPreview">分组核对</button>
+  </view>
+
+  <view wx:if="{{sheet}}" class="account-mask" bindtap="onClose" catchtouchmove="swallow"></view>
+  <view wx:if="{{sheet}}" class="account-sheet {{sheet.count <= 2 && sheet.agents === 1 ? 'compact' : ''}}">
+    <view class="row sheet-head">
+      <view class="h2">分组核对</view>
+      <view class="sheet-close" aria-label="返回账目" role="button" bindtap="onClose">
+        <image src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" />
+      </view>
+    </view>
+    <scroll-view class="sheet-scroll" scroll-y="{{true}}">
+      <view class="sheet-body">
+        <view class="row review-lead">
+          <text>{{sheet.agents}} 位代理 · {{sheet.count}} 笔</text>
+          <view class="num">净额 <text class="h2">¥{{f.maskMoney(sheet.net, privacy, 2)}}</text></view>
+        </view>
+        <view wx:for="{{sheet.groups}}" wx:key="id" class="payee">
+          <view class="row gap-sm">
+            <view class="flex-1">
+              <view class="h3 payee-name">{{item.name}}</view>
+              <view class="tiny muted">{{item.shortNo}}{{item.phoneTail ? ' · 手机尾号 ' + item.phoneTail : ''}}</view>
+            </view>
+            <view class="amount num {{item.net < 0 ? 'minus' : 'earn'}}">¥{{f.maskMoney(item.net, privacy, 2)}}</view>
+          </view>
+          <view class="small pay-split">收益 ¥{{f.maskMoney(item.credit, privacy, 2)}}　抵扣 ¥{{f.maskMoney(item.debit, privacy, 2)}}</view>
+          <view wx:if="{{item.net < 0}}" class="account-alert">抵扣超过此人的收益，请补选收益或移除抵扣。</view>
+          <view wx:if="{{item.missing}}" class="missing small">另有 {{item.missing}} 笔抵扣共 ¥{{f.maskMoney(item.remaining, privacy, 2)}} 未选</view>
+          <view wx:for="{{item.rows}}" wx:for-item="row" wx:key="id" class="row gap-sm pay-row">
+            <view class="flex-1">
+              <view class="small ellipsis">{{row.name || '设备'}}</view>
+              <view class="tiny muted">{{row.shortNo}}</view>
+            </view>
+            <text class="small num {{row.amount < 0 ? 'minus' : ''}}">{{row.amount < 0 ? '-' : ''}}¥{{f.maskMoney(row.amount < 0 ? -row.amount : row.amount, privacy, 2)}}</text>
+            <text class="account-link" data-id="{{row.id}}" bindtap="onExclude">移除</text>
+          </view>
+        </view>
+        <view class="small muted">逐人核实线下转账或抵扣后再标记。这里只记录账目，不会发起付款。</view>
+      </view>
+    </scroll-view>
+    <view class="sheet-end row gap-sm">
+      <button class="btn btn-soft" disabled="{{saving}}" bindtap="onClose">返回调整</button>
+      <button wx:if="{{privacy}}" class="flex-1 btn btn-primary" bindtap="togglePrivacy">显示金额再核对</button>
+      <button wx:else class="flex-1 btn {{sheet.allowed ? 'btn-primary' : 'btn-soft'}}" bindtap="onSettle" disabled="{{!sheet.allowed || saving || previewing}}" loading="{{saving}}">{{!sheet.allowed ? '有抵扣待调整' : sheet.net ? '标记已转账' : '标记已抵扣'}}</button>
+    </view>
+  </view>
 </theme-shell>

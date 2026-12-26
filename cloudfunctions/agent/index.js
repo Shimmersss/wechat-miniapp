@@ -27,7 +27,9 @@ const routes = [
   ["PATCH", "/admin/agents/:id", "admin.update"],
   ["GET", "/admin/agent-orders", "admin.orders"],
   ["GET", "/admin/agent-earnings", "admin.earnings"],
+  ["POST", "/admin/agent-earnings/preview", "admin.settle.preview"],
   ["POST", "/admin/agent-earnings/settle", "admin.settle"],
+  ["POST", "/admin/agent-earnings/check", "admin.settle.check"],
   ["POST", "/share/links", "share.create"],
   ["GET", "/shop/shares/:id", "share.get"],
   ["PATCH", "/share/links/:id/revoke", "share.revoke"],
@@ -81,6 +83,12 @@ exports.main = require("./shared/startup-timing")(
         )
           fail(429, "请求频繁，请稍后再试");
         const { d, p } = prepare(a, ctx.data, ctx.params, u, ctx.headers);
+        if (a === "admin.earnings") {
+          const data = await rpc("api_agent_ledger", { p_user: u, p_query: d });
+          return { ...view(a, data, u, d), counts: data.counts, agentName: data.agentName };
+        }
+        if (a === "admin.settle" || a === "admin.settle.preview" || a === "admin.settle.check")
+          return rpc("api_agent_settlement", { p_user: u, p_action: a, p_data: d, p_request_id: ctx.requestId });
         if (a === "invite" || a === "invite.poster" || a === "invitation.resolve") {
           const result = await rpc("api_agent_invitation", {
             p_user: u, p_action: a, p_data: a === "invitation.resolve" ? { id: p.id } : d,

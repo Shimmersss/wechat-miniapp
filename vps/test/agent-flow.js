@@ -1,32 +1,32 @@
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 
-module.exports = async function agentFlow(t, { call, owner, session, customer, sales, boss, fixturePhone }) {
+module.exports = async function agentFlow(t, { call, app, owner, session, customer, sales, boss, fixturePhone }) {
   const agent = customer.token;
   const buyer = await session();
   const orderList = (params = {}, token = agent, expected) => call("GET", "/agent/orders", params, token, expected);
   const entries = (params = {}, token = agent, expected) => call("GET", "/agent/commissions", params, token, expected);
   const units = (await call("GET", "/agent/units", { keyword: "测试银灰", pageSize: 10 }, agent)).list.slice();
-  const device = async (markup = 17.52) => {
+  const device = async (markup = 17.52, provider = agent, shopper = buyer) => {
     const { id: unitId } = units.shift();
     const path = "/agent/units/" + unitId;
-    const quote = await call("POST", path + "/quote", { markup }, agent);
-    await call("PUT", path + "/markup", { markup }, agent, 200, {
+    const quote = await call("POST", path + "/quote", { markup }, provider);
+    await call("PUT", path + "/markup", { markup }, provider, 200, {
       "If-Match": '"' + quote.revision + '"', "X-Action-Reason": encodeURIComponent("确认代理加价"),
     });
-    const link = await call("POST", "/share/links", { unitId, channel: "agent" }, agent);
+    const link = await call("POST", "/share/links", { unitId, channel: "agent" }, provider);
     const body = { unitId, phone: fixturePhone, name: "试用顾客", requestKey: randomUUID() };
-    const submit = (expected = 200, data = body, token = buyer.token) =>
+    const submit = (expected = 200, data = body, token = shopper.token) =>
       call("POST", "/shop/orders", data, token, expected, { "X-Channel": link.shareId });
     return { unitId, submit, body, quote };
   };
-  async function makeSale(markup) {
-    const { unitId, submit, quote } = await device(markup);
+  async function makeSale(markup, provider = agent) {
+    const { unitId, submit, quote } = await device(markup, provider, await session());
     const [order, replay] = await Promise.all([submit(), submit()]);
     assert.equal(order.id, replay.id);
     assert.equal(order.agentOrder.sharePrice, quote.sharePrice);
     assert.equal(order.agentOrder.markup, undefined);
-    const detail = await orderList({ orderId: order.id });
+    const detail = await orderList({ orderId: order.id }, provider);
     assert.deepEqual(detail.counts, { locked: 1 });
     assert.ok(Date.parse(detail.serverTime) < Date.parse(detail.list[0].lockExpiresAt));
     assert.equal(detail.list[0].sharePrice, quote.sharePrice);
@@ -40,9 +40,9 @@ module.exports = async function agentFlow(t, { call, owner, session, customer, s
       ...data, requestKey: randomUUID(), payMethod: "微信", paymentConfirmed: true,
     }, sales.token);
     assert.equal(sale.amount, quote.sharePrice);
-    const sold = await orderList({ status: "sold", orderId: order.id });
+    const sold = await orderList({ status: "sold", orderId: order.id }, provider);
     assert.equal(sold.list[0].earningStatus, "pending");
-    const result = await entries({ orderId: order.id });
+    const result = await entries({ orderId: order.id }, provider);
     assert.equal(result.summary, undefined);
     assert.equal(result.total, 1);
     assert.equal(result.list[0].amount, markup);
@@ -179,5 +179,87 @@ module.exports = async function agentFlow(t, { call, owner, session, customer, s
     assert.deepEqual(page.counts, { pending: 1, settled: 1, reversed: 1 });
     assert.equal(page.total, 1);
     assert.equal((await entries({ status: "pending", orderId: first.order.id })).total, 0);
+  });
+
+  await t.test("转账逐个收款人核对，同名代理不能跨人抵扣，财务并发标记只完成一个批次", async () => {
+    const manager = await session({ role: "manager" });
+    const finance = await session({ role: "finance" });
+    const other = await session();
+    await call("POST", "/agent/applications", { name: "验证代理", region: "广东省", phone: fixturePhone, agreed: true }, other.token);
+    const candidate = (await call("GET", "/admin/agent-applications", {}, boss.token)).list.find(a => a.id === other.user.id);
+    await call("POST", "/admin/agent-applications/" + candidate.id + "/review", {
+      version: candidate.version, approve: true, markupMax: 88, remark: "审核通过"
+    }, boss.token);
+    const debit = (await entries({ status: "pending" })).list[0];
+    const another = await makeSale(55.50, other.token);
+    assert.equal((await entries({ orderId: debit.orderId }, other.token)).total, 0);
+    assert.equal((await orderList({ orderId: another.order.id })).total, 0);
+    const path = "/admin/agent-earnings";
+    const list = (data, token = finance.token, expected) => call("GET", path, data, token, expected);
+    const quote = (ids, token = finance.token, expected) => call("POST", path + "/preview", { ids }, token, expected);
+    const check = (revision, token = finance.token, expected) => call("POST", path + "/check", { revision }, token, expected);
+    await list({}, sales.token, 403);
+    await quote([another.entry.id], manager.token, 403);
+    await quote([another.entry.id], other.token, 403);
+    await quote([another.entry.id, another.entry.id.toUpperCase()], finance.token, 400);
+    await call("POST", path + "/preview", { ids: [another.entry.id], net: 0 }, finance.token, 400);
+    const mixed = [another.entry.id, debit.id];
+    const invalid = await quote(mixed);
+    assert.equal(invalid.agents, 2);
+    assert.equal(invalid.net, 42.24);
+    assert.equal(invalid.allowed, false);
+    await settle(mixed, finance.token, 409);
+    const credit = await makeSale(22.87);
+    const missing = await quote([credit.entry.id]);
+    assert.equal(missing.missing, 1);
+    assert.equal(missing.groups[0].remaining, 13.26);
+    await settle([credit.entry.id], finance.token, 409);
+    const scoped = await list({ agentId: customer.user.id, status: "pending" }, manager.token);
+    assert.equal(scoped.agentName, "验证代理");
+    assert.deepEqual(scoped.summary, { settledAmount: 13.26, pendingAmount: 9.61, agents: 1, deductions: 13.26 });
+    assert.equal(scoped.total, 2);
+    const search = await list({ keyword: credit.order.id.replaceAll("-", "").slice(-8).toUpperCase() });
+    assert.equal(search.list[0].id, credit.entry.id);
+    assert.equal((await list({ orderId: another.order.id })).total, 1);
+    const ids = [...mixed, credit.entry.id];
+    const preview = await quote(ids);
+    const second = await quote([...ids].reverse(), boss.token);
+    assert.equal(preview.allowed, true);
+    assert.equal(preview.credit, 78.37);
+    assert.equal(preview.net, 65.11);
+    assert.deepEqual(preview.groups.map(g => g.net).sort((a, b) => a - b), [9.61, 55.5]);
+    assert.ok(preview.groups.every(g => g.name === "验证代理" && !JSON.stringify(g).includes(fixturePhone)));
+    assert.notEqual(preview.revision, second.revision);
+    assert.equal((await check(preview.revision)).state, "unknown");
+    await check(preview.revision, manager.token, 403);
+    const reason = "标记 3 笔已转账";
+    await call("POST", path + "/settle", { ids, reason, revision: second.revision }, finance.token, 409);
+    await call("POST", path + "/settle", { ids, reason, revision: preview.revision, amount: 0 }, finance.token, 400);
+    const mark = (token, revision) => app.inject({
+      method: "POST", url: "/api/v1" + path + "/settle", headers: { authorization: "Bearer " + token },
+      payload: { ids, reason, revision }
+    });
+    const results = await Promise.all([mark(finance.token, preview.revision), mark(boss.token, second.revision)]);
+    assert.deepEqual(results.map(r => r.statusCode).sort(), [200, 409]);
+    const [winner, otherUser] = results[0].statusCode === 200 ? [finance.token, boss.token] : [boss.token, finance.token];
+    const result = results.find(r => r.statusCode === 200).json().data;
+    assert.equal(result.settled, 3);
+    assert.deepEqual(await check(result.revision, winner), { state: "committed", settled: 3 });
+    assert.equal((await check(result.revision, otherUser)).state, "unknown");
+    assert.equal((await list({ status: "pending" })).total, 0);
+    const matched = (await list({ status: "settled" })).list.filter(row => ids.includes(row.id));
+    assert.equal(matched.length, 3);
+    assert.ok(matched.every(row => row.settledName && row.settlementNo === result.revision.slice(-10).toUpperCase()));
+    assert.equal((await entries()).summary.pendingAmount, 0);
+    assert.equal((await entries()).summary.settledAmount, 22.87);
+    const { rows: [audit] } = await owner.query(
+      "SELECT count(*) n, count(DISTINCT request_id) batches FROM audit_logs WHERE after_data->>'batch'=$1 AND reason=$2",
+      [result.revision, reason]);
+    assert.deepEqual(audit, { n: "3", batches: "1" });
+    const extra = await makeSale(20);
+    const stale = await quote([extra.entry.id]);
+    await refund(extra.sale);
+    assert.equal((await mark(finance.token, stale.revision)).statusCode, 409);
+    assert.equal((await check(stale.revision)).state, "unknown");
   });
 };

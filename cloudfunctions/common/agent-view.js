@@ -109,6 +109,8 @@ const earning = (r, internal) => ({
         agentId: r.agent_id,
         agentName: r.agent_name,
         settleReason: r.settle_reason,
+        settledName: r.settled_name || null,
+        settlementNo: r.settlement_ref?.slice(-10).toUpperCase() || null,
       }
     : {}),
   name: r.unit_snapshot?.name || "",

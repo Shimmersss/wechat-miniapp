@@ -1,3 +1,5 @@
+const theme = require('./theme');
+
 /**
  * 敏感操作二次确认（框架文档 十一）：退款、改价、导出、代理收益标记转账、权限变更。
  * 点击操作后再点一次弹窗“确认”即可，不再要求手动输入文字。
@@ -10,7 +12,7 @@ function confirmSensitive({ title = '请确认操作', content = '', needReason 
       title,
       content: needReason ? describe(content) : content,
       confirmText,
-      confirmColor: '#1D1D1F',
+      confirmColor: theme.get() === 'retail' ? '#276339' : '#006C60',
       success: (res) => resolve(res.confirm ? { confirmed: true, reason: needReason ? title : '' } : { confirmed: false, reason: '' }),
       fail: () => resolve({ confirmed: false, reason: '' })
     });
@@ -19,11 +21,10 @@ function confirmSensitive({ title = '请确认操作', content = '', needReason 
 
 /** 去掉原提示里“填写…”的输入要求，只保留说明；没有说明时提示会记日志 */
 function describe(content) {
-  const text = String(content || '')
-    .split(/[，,。；;]/)
-    .map((s) => s.trim())
-    .filter((s) => s && !/填写|^如[:：]/.test(s))
-    .join('，');
+  // 只删原来要求手输说明的整句。保留千分位、订单号和确认对象中的标点。
+  const text = String(content || '').trim()
+    .replace(/(^|[，,。；;])\s*(?:(?:请)?填写[^，,。；;]*(?:原因|说明)[^，,。；;]*|如[:：][^，,。；;]*)(?=[，,。；;]|$)/g, '')
+    .replace(/^[，,。；;]\s*/, '').trim();
   return text || '确认后将记录到操作日志';
 }
 
