@@ -1,4 +1,5 @@
 const drafts = require("./inbound-draft-key");
+const inbound = require("./inbound-pending");
 const submissions = require("./sales-pending");
 const { ROUTES } = require("./router");
 function withDrafts(todos, user) {
@@ -15,11 +16,18 @@ function withDrafts(todos, user) {
       });
     } catch (_) {}
   }
+  let pending;
+  try { pending = inbound.read(user); } catch (_) {}
+  if (pending) local.push({
+    key: "pendingInbound", text: pending.kind === "batch" ? "核对批量入库结果" : "核对入库结果",
+    count: 1, urgent: true, url: pending.kind === "batch" ? ROUTES.INBOUND_BATCH : ROUTES.INBOUND,
+  });
   for (const batch of [false, true]) {
     const key = drafts.keyFor(user, batch);
     if (!key) continue;
     try {
-      if (wx.getStorageSync(key)?.savedAt)
+      const savedAt = wx.getStorageSync(key)?.savedAt;
+      if (savedAt && !(savedAt === pending?.draftAt && pending.kind === (batch ? "batch" : "single")))
         local.push({
           key: batch ? "inboundBatchDraft" : "inboundDraft",
           text: "有未提交的入库草稿" + (batch ? "（批量）" : "（单台）"),

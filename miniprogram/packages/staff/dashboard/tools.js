@@ -38,6 +38,7 @@ const TODO_TOOL = {
   loanRecheck: 'loans',
   repairOverdue: 'repair',
   repairActive: 'repair',
+  pendingInbound: 'inbound',
   inboundDraft: 'inbound',
   inboundBatchDraft: 'inbound',
   pendingRefund: 'scan',

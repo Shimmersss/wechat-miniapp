@@ -2,7 +2,7 @@
 const TYPES = ['text', 'number', 'select', 'boolean', 'ref', 'image', 'date'];
 const TYPE_LABELS = { text: '文本', number: '数字', select: '单选', boolean: '开关', ref: '引用', image: '图片', date: '日期' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const isDate = v => typeof v === 'string' && DATE.test(v) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
+const isDate = v => typeof v === 'string' && DATE.test(v) && Number.isFinite(Date.parse(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
 const INTERNAL_KEYS = ['supplier', 'receipt', 'internalNote'];
 function validateFields(fields) {
   if (!Array.isArray(fields) || !fields.length || fields.length > 50) return '模板需包含 1～50 个字段';

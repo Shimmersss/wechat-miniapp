@@ -1,66 +1,47 @@
 :host { display: block; }
-
 .parameter {
-  display: flex; align-items: flex-start;
-  padding: 24rpx 0; border-bottom: 1rpx solid var(--c-line); gap: 20rpx;
+  display: flex; align-items: flex-start; gap: 18rpx;
+  padding: 20rpx 0; border-bottom: 1rpx solid var(--c-line);
 }
-.parameter:last-child { border-bottom: 0; }
-.label { flex: 0 0 154rpx; color: var(--c-muted); font-size: 26rpx; line-height: 60rpx; }
+.parameter:last-child { padding-bottom: 0; border-bottom: none; }
+.label {
+  flex: 0 0 156rpx; padding-top: 14rpx; font-weight: 550; font-size: 26rpx;
+  line-height: 1.45; overflow-wrap: anywhere; color: var(--c-ink-2);
+}
 .required::after { content: ' *'; color: var(--c-red); }
+.range, .scope { font-size: 22rpx; color: var(--c-muted); font-weight: 400; margin-top: 4rpx; }
 .control { flex: 1; min-width: 0; }
-
 .options-scroll { width: 100%; white-space: nowrap; }
-.options { display: inline-flex; gap: 12rpx; white-space: nowrap; }
-/* 选项：凹槽底，选中变墨色实心 */
+.options { display: inline-flex; gap: 12rpx; }
 .option {
-  display: inline-block; width: auto; flex: 0 0 auto; margin: 0;
-  padding: 0 22rpx; line-height: 64rpx; height: 64rpx;
-  font-size: 26rpx; font-weight: 600;
-  border-radius: var(--radius-pill);
-  background: var(--c-well); color: var(--c-ink-2);
-  box-shadow: inset 0 1rpx 2rpx var(--c-hair);
+  display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box;
+  min-height: 68rpx; padding: 12rpx 22rpx; font-size: 26rpx; font-weight: 550;
+  border-radius: var(--radius-sm); background: var(--c-well); color: var(--c-ink-2); line-height: 1.4;
 }
-.option::after, .photo-remove::after, .upload::after { border: none; }
-.option.selected { color: var(--c-on-selected); background: var(--c-selected); box-shadow: var(--e-ink); }
-
+.option.selected { color: var(--c-on-selected); background: var(--c-selected); }
+.options.grade-options {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(132rpx, 1fr)); white-space: normal;
+}
+.grade-options .option { min-width: 0; padding: 12rpx; text-align: center; overflow-wrap: anywhere; }
 .value-input {
-  width: 100%; min-height: 60rpx; font-size: 28rpx;
-  text-align: right; color: var(--c-ink);
+  box-sizing: border-box; width: 100%; background: var(--c-well); border-radius: var(--radius-sm);
+  min-height: 76rpx; line-height: 76rpx; font-size: 28rpx; padding: 0 18rpx; color: var(--c-ink);
 }
-
-.photos { display: flex; gap: 12rpx; flex-wrap: wrap; }
-.photo { width: 120rpx; }
-.photo-image { width: 120rpx; height: 120rpx; border-radius: var(--radius-sm); }
-.photo-remove {
-  margin: 0; font-size: 22rpx; line-height: 44rpx; padding: 0;
-  color: var(--c-muted); background: transparent;
-}
-.upload {
-  margin: 12rpx 0 0; font-size: 26rpx; font-weight: 600;
-  line-height: 64rpx; padding: 0 26rpx;
-  color: var(--c-ink); background: var(--c-well);
-  border-radius: var(--radius-pill);
-  box-shadow: inset 0 1rpx 2rpx var(--c-hair);
-}
+.value-input.extra { margin-top: 14rpx; }
+.switch-line { display: flex; align-items: center; justify-content: flex-end; }
 .date-row { display: flex; align-items: center; gap: 16rpx; }
 .flex-picker { flex: 1; }
-.value-input.placeholder { color: var(--c-muted); line-height: 60rpx; }
-.clear { font-size: 24rpx; color: var(--c-muted); line-height: 60rpx; }
-
-.options.grade-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132rpx, 1fr));
-  white-space: normal;
-}
-.grade-options .option {
-  min-width: 0;
-  height: auto;
-  min-height: 64rpx;
-  padding: 12rpx;
-  box-sizing: border-box;
-  line-height: 36rpx;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.parameter-error { color: var(--c-red); font-size: 24rpx; margin-top: 8rpx; }
+.placeholder { color: var(--c-muted); }
+.clear { color: var(--c-accent); font-size: 24rpx; font-weight: 550; line-height: 64rpx; }
+.choice-clear { text-align: right; }
+.problem .label, .parameter-error { color: var(--c-red); }
+.parameter-error { font-size: 24rpx; margin-top: 12rpx; }
+.media-field { align-items: flex-start; }
+.photos { display: flex; gap: 12rpx; flex-wrap: wrap; }
+.photo { width: 128rpx; }
+.photo-image { width: 128rpx; height: 128rpx; background: var(--c-well); border-radius: var(--radius-sm); }
+.photo-remove, .upload { font-size: 24rpx; font-weight: 550; line-height: 60rpx; padding: 0; margin: 0; }
+.photo-remove { color: var(--c-muted); background: transparent; }
+.upload { flex: 1; min-width: 156rpx; height: 86rpx; line-height: 86rpx;
+  color: var(--c-ink-2); background: var(--c-well); border-radius: var(--radius-sm); }
+.photo-remove::after, .upload::after { border: 0; }

@@ -1,6 +1,7 @@
 const { fail } = require('./gateway');
 const { validateFields, validateSpecs, normalizeSpecs } = require('./template');
 const { isImei, normalizeSerial, serialError, noSerialReasonError } = require('./validate');
+const { PERM } = require('./roles');
 const { UNIT_STATUS, PURCHASE_STATUS, STOCKTAKE_SCOPE, STOCKTAKE_DEFAULT_SCOPE, CARRIERS } = require('./status');
 function text(v, label, max=100, optional=false) {
   if (optional && (v === undefined || v === '')) return '';
@@ -80,13 +81,39 @@ function prepare(action, input, params, user) {
     d.items.forEach(x=>choice(x.result,['pass','fail'],'验收结论'));
   }
   if(action==='acceptance.resolve') choice(d.action,['return','dispute','reinspect'],'异常处理方式');
-  if (action === 'pricing.suggest') { d.cost = money(d.cost); for (const k of ['targetProfit','retailProfit','wholesaleProfit','agentProfit']) if (d[k] !== undefined) d[k] = money(d[k]); }
+  if (action === 'pricing.suggest') {
+    d.cost = money(d.cost);
+    const targets = ['retailProfit','wholesaleProfit','agentProfit','retailMargin','wholesaleMargin','agentMargin'];
+    if (d.targetProfit !== undefined && targets.some(k => d[k] !== undefined)) fail(400, '请选择一种定价方式');
+    for (const k of ['targetProfit', ...targets]) if (d[k] !== undefined) d[k] = money(d[k]);
+  }
+  if (action === 'inbound.verify') {
+    d.modelId = text(d.modelId, '型号', 60);
+    rows(d.units, '核验设备');
+    if (d.quantity !== undefined) d.quantity = integer(d.quantity, '入库数量', 1, 100);
+    if (d.templateVersion !== undefined) d.templateVersion = integer(d.templateVersion, '模板版本', 1, 1000000);
+    for (const row of d.units) {
+      if (Object.keys(row).some(k => !['imei1','imei2','serialNo','noSerialReason','cost'].includes(k))) fail(400,'核验参数无效');
+      for (const [k,v] of Object.entries(row)) {
+        if (k === 'cost') money(v);
+        else if (typeof v !== 'string' || v.length > 150) fail(400, '串码或原因格式无效');
+      }
+    }
+  }
+  if (action === 'inbound.reconcile' || (['inbound.single','inbound.batch'].includes(action) && d.requestKey !== undefined)) {
+    if (typeof d.requestKey !== 'string' || !/^[A-Za-z0-9_-]{10,80}$/.test(d.requestKey)) fail(400,'入库提交编号无效');
+    if (action === 'inbound.reconcile') choice(d.kind,['single','batch'],'入库方式');
+  }
   if(action==='inbound.batch') rows(d.units,'入库设备');
   if(action==='inbound.single' || action==='inbound.batch') {
     const common=action==='inbound.single'?d:object(d.common||{},'公共参数');
     const seen=new Set();
     for(const row of action==='inbound.single'?[d]:d.units) {
       const x={...common,...row};
+      if ((x.supplierId || x.attributes?.supplier || common.attributes?.supplier) &&
+          (!user?.permissions?.includes(PERM.SUPPLIER_VIEW) || !user?.visibleFields?.includes('supplier')))
+        fail(403,'无权限关联供应商，请从采购单验收');
+      if (action==='inbound.batch' && row.quantity!==undefined) fail(400,'批量入库不支持按数量入库');
       for(const v of [x.imei1,x.imei2].filter(Boolean)) {if(!isImei(v))fail(400,'IMEI 格式或校验位无效'); if(seen.has(v))fail(400,'本次提交存在重复串码');seen.add(v);}
       // 序列号与原因的最终校验在库内按分类串码方式完成；这里先拦格式和本批重复
       if(x.serialNo!==undefined&&x.serialNo!==''){if(typeof x.serialNo!=='string')fail(400,'序列号格式无效');const err=serialError(x.serialNo);if(err)fail(400,err);const sn='SN:'+normalizeSerial(x.serialNo);if(seen.has(sn))fail(400,'本次提交存在重复序列号');seen.add(sn);}

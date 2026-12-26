@@ -1,0 +1,54 @@
+.reader { min-height: 272rpx; padding: 34rpx; background: var(--hero-bg); overflow: hidden; position: relative;
+  border-radius: var(--radius-lg); color: var(--hero-ink); margin-bottom: 20rpx; }
+.reader-art { position: absolute; top: 10rpx; right: -4rpx; width: 306rpx; height: 252rpx; }
+.reader-text { font-size: 36rpx; font-weight: 720; }
+.reader-sub { color: var(--hero-ink-2); font-size: 24rpx; margin-top: 9rpx; }
+.reader-cta { display: inline-flex; align-items: center; min-height: 72rpx; gap: 12rpx; padding: 0 28rpx;
+  background: var(--c-lime); color: var(--c-on-lime); border-radius: var(--radius-pill); font-size: 27rpx; font-weight: 650; margin-top: 32rpx; }
+.reader-cta image, .bulk-btn image { width: 34rpx; height: 34rpx; }
+.model-row { display: flex; gap: 14rpx; align-items: center; }
+.model-row .tile { width: 88rpx; height: 88rpx; flex: none; margin-right: 8rpx; }
+.model-row .explain { margin-top: 4rpx; }
+.bulk-actions { display: flex; gap: 12rpx; margin-top: 18rpx; }
+.receive .bulk-actions .bulk-btn { display: flex; flex: 1; justify-content: center; align-items: center;
+  min-height: 84rpx; background: var(--c-well); gap: 8rpx; font-size: 25rpx; white-space: nowrap; color: var(--c-ink); }
+.receive .bulk-actions .scan-action { background: var(--c-accent-soft); color: var(--c-accent); }
+.verify-summary { color: var(--c-green); display: flex; align-items: center; justify-content: space-between; font-size: 25rpx; min-height: 64rpx; padding-top: 12rpx; }
+.verify-summary.conflicts { color: var(--c-red); }
+.manifest { width: 100%; max-height: 312rpx; margin-top: 18rpx; }
+.entry { display: flex; align-items: center; gap: 14rpx; padding: 0 16rpx; min-height: 74rpx;
+  border-radius: var(--radius-sm); font-size: 25rpx; color: var(--c-ink-2); }
+.entry-index { min-width: 42rpx; font-size: 24rpx; font-weight: 650; }
+.entry-change { font-size: 22rpx; color: var(--c-muted); }
+.active-row { background: var(--c-accent-soft); color: var(--c-accent); font-weight: 620; }
+.entry-status { font-size: 23rpx; font-weight: 550; color: var(--c-muted); white-space: nowrap; }
+.pass { color: var(--c-green); }
+.fail { color: var(--c-red); }
+.active-device { scroll-margin-top: 110rpx; }
+.code-field, .quantity-controls, .expander, .reasons .choices {
+  display: flex; align-items: center; gap: 14rpx;
+}
+.code-field, .paper-input { background: var(--c-well); border-radius: var(--radius); padding: 0 10rpx 0 24rpx;
+  margin-top: 18rpx; min-height: 94rpx; }
+.paper-input { font-size: 27rpx; padding-right: 18rpx; }
+.code-label { width: 96rpx; flex: none; color: var(--c-muted); font-size: 25rpx; font-weight: 550; }
+.code-field input { flex: 1; font-size: 30rpx; height: 84rpx; min-width: 0; font-variant-numeric: tabular-nums; }
+.receive .code-field .scan-small { width: 78rpx; height: 80rpx; display: flex; align-items: center; justify-content: center; }
+.scan-small image { width: 42rpx; height: 42rpx; }
+.recognition, .note.accepted { margin-top: 20rpx; padding: 18rpx 22rpx; border-radius: var(--radius); }
+.recognition { background: var(--c-well); }
+.recognition .line-title { font-size: 27rpx; }
+.recognition .explain { margin-top: 0; }
+.note.accepted { color: var(--c-green); background: var(--c-green-soft); }
+.explain.tail { margin-top: 20rpx; }
+.reasons .choices { flex-wrap: wrap; gap: 12rpx; margin: 14rpx 0; }
+.receive .choices .choice, .receive .presets .choice { border-radius: var(--radius-pill); background: var(--c-well);
+  color: var(--c-ink-2); font-size: 24rpx; font-weight: 520; padding: 14rpx 20rpx; }
+.receive .choices .chosen { color: var(--c-on-selected); background: var(--c-selected); }
+.quantity { margin-top: 14rpx; }
+.quantity-controls { gap: 0; background: var(--c-well); border-radius: var(--radius-sm); }
+.quantity-controls input { width: 88rpx; text-align: center; font-size: 30rpx; height: 70rpx; font-weight: 650; }
+.receive .quantity-controls button { width: 76rpx; height: 76rpx; display: flex; align-items: center; justify-content: center; }
+.minus { width: 24rpx; height: 3rpx; background: var(--c-muted); }
+.expander { margin-top: 22rpx; justify-content: space-between; border-top: 1rpx solid var(--c-line); min-height: 82rpx; padding-top: 18rpx; font-size: 27rpx; font-weight: 600; }
+.row-cost { width: 62%; margin-top: 0; min-height: 78rpx; }

@@ -1,0 +1,24 @@
+<view class="block-card">
+  <view class="line-title">
+    <text>{{batch ? '整批机况' : '设备机况'}}</text>
+    <view class="tabs">
+      <button wx:for="{{conditionOptions}}" wx:key="value" bindtap="onCondition" data-value="{{item.value}}" class="{{form.condition === item.value ? 'on' : ''}}">{{item.label}}</button>
+    </view>
+  </view>
+  <view wx:if="{{batch}}" class="explain">{{overrides ? overrides + ' 台已单独填写差异，逐台设置优先。' : '本页用于整批设备，可在识别页逐台修改差异。'}}</view>
+  <view wx:if="{{canSupplier}}" class="supplier-row">
+    <text>供应商<text wx:if="{{supplierRequired}}" class="fail"> *</text></text>
+    <picker range="{{suppliers}}" range-key="name" value="{{supplierIndex}}" bindchange="onSupplier" class="supplier-choice" disabled="{{submitting}}">
+      <view class="picker-text {{supplierIndex ? '' : 'unfilled'}}"><text>{{suppliers[supplierIndex].name}}</text><image class="chev" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg"/></view>
+    </picker>
+  </view>
+  <view wx:elif="{{supplierRequired}}" class="warning">该模板需要关联供应商，请从采购单验收入库。<button wx:if="{{mayReceive}}" class="link-btn" bindtap="onPurchase">前往采购验收</button></view>
+  <template-fields fields="{{requiredFields}}" values="{{attributes}}" error="{{parameterError}}" bindchange="onAttributeChange" disabled="{{submitting}}" />
+</view>
+<view wx:if="{{optionalFields.length}}" class="block-card">
+  <view class="line-title" aria-role="button" bindtap="onOptional">
+    <text>补充资料 <text class="cap">选填 {{optionalFields.length}} 项</text></text>
+    <text class="change">{{optionalOpen ? '收起' : '展开'}}</text>
+  </view>
+  <template-fields wx:if="{{optionalOpen}}" fields="{{optionalFields}}" values="{{attributes}}" error="{{parameterError}}" bindchange="onAttributeChange" disabled="{{submitting}}" />
+</view>

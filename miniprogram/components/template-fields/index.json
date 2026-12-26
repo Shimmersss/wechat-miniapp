@@ -1,1 +1,4 @@
-{ "component": true }
+{
+  "component": true,
+  "usingComponents": { "theme-switch": "/components/theme-switch/index" }
+}

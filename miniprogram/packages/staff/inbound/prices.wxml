@@ -1,0 +1,35 @@
+<view class="block-card">
+  <view class="line-title">
+    <text>{{batch ? '公共进价' : '单件进价'}}</text>
+    <button class="link-btn" bindtap="togglePrivacy"><image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}{{dark ? '-light' : ''}}.svg"/>{{privacy ? '显示金额' : '遮挡金额'}}</button>
+  </view>
+  <view wx:if="{{privacy}}" class="explain">已遮挡进价、目标和各渠道售价。</view>
+  <block wx:else>
+    <view class="cost-field {{parameterError.field === 'cost' ? 'invalid' : ''}}">
+      <text>¥</text><input type="digit" value="{{form.cost}}" data-field="cost" bindinput="onPriceInput" disabled="{{submitting}}" placeholder="0.00"/>
+      <text class="unit">元 / 件</text>
+    </view>
+    <scroll-view wx:if="{{costPresets.length}}" class="presets" scroll-x="{{true}}">
+      <text>曾用进价</text><button class="choice" wx:for="{{costPresets}}" wx:key="*this" data-cost="{{item}}" bindtap="onCostPreset">¥{{item}}</button>
+    </scroll-view>
+    <view wx:if="{{batch && overrides}}" class="explain">已单独填写进价的设备保留原值。各渠道售价按公共进价建议，整批共用。</view>
+  </block>
+</view>
+<view wx:if="{{!privacy}}" class="block-card">
+  <view class="line-title">
+    <text>渠道定价</text>
+    <view class="tabs"><button data-mode="profit" bindtap="onPriceMode" class="{{priceMode === 'profit' ? 'on' : ''}}">毛利额</button><button data-mode="margin" bindtap="onPriceMode" class="{{priceMode === 'margin' ? 'on' : ''}}">毛利率</button></view>
+  </view>
+  <view class="explain pricing-hint">填目标自动建议，或直接填写售价。{{priceMode === 'margin' ? '毛利率以售价为基数，建议价向上取到分。' : '手动填写的价格不会被覆盖。'}}</view>
+  <view class="price-grid price-head"><text>渠道</text><text>{{priceMode === 'profit' ? '目标毛利' : '目标毛利率'}}</text><text>售价（元）</text></view>
+  <view wx:for="{{channels}}" wx:key="key" class="price-grid">
+    <view class="price-channel">{{item.label}}<view wx:if="{{automatic[item.key]}}" class="auto">{{quoting ? '获取中' : '建议'}}</view></view>
+    <view class="target-field">
+      <input type="digit" data-field="{{item[priceMode]}}" value="{{form[item[priceMode]]}}" bindinput="onPriceInput" disabled="{{submitting}}" placeholder="{{item.key === 'agentBase' && automatic.agentBase ? '随同行' : '选填'}}"/>
+      <text>{{priceMode === 'profit' ? '元' : '%'}}</text>
+    </view>
+    <input class="price-entry {{parameterError.field === item.key ? 'invalid' : ''}}" type="digit" value="{{form[item.key]}}" data-field="{{item.key}}" bindinput="onPriceInput" disabled="{{submitting}}" placeholder="请定价"/>
+  </view>
+  <button wx:if="{{!automatic.agentBase && automatic.wholesale}}" class="link-btn follow" bindtap="onFollowPeer">代理底价沿用同行目标</button>
+  <view wx:if="{{quoteError}}" class="warning" bindtap="onRetryPrice">{{quoteError}} · 点此重试</view>
+</view>

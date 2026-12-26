@@ -72,7 +72,7 @@ function request(options) {
     authorization = headers.Authorization;
     try {
       const result = await send(headers);
-      if (headers.Authorization && method !== 'GET' && !/^\/(?:agent\/units\/[^/]+\/quote|admin\/agent-earnings\/(?:preview|check))$/.test(url) && !/^\/(auth|visits|shop\/favorites|sales\/candidates|loans\/candidates|units\/labels\/export|units\/share-flags\/check)(\/|$)/.test(url)) {
+      if (headers.Authorization && method !== 'GET' && !/^\/(?:inbound\/(?:identify-model|verify|check-imei|check-serial)|pricing\/suggest|agent\/units\/[^/]+\/quote|admin\/agent-earnings\/(?:preview|check))$/.test(url) && !/^\/(auth|visits|shop\/favorites|sales\/candidates|loans\/candidates|units\/labels\/export|units\/share-flags\/check)(\/|$)/.test(url)) {
         events.emit('business:changed');
       }
       return result;

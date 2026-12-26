@@ -28,6 +28,10 @@ function add(method,path,action,permissions) {
       if (user.role !== 'boss') fail(403, '仅老板可以删除供应商');
       d.reason = text(d.reason, '删除原因', 200);
     }
+    if (action === 'inbound.verify') return rpc('api_inbound_verify', { p_data: d, p_user: user });
+    if (action === 'inbound.reconcile' || (d.requestKey && ['inbound.single','inbound.batch'].includes(action))) {
+      return rpc('api_inbound_submission', { p_action: action, p_data: d, p_user: user, p_request_id: ctx.requestId });
+    }
     if (action === 'models.identify') return rpc('api_imei_model_lookup', { p_imei: d.imei });
     if (action === 'units.label') return rpc('api_stock_label', { p_id: p.id, p_user: user });
     if (action === 'units.labels.export') return rpc('api_stock_label_export', {
@@ -168,6 +172,8 @@ add('POST','/acceptances/:id/resolve','acceptance.resolve',[PERM.ACCEPTANCE]);
 add('POST','/inbound/identify-model','models.identify',[PERM.INBOUND]);
 add('POST','/inbound/check-imei','inbound.check',[[PERM.INBOUND,PERM.ACCEPTANCE]]);
 add('POST','/inbound/check-serial','inbound.checkSerial',[[PERM.INBOUND,PERM.ACCEPTANCE]]);
+add('POST','/inbound/verify','inbound.verify',[[PERM.INBOUND,PERM.ACCEPTANCE]]);
+add('POST','/inbound/reconcile','inbound.reconcile',[PERM.INBOUND,PERM.ACCEPTANCE]);
 add('POST','/inbound/units','inbound.single',[PERM.INBOUND,PERM.ACCEPTANCE]);
 add('POST','/inbound/batch','inbound.batch',[PERM.INBOUND,PERM.ACCEPTANCE]);
 add('POST','/pricing/suggest','pricing.suggest',[PERM.INBOUND]);

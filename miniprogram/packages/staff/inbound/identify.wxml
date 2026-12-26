@@ -1,0 +1,120 @@
+<view wx:if="{{!model}}" class="reader" aria-role="button" bindtap="onScan">
+  <image class="reader-art" src="./reader.svg" mode="aspectFit"/>
+  <view class="reader-text">扫码识别型号</view>
+  <view class="reader-sub">对准机身或包装上的 IMEI</view>
+  <view class="reader-cta"><image src="/assets/icons/ui-scan.svg"/>开始扫描</view>
+</view>
+<view class="block-card model-row" aria-role="button" bindtap="onChooseModel">
+  <image class="tile" src="../dashboard/tools/template.svg" />
+  <view class="expand">
+    <view class="section-name">{{model ? model.name : '手动选择型号'}}</view>
+    <view class="explain">{{model ? (identifierMode === 'imei' ? '手机 · IMEI' : identifierMode === 'serial_imei' ? '序列号或 IMEI' : '序列号') + ' · 模板 v' + templateVersion : '搜索手机、平板、配件等型号'}}</view>
+  </view>
+  <text wx:if="{{model}}" class="change">更换</text>
+  <image class="chev" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg"/>
+</view>
+<scroll-view wx:if="{{!model && recent.length}}" class="presets recent" scroll-x="{{true}}">
+  <text>最近入库</text>
+  <button class="choice" wx:for="{{recent}}" wx:key="id" data-index="{{index}}" bindtap="onRecent">{{item.name}}</button>
+</scroll-view>
+<view wx:if="{{model && supplierRequired && !canSupplier}}" class="warning">
+  该型号需要指定供应商。请由有权限的员工从采购单验收，供应商由系统关联。
+  <button wx:if="{{mayReceive}}" class="link-btn" bindtap="onPurchase">前往采购验收</button>
+</view>
+<view wx:if="{{batch}}" class="block-card bulk">
+  <view class="line-title">
+    <view>入库清单 <text class="cap num">{{rows.length}} / 100</text></view>
+    <button wx:if="{{model}}" class="link-btn" bindtap="onVerify" disabled="{{verifying || submitting}}">整批核验</button>
+  </view>
+  <view wx:if="{{model && identifierMode !== 'imei'}}" class="switch-line">
+    <text>整批无序列号</text><theme-switch label="整批无序列号" checked="{{batchNoSerial}}" bindchange="onBatchNoSerial" disabled="{{submitting}}"/>
+  </view>
+  <view class="bulk-actions">
+    <button wx:if="{{identifierMode !== 'serial' || !batchNoSerial}}" class="bulk-btn scan-action" data-append="{{true}}" bindtap="onScan">
+      <image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg" />扫码追加</button>
+    <button wx:if="{{!batchNoSerial}}" class="bulk-btn" bindtap="onPaste">
+      <image src="/assets/icons/ui-copy{{dark ? '-light' : ''}}.svg" />批量粘贴</button>
+    <button class="bulk-btn" bindtap="onAddRow"><image src="/assets/icons/ui-plus{{dark ? '-light' : ''}}.svg" />加一台</button>
+  </view>
+  <view wx:if="{{checks.length}}" class="verify-summary {{validCount < rows.length ? 'conflicts' : ''}}">
+    <text>通过 {{validCount}} 台{{validCount < rows.length ? ' · 待核对 ' + (rows.length - validCount) + ' 台' : ''}}</text>
+    <button wx:if="{{validCount < rows.length}}" class="link-btn" bindtap="onNextIssue">下一处问题</button>
+  </view>
+  <scroll-view wx:if="{{cards.length > 1}}" class="manifest" scroll-y="{{true}}" scroll-into-view="entry-{{activeIndex}}">
+    <view wx:for="{{cards}}" wx:key="key" id="entry-{{index}}" class="entry {{index === activeIndex ? 'active-row' : ''}}" data-index="{{index}}" bindtap="onSelectRow" aria-role="button">
+      <text class="entry-index num">{{index + 1}}</text>
+      <text class="expand num">{{item.text}}</text><text wx:if="{{item.changes}}" class="entry-change">{{item.changes}} 项差异</text>
+      <text class="entry-status {{checks[index] ? (checks[index].valid ? 'pass' : 'fail') : ''}}">{{checks[index] ? (checks[index].valid ? '通过' : '待核对') : '未核验'}}</text>
+    </view>
+  </scroll-view>
+</view>
+<view class="block-card active-device" id="active-device">
+  <view class="line-title">
+    <text>{{batch ? '第 ' + (activeIndex + 1) + ' 台' : identifierMode === 'imei' ? '输入 IMEI' : '设备串码'}}</text>
+    <button wx:if="{{batch && rows.length > 1}}" class="link-btn minor" bindtap="onRemoveRow">移除本台</button>
+    <button wx:elif="{{model}}" class="link-btn" bindtap="onVerify" disabled="{{verifying || submitting}}">核验串码</button>
+    <button wx:else class="link-btn" bindtap="onIdentify" disabled="{{identifying || submitting}}">{{identifying ? '识别中' : '识别型号'}}</button>
+  </view>
+  <block wx:if="{{identifierMode !== 'imei'}}">
+    <view wx:if="{{!batchNoSerial}}" class="switch-line">
+      <text>无序列号</text><theme-switch label="无序列号" checked="{{rows[activeIndex].noSerial}}" bindchange="onNoSerialChange" disabled="{{submitting}}"/>
+    </view>
+    <view wx:if="{{!batchNoSerial && !rows[activeIndex].noSerial}}" class="code-field">
+      <text class="code-label">SN</text>
+      <input value="{{rows[activeIndex].serialNo}}" placeholder="输入序列号" maxlength="42" data-field="serialNo" bindinput="onRowInput" disabled="{{submitting}}" />
+      <button class="scan-small" data-field="serialNo" bindtap="onScan" aria-label="扫序列号"><image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg" /></button>
+    </view>
+    <view wx:if="{{(batchNoSerial || rows[activeIndex].noSerial) && (batchNoSerial || !rows[activeIndex].imei1)}}" class="reasons">
+      <view class="explain">{{batchNoSerial ? '整批共用原因' : '无串码原因'}}{{identifierMode === 'serial_imei' ? ' · 已填 IMEI 的设备可略过' : ''}}</view>
+      <view class="choices">
+        <button wx:for="{{reasonPresets}}" wx:key="*this" data-value="{{item}}" class="choice {{(batchNoSerial ? batchReason : rows[activeIndex].noSerialReason) === item ? 'chosen' : ''}}" bindtap="onReason">{{item}}</button>
+      </view>
+      <input class="paper-input" value="{{batchNoSerial ? batchReason : rows[activeIndex].noSerialReason}}" maxlength="100" placeholder="填写原因，2～100 字" bindinput="onReason" disabled="{{submitting}}"/>
+    </view>
+  </block>
+  <view wx:if="{{identifierMode !== 'serial'}}" class="code-field">
+    <text class="code-label">{{identifierMode === 'imei' ? 'IMEI 1' : 'IMEI'}}</text>
+    <input value="{{rows[activeIndex].imei1}}" type="number" maxlength="20" data-field="imei1" placeholder="{{identifierMode === 'imei' ? '15 位主卡串码' : '蜂窝版选填'}}" bindinput="onRowInput" disabled="{{submitting}}"/>
+    <button class="scan-small" data-field="imei1" bindtap="onScan" aria-label="扫主卡 IMEI"><image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg"/></button>
+  </view>
+  <view wx:if="{{identifierMode === 'imei'}}" class="code-field">
+    <text class="code-label">IMEI 2</text>
+    <input value="{{rows[activeIndex].imei2}}" type="number" maxlength="20" data-field="imei2" placeholder="副卡选填" bindinput="onRowInput" disabled="{{submitting}}"/>
+    <button class="scan-small" data-field="imei2" bindtap="onScan" aria-label="扫副卡 IMEI"><image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg"/></button>
+  </view>
+  <view wx:if="{{quantityAllowed}}" class="switch-line quantity">
+    <text>同款入库件数</text>
+    <view class="quantity-controls">
+      <button bindtap="onQuantity" data-delta="-1" aria-label="减少一件"><view class="minus"></view></button>
+      <input type="number" maxlength="3" bindinput="onQuantity" value="{{quantity}}" disabled="{{submitting}}"/>
+      <button bindtap="onQuantity" data-delta="1" aria-label="增加一件"><image src="/assets/icons/ui-plus{{dark ? '-light' : ''}}.svg"/></button>
+    </view>
+  </view>
+  <view wx:if="{{identification}}" class="recognition">
+    <view wx:if="{{identification.model}}" class="line-title">
+      <text>{{identification.model.name}}</text>
+      <button class="link-btn" bindtap="onUseModel">确认使用</button>
+    </view>
+    <view class="explain">{{identification.verified ? '店内已核验 · ' : ''}}{{identification.message}}</view>
+  </view>
+  <view wx:if="{{checks[activeIndex]}}" class="note {{checks[activeIndex].valid ? 'accepted' : 'warning'}}">
+    {{checks[activeIndex].valid ? (checks[activeIndex].verifiedModel ? '型号匹配 · ' + checks[activeIndex].verifiedModel : '核验通过，请核对实机型号') : checks[activeIndex].message}}
+  </view>
+  <view wx:elif="{{verifyError}}" class="warning">{{verifyError}}</view>
+  <view wx:elif="{{model}}" class="explain tail">{{identifierMode === 'imei' ? '核验时会同时检查主、副卡串码。' : '序列号按型号查重。'}}{{batch ? '整批通过后一起入库。' : ''}}</view>
+  <block wx:if="{{batch && model}}">
+    <view class="expander" aria-role="button" bindtap="onOverride">
+      <text>本台差异{{activeOverrides ? ' · ' + activeOverrides + ' 项' : ''}}</text>
+      <text class="change">{{editingOverrides ? '收起' : '编辑'}}</text>
+    </view>
+    <view wx:if="{{editingOverrides}}">
+      <view class="explain">留空沿用本批的机况和进价。</view>
+      <template-fields fields="{{rowFields}}" values="{{rows[activeIndex].attributes}}" error="{{parameterError}}" bindchange="onRowAttribute" disabled="{{submitting}}"/>
+      <view class="switch-line"><text>单台进价</text>
+        <input wx:if="{{!privacy}}" class="paper-input row-cost" type="digit" value="{{rows[activeIndex].cost}}" data-field="cost" placeholder="沿用公共进价" bindinput="onRowInput" disabled="{{submitting}}" />
+        <button wx:else class="link-btn" bindtap="togglePrivacy">显示金额</button>
+      </view>
+      <button wx:if="{{activeOverrides}}" class="link-btn" bindtap="onResetOverrides">恢复本批公共值</button>
+    </view>
+  </block>
+</view>

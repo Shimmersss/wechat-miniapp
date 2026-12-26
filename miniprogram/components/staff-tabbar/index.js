@@ -25,6 +25,7 @@ Component({
       this.unsub = [
         theme.onChange(({ theme: name }) => this.setData({ dark: name === 'dark' })),
         events.on('auth:changed', () => this.syncUser()),
+        events.on('inbound:pending', id => this.updateBadge(id)),
         events.on('sales:pending', id => this.updateBadge(id)),
         events.on('dashboard:todos', value => this.updateBadge(value.userId, value.todos))
       ];

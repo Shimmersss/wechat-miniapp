@@ -83,7 +83,7 @@ miniprogram/
     track.js                     UV/PV/事件批量上报
     permission.js                isStaff / isAgent / can / canSeeField
     confirm.js                   敏感操作二次确认（以弹窗标题记原因）
-    sales-pending.js             开单、退款先写核对编号。无回执只能核对原提交，禁止自动重发
+    sales-pending.js / inbound-pending.js  开单、退款、入库先写核对编号。无回执只能核对原提交，禁止自动重发
     format.js / filters.wxs      JS 与 WXML 两套格式化（金额、遮挡、百分比、IMEI 脱敏、状态 label/tone）
     theme.js                     主题管理（浅色 / 深色 / 零售绿），由 theme-shell 组件应用
     validate.js / scan.js / router.js / events.js
@@ -153,7 +153,7 @@ miniprogram/
 - [x] 采购单：供应商选择、明细行增删、运单绑定与扫码（首期不查轨迹），老板可删除采购单（保留审计）（`staff/purchase/*`、`staff/suppliers`）
 - [x] 到货验收：逐台验收表单、异常分支、数量比对（`staff/acceptance`）
 - [x] 单台入库：按模板字段动态渲染（`staff/inbound/index`）；串码方式由分类决定：手机 IMEI，非手机推荐序列号、无序列号须说明原因，平板可另填 IMEI，无序列号时可按数量入库（同批共用 `lot_id`，一件一条记录）
-- [x] 批量入库：连续扫码逐台行编辑（`staff/inbound/batch`，与单台共用 `inbound/form.js`）
+- [x] 批量入库：与单台共用 `staff/inbound/form.js`，同型号连续扫码或逐行粘贴，整批核验与逐台差异。新提交必须带 `requestKey`，按原顺序生成同一批次，核对接口不得重新执行入库。
 - [x] 库存：搜索/扫码查找、筛选、改价弹层、库存流水、分享开关（含批量代理转发）、手动/扫码出库、复检、盘点单（开单快照、边扫边勾、差异只记录不改库存，`staff/inventory/stocktake*`）、详情借还入口（`staff/inventory/*`）
 - [x] 设备标签：单台预览与批量导出 60 × 40 毫米 PDF。老板在标签样式里可调整行顺序、左/中/右位置、字号、字段和文字前缀。默认有效官保优先，支持单独选择官保到期与店保期限。条码优先使用有权限查看的完整 IMEI，否则使用内部设备编号。旧版开关样式读取时自动转换。
 - [x] 收银与销售：顾客信息、优惠改价留痕、退款权限、收款凭证（开单可选上传/详情补传）、代理来源（`staff/pos`、`staff/sales/*`）
