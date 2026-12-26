@@ -127,6 +127,42 @@ module.exports = async function contactFlow(t, { call, app, owner, session, cust
     await call("PATCH", "/shop/requests/" + booking.id + "/cancel", cancel, buyer.token, 409);
   });
 
+  await t.test("内部跟进备注单独授权、同内容重发、冲突版本和审计，顾客时间线无痕", async () => {
+    const path = "/customer-requests/" + consultation.id + "/notes";
+    const requestKey = randomUUID(), content = "内部联系情况，仅供接班同事查看";
+    const post = (token = sales.token, data = {}, status) =>
+      call("POST", path, { requestKey, version: consultation.version, content, ...data }, token, status);
+    const list = (token = sales.token, data = {}, status) => call("GET", path, data, token, status);
+    await list(buyer.token, {}, 403);
+    await list(finance.token, {}, 403);
+    await post(finance.token, {}, 403);
+    await post(buyer.token, {}, 403);
+    await post(sales.token, { content: " " }, 400);
+    await post(sales.token, { content: "长".repeat(1001) }, 400);
+    await post(sales.token, { actorId: boss.user.id }, 400);
+    await list(boss.token, { pageSize: 51 }, 400);
+    await post(sales.token, { version: 3 }, 409);
+    const [note, repeat] = await Promise.all([post(), post()]);
+    assert.deepEqual(note, repeat);
+    assert.deepEqual(Object.keys(note).sort(), ["content", "id", "operator", "time"]);
+    await post(sales.token, { content: "改动已保存备注" }, 409);
+    await post(boss.token, { requestKey: randomUUID(), content: "交接确认" });
+    const first = await list(sales.token, { pageSize: 1 }), second = await list(boss.token, { pageSize: 1, page: 2 });
+    assert.equal(first.total, 2);
+    assert.notEqual(first.list[0].id, second.list[0].id);
+    assert.ok([first.list[0].id, second.list[0].id].includes(note.id));
+    const customerView = await call("GET", "/shop/requests/" + consultation.id, {}, buyer.token);
+    assert.equal(customerView.timeline.length, consultation.timeline.length);
+    assert.equal(customerView.updatedAt, consultation.updatedAt);
+    assert.equal(customerView.version, consultation.version);
+    for (const view of [customerView, await cards(), await follow(), await call("GET", "/shop/requests", {}, buyer.token)])
+      assert.ok(!JSON.stringify(view).includes(content));
+    assert.equal((await follow({ keyword: content })).total, 0);
+    const audit = await owner.query("SELECT * FROM audit_logs WHERE action='新增顾客跟进备注' AND object_id=$1", [consultation.id]);
+    assert.equal(audit.rowCount, 2);
+    assert.ok(!JSON.stringify(audit.rows).includes(content));
+  });
+
   await t.test("跟进人短时撤销、过期版本、他人撤销与取消，以及代理分享快照和时限", async () => {
     const path = "/customer-requests/" + consultation.id + "/status";
     const change = { requestKey: randomUUID(), version: 1, status: "contacted", reason: "跟进状态变更" };

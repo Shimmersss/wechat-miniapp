@@ -59,6 +59,18 @@ function prepare(action, input, params = {}, headers = {}) {
   const d = { ...input },
     p = { ...params };
   if (p.id) p.id = id(p.id);
+  if (action === "staff.notes") {
+    if (Object.keys(d).some(k => !["page", "pageSize"].includes(k))) fail(400, "分页参数无效");
+    d.page = integer(d.page || 1, "页码", 1, 1000000);
+    d.pageSize = integer(d.pageSize || 10, "每页条数", 1, 50);
+    d.offset = (d.page - 1) * d.pageSize;
+  }
+  if (action === "staff.note.add") {
+    if (Object.keys(d).some(k => !["requestKey", "content", "version"].includes(k))) fail(400, "备注参数无效");
+    d.content = text(d.content, "跟进备注", 1000);
+    d.version = integer(d.version, "记录版本", 1, 2147483647);
+    d.requestKey = text(d.requestKey, "操作编号", 100);
+  }
   if (action === "reconcile") {
     if (Object.keys(d).length !== 1 || typeof d.requestKey !== "string" || !/^[A-Za-z0-9_-]{10,100}$/.test(d.requestKey))
       fail(400, "提交编号无效");

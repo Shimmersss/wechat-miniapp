@@ -1,1 +1,2 @@
-/* Shared page styles come from app.wxss and theme variables. */
+@import "../../../styles/contacts.wxss";
+@import "../../../styles/contact-detail.wxss";

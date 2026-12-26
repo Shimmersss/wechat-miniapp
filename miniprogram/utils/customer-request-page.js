@@ -1,88 +1,125 @@
-const api=require('../api/index');
-const {PERM}=require('../constants/roles');
-const {LABELS}=require('../constants/customer-requests');
-const {ROUTES}=require('./router');
-const {confirmSensitive}=require('./confirm');
-let sequence=0;
-const key=()=> 'follow_'+Date.now()+'_'+ ++sequence+'_'+Math.random().toString(36).slice(2);
-const sources={natural:'自然访问',customer:'顾客分享',peer:'同行分享',agent:'代理分享'};
-function timeLabel(value){const at=Date.parse(value);return Number.isFinite(at)?new Date(at+28800000).toISOString().slice(0,16).replace('T',' '):'--';}
-function display(record){return{...record,...(record.agentOrder?{agentOrder:{...record.agentOrder,lockText:timeLabel(record.agentOrder.lockExpiresAt)}}:{}),createdLabel:timeLabel(record.createdAt),timeline:(record.timeline||[]).map(e=>({...e,timeLabel:timeLabel(e.time)}))};}
-const staffApi=()=>api.customerRequest;
-const methods=internal=>internal?{list:staffApi().list,detail:staffApi().detail,change:staffApi().updateStatus}:{list:api.shop.requests,detail:api.shop.request,change:api.shop.cancelRequest};
-const guard=internal=>internal?{requireStaff:true,permission:PERM.CONSULT_MANAGE}:{};
-function listPage(internal){return{
- ...guard(internal),data:{internal,sources,labels:LABELS,kinds:[{value:'',label:'全部'},{value:'consult',label:'咨询'},{value:'appointment',label:'预约'},{value:'order',label:'代理下单'}],statuses:[{value:'',label:'全部状态'},...Object.keys(LABELS).map(value=>({value,label:LABELS[value]}))],kind:'',status:'',statusIndex:0,keyword:'',list:[],page:0,more:false,loading:false,error:''},
- onLoad(query){const status=query.status||'';this.setData({status,statusIndex:Math.max(0,this.data.statuses.findIndex(s=>s.value===status))});return this.load(true);},
- onShow(){if(this._loaded&&!this.data.loading)return this.load(true);},
- onUnload(){this._revision=(this._revision||0)+1;},
- onPullDownRefresh(){return this.load(true).finally(()=>wx.stopPullDownRefresh());},
- onReachBottom(){if(this.data.more)return this.load(false);},
- onKind(e){this.setData({kind:e.currentTarget.dataset.value});return this.load(true);},
- onStatus(e){const index=Number(e.detail.value);this.setData({statusIndex:index,status:this.data.statuses[index].value});return this.load(true);},
- onKeyword(e){this.setData({keyword:e.detail.value});},
- onSearch(){return this.load(true);},
- async load(reset=true){if(this.data.loading&&!reset)return;const revision=this._revision=(this._revision||0)+1,page=reset?1:this.data.page+1;this.setData({loading:true,error:'',...(reset?{list:[]}:{} )});try{const r=await methods(internal).list({kind:this.data.kind,status:this.data.status,...(internal?{keyword:this.data.keyword.trim()}:{}),page,pageSize:20});if(revision!==this._revision)return;const list=reset?r.list.map(display):this.data.list.concat(r.list.map(display));this.setData({list,page,more:list.length<r.total});this._loaded=true;}catch(e){if(revision===this._revision)this.setData({error:e.message});}finally{if(revision===this._revision)this.setData({loading:false});}},
- onSelect(e){this.$go(internal?ROUTES.CUSTOMER_REQUEST_DETAIL:ROUTES.MY_REQUEST_DETAIL,{id:e.currentTarget.dataset.id});},
- onNew(){this.$go(ROUTES.CONSULT);}
-};}
-function detailPage(internal){return{
- ...guard(internal),data:{internal,sources,labels:LABELS,id:'',detail:null,actions:[],actionIndex:0,loading:false,saving:false,error:'',pending:null,undo:null},
- onLoad(query){this.setData({id:query.id||''});return this.load();},
- onShow(){if(this._loaded&&!this.data.loading&&!this.data.saving&&!this.data.pending)return this.load();},
- onUnload(){this._revision=(this._revision||0)+1;this._destroyed=true;clearTimeout(this._undoTimer);},
- async load(){if(this.data.pending)return;const revision=this._revision=(this._revision||0)+1;this.setData({loading:true,error:''});try{if(!this.data.id)throw new Error('缺少记录编号');const detail=display(await methods(internal).detail(this.data.id));if(revision!==this._revision)return;this.setData({detail,actions:(detail.actions||[]).map(value=>({value,label:LABELS[value]})),actionIndex:0});this._loaded=true;}catch(e){if(revision===this._revision)this.setData({error:e.message,detail:null});}finally{if(revision===this._revision)this.setData({loading:false});}},
- onAction(e){if(!this.data.saving&&!this.data.pending)this.setData({actionIndex:Number(e.detail.value)});},
- clearUndo(){
-  clearTimeout(this._undoTimer);
-  if(!this._destroyed)this.setData({undo:null});
- },
- async onChange(){
-  if(this.data.saving||this.data.pending||!this.data.detail||(internal&&!this.data.actions.length))return;
-  const detail=this.data.detail;
-  const status=internal?this.data.actions[this.data.actionIndex].value:'cancelled';
-  // 终态和其他业务形态有不可逆影响，仍通过原确认流程。
-  const reversible=internal&&detail.kind==='consult'&&detail.status==='new'&&status==='contacted';
-  this.setData({saving:true,error:''});
-  try{
-   let reason='跟进状态变更';
-   if(!reversible){
-    const confirmation=await confirmSensitive({title:internal?'确认'+LABELS[status]:'取消本次意向',content:internal?'处理说明仅供员工内部跟进。':'取消后将保留本次记录。',needReason:true});
-    if(!confirmation.confirmed||this._destroyed)return;
-    reason=confirmation.reason;
-   }
-   this.clearUndo();
-   this.setData({pending:{requestKey:key(),version:detail.version,...(internal?{status}:{}),reason}});
-   await this.send();
-  }catch(error){if(!this._destroyed)this.setData({error:error.message});}
-  finally{if(!this._destroyed)this.setData({saving:false});}
- },
- async send(){
-  const pending=this.data.pending;
-  try{
-   const result=await methods(internal).change(this.data.id,pending);
-   if(this._destroyed)return;
-   this.setData({pending:null});
-   const wasContacted=internal&&pending.reason==='跟进状态变更'&&pending.status==='contacted'&&result.status==='contacted';
-   await this.load();
-   if(wasContacted&&!this._destroyed&&this.data.detail?.version===result.version){
-    this.setData({undo:{status:'new',label:LABELS.contacted,version:result.version,undoOf:pending.requestKey}});
-    this._undoTimer=setTimeout(()=>this.clearUndo(),5000);
-   }
-  }catch(error){
-   if(!this._destroyed&&Number(error.code)>=400&&Number(error.code)<500)this.setData({pending:null});
-   throw error;
-  }
- },
- onUndo(){
-  const undo=this.data.undo;
-  if(!undo||this.data.saving||this.data.pending)return;
-  this.clearUndo();
-  this.setData({pending:{status:undo.status,version:undo.version,undoOf:undo.undoOf,requestKey:key(),reason:'撤销跟进状态变更'}});
-  return this.onRetry();
- },
- async onRetry(){if(this.data.saving||!this.data.pending)return;this.setData({saving:true,error:''});try{await this.send();}catch(e){if(!this._destroyed)this.setData({error:e.message});}finally{if(!this._destroyed)this.setData({saving:false});}},
- onSale(){if(this.data.detail?.canStartSale&&!this.data.pending&&!this.data.saving)this.$go(ROUTES.POS,{customerRequestId:this.data.id});},
- onOrder(){if(this.data.detail?.salesOrderId)this.$go(ROUTES.SALES_DETAIL,{id:this.data.detail.salesOrderId});}
-};}
-module.exports={listPage,detailPage};
+const api = require('../api/index');
+const { LABELS } = require('../constants/customer-requests');
+const { ROUTES } = require('./router');
+const { display, lifecycle } = require('./customer-request');
+const receipt = require('./contact-receipt');
+const PAGE_SIZE = 20;
+const filters = [
+  { value: '', label: '全部' }, { value: 'consult', label: '咨询' },
+  { value: 'appointment', label: '预约' }, { value: 'order', label: '下单' }
+];
+const states = [{ value: '', label: '全部状态' }, ...Object.keys(LABELS).map(value => ({ value, label: LABELS[value] }))];
+const scope = internal => [
+  internal ? { value: 'new', label: '待跟进' } : { value: 'active', label: '进行中' },
+  { value: 'today', label: '今日到店' }, { value: 'locked', label: '设备保留中' }
+];
+const empty = {
+  kind: '', status: '', stateIndex: 0, focus: '', date: '', keyword: '', draft: '',
+  list: [], counts: {}, summary: null, total: null, page: 0, more: false, lost: null
+};
+
+function listPage(internal) {
+  const scopes = scope(internal);
+  return {
+    ...lifecycle(internal),
+    data: {
+      internal, scopes, filters, states, ...empty,
+      loading: true, error: '', dark: false, today: '', brokenCovers: {}
+    },
+    onLoad(query = {}) {
+      this.startIdentity();
+      const stateIndex = Math.max(0, states.findIndex(item => item.value === query.status));
+      this.setData({
+        stateIndex, status: states[stateIndex].value,
+        kind: filters.some(item => item.value === query.kind) ? query.kind : '',
+        focus: !stateIndex && scopes.some(item => item.value === query.focus) ? query.focus : ''
+      });
+    },
+    resetAccount() {
+      this.setData({ ...empty, error: '账号已变化，请重新读取记录', loading: false, brokenCovers: {} });
+    },
+    reload() {
+      if (!internal) this.readPending();
+      return this.load(true);
+    },
+    readPending() {
+      try { this.setData({ lost: receipt.read(this.viewer) }); }
+      catch (_) { this.setData({ lost: null }); }
+    },
+    onReachBottom() { if (this.data.more && !this.data.loading && !this.data.error) return this.load(false); },
+    onRetry() { if (!this.data.loading) return this.load(this.retryReset !== false); },
+    filter(changes) {
+      this.setData({ ...changes, list: [], page: 0, total: null, more: false, error: '', brokenCovers: {} });
+      this.top();
+      return this.load(true);
+    },
+    onScope(e) {
+      const value = e.currentTarget.dataset.value;
+      if (!scopes.some(row => row.value === value)) return;
+      const focus = this.data.focus === value ? '' : value;
+      return this.filter({ focus, kind: '', stateIndex: 0, status: '', date: '', counts: {} });
+    },
+    onKind(e) {
+      const kind = e.currentTarget.dataset.value;
+      if (kind === this.data.kind || !filters.some(row => row.value === kind)) return;
+      const { focus, date } = this.data;
+      const different = kind && (((focus === 'today' || date) && kind !== 'appointment') || (focus === 'locked' && kind !== 'order'));
+      return this.filter({ kind, ...(different ? { focus: '', date: '', counts: {} } : {}) });
+    },
+    onDate(e) {
+      const date = e.detail.value;
+      return this.filter({ date, kind: 'appointment', focus: '', stateIndex: 0, status: '', counts: {} });
+    },
+    onStatus(e) {
+      const stateIndex = Number(e.detail.value);
+      if (!states[stateIndex]) return;
+      return this.filter({ stateIndex, status: states[stateIndex].value, focus: '', counts: {} });
+    },
+    onInput(e) { this.setData({ draft: e.detail.value }); },
+    onSearch() {
+      wx.hideKeyboard();
+      return this.filter({ keyword: this.data.draft.trim(), summary: null, counts: {} });
+    },
+    onReset() {
+      return this.filter({ kind: '', stateIndex: 0, status: '', focus: '', date: '', draft: '', keyword: '', counts: {}, summary: null });
+    },
+    async load(reset) {
+      clearTimeout(this.expiryTimer);
+      const revision = ++this.revision;
+      this.retryReset = reset;
+      const { kind, keyword, status, focus, date } = this.data;
+      const page = reset ? 1 : this.data.page + 1;
+      const pageSize = reset ? Math.max(1, Math.min(5, this.data.page)) * PAGE_SIZE : PAGE_SIZE;
+      this.setData({ error: '', loading: true });
+      try {
+        const query = { view: 'cards', kind, keyword, status, date, focus, page, pageSize };
+        const result = internal ? await api.customerRequest.list(query) : await api.shop.requests(query);
+        if (!this.__authOk || this.revision !== revision) return;
+        const current = reset ? [] : this.data.list;
+        const seen = new Set(current.map(row => row.id));
+        const list = current.concat(result.list.filter(row => !seen.has(row.id)).map(row => display(row, internal)));
+        const counts = result.counts || {};
+        this.setData({
+          list, page: reset ? Math.max(1, Math.ceil(list.length / PAGE_SIZE)) : page, today: result.today,
+          counts: { ...counts, all: Object.values(counts).reduce((n, v) => n + v, 0) },
+          summary: result.summary, total: result.total,
+          more: result.list.length === pageSize && page * pageSize < result.total
+        });
+        if (!internal) this.readPending();
+        this.nextRefresh(list, result.serverTime);
+      } catch (error) {
+        if (this.__authOk && revision === this.revision) this.setData({ error: error.message || '暂时无法读取，请重试' });
+      } finally { if (this.__authOk && revision === this.revision) this.setData({ loading: false }); }
+    },
+    onSelect(e) {
+      const id = e.currentTarget.dataset.id;
+      if (this.data.list.some(row => row.id === id)) return this.$go(internal ? ROUTES.CUSTOMER_REQUEST_DETAIL : ROUTES.MY_REQUEST_DETAIL, { id });
+    },
+    onNew() { if (!internal) this.$go(ROUTES.CONSULT); },
+    onCoverError(e) {
+      const id = e.currentTarget.dataset.id;
+      if (id && !this.data.brokenCovers[id]) this.setData({ brokenCovers: { ...this.data.brokenCovers, [id]: true } });
+    }
+  };
+}
+module.exports = { listPage };

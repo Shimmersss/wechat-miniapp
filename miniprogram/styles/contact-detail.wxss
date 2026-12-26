@@ -1,0 +1,50 @@
+.follow-page { padding-top: 14rpx; }
+.follow-card { padding: 24rpx 28rpx; }
+.retry { padding: 22rpx; }
+.progress { position: relative; padding: 26rpx 32rpx 32rpx; font-size: 25rpx; color: var(--hero-ink-2); }
+.progress-title { color: var(--hero-ink); margin-top: 12rpx; font-size: 44rpx; line-height: 1.35; font-weight: 750; }
+.progress-note { margin-top: 10rpx; line-height: 1.55; font-size: 26rpx; }
+.follow-page .service-banner { margin-bottom: var(--gap); }
+.privacy-button { margin: -6rpx -10rpx -6rpx 0; padding: 10rpx 18rpx; }
+.privacy-button image { width: 36rpx; height: 36rpx; display: block; }
+.appointment { padding: 22rpx 28rpx; }
+.calendar { width: 86rpx; height: 86rpx; }
+.slot { font-weight: 650; font-size: 29rpx; margin-top: 4rpx; word-break: break-all; }
+.product-line { gap: 20rpx; }
+.user-copy { word-break: break-all; white-space: pre-wrap; }
+.snapshot { margin: 22rpx 0 16rpx; }
+.request-text {
+  background: var(--c-well); color: var(--c-ink-2); font-size: 28rpx; line-height: 1.6;
+  padding: 18rpx 22rpx; border-radius: var(--radius-sm); margin: 0 0 18rpx;
+}
+.info-line { min-height: 56rpx; font-size: 27rpx; color: var(--c-ink-2); }
+.info-line .muted { width: 118rpx; }
+.info-line button.btn { height: 58rpx; line-height: 58rpx; padding: 0 20rpx; }
+.note-qty { font-size: 25rpx; color: var(--c-muted); margin-left: 12rpx; }
+.note-editor { margin-top: var(--gap); }
+.note-content {
+  display: block; width: 100%; height: 180rpx; padding: 20rpx;
+  background: var(--c-well); font-size: 28rpx; line-height: 1.6; border-radius: var(--radius-sm);
+}
+.note-error { margin-top: 12rpx; color: var(--c-red); }
+.note { margin: 24rpx 0 6rpx; padding-top: 18rpx; border-top: 1rpx solid var(--c-line); }
+.note-body { margin-top: 8rpx; color: var(--c-ink-2); font-size: 28rpx; }
+.timeline { margin-top: 24rpx; padding: 0 0 6rpx 12rpx; }
+.stage { position: relative; padding: 0 0 36rpx 42rpx; }
+.stage::before {
+  content: ""; position: absolute; left: 6rpx; top: 14rpx; bottom: -16rpx;
+  width: 2rpx; background: var(--c-line);
+}
+.stage:last-child::before { display: none; }
+.stage:last-child { padding-bottom: 0; }
+.dot {
+  position: absolute; left: 0; top: 14rpx; width: 14rpx; height: 14rpx; border-radius: var(--radius-pill);
+  background: var(--c-ink-4); box-shadow: 0 0 0 6rpx var(--c-surface);
+}
+.latest .dot { background: var(--c-accent); box-shadow: 0 0 0 8rpx var(--c-accent-soft); }
+.stage-event { font-size: 28rpx; font-weight: 600; line-height: 1.5; }
+.latest .stage-event { color: var(--c-accent); }
+.stage .user-copy { margin-top: 6rpx; }
+.undo-label { padding-left: 12rpx; }
+.secondary-actions { text-align: center; padding: 20rpx 12rpx; color: var(--c-muted); font-size: 27rpx; justify-content: center; gap: 50rpx; }
+.secondary-actions text { padding: 12rpx 8rpx; }

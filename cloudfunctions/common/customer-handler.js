@@ -34,6 +34,12 @@ async function handle(action, ctx) {
       Number(process.env.AGENT_LOCK_MINUTES || 30) > 1440)
   )
     fail(503, "代理下单锁库时长配置无效");
+  if (action === "staff.notes" || action === "staff.note.add") {
+    const result = await rpc("api_customer_follow_notes", {
+      p_action: action, p_user: u, p_request_id: ctx.requestId, p_id: p.id, p_data: d,
+    });
+    return action === "staff.notes" ? { ...result, page: d.page, pageSize: d.pageSize } : result;
+  }
   if ((action === "list" || action === "staff.list") && d.view === "cards") {
     const data = await rpc("api_customer_inbox", { p_user: u, p_staff: action === "staff.list", p_query: d });
     await resolveThumbnails(data.rows.map(row => row.unit_snapshot).filter(Boolean), u);
@@ -52,6 +58,8 @@ async function handle(action, ctx) {
   });
   if (action === "reconcile") return r;
   await resolveFiles(r, u);
-  return view(action, r, u, d);
+  const response = view(action, r, u, d);
+  if (action === "get" || action === "staff.get") response.serverTime = new Date().toISOString();
+  return response;
 }
 module.exports = { handle };

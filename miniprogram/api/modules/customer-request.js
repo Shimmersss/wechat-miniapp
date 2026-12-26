@@ -7,6 +7,10 @@ module.exports = {
   list: params => http.get('/customer-requests', params, options),
   /** id → 联系方式、内部跟进时间线、可执行状态、是否可开收银单 */
   detail: id => http.get(`/customer-requests/${id}`, {}, options),
+  /** {page,pageSize} → 员工专用跟进备注分页，不进入顾客时间线 */
+  notes: (id, params) => http.get(`/customer-requests/${id}/notes`, params, options),
+  /** {requestKey,version,content} → 新增备注，核对当前状态版本，不更改顾客进度 */
+  addNote: (id, data) => http.post(`/customer-requests/${id}/notes`, data, options),
   /** {requestKey,version,status,reason,undoOf?} → {id,status,version}。内部原因只返回获授权员工 */
   updateStatus: (id, data) => http.patch(`/customer-requests/${id}/status`, data, options)
 };

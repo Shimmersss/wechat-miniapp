@@ -1,0 +1,83 @@
+<view class="container service-list">
+  <view wx:if="{{lost}}" class="receipt-row row gap-sm" bindtap="onNew">
+    <text class="flex-1">{{lost.time}} 的{{lost.label}}待核对</text><text>核对原提交</text>
+  </view>
+  <view class="service-banner">
+    <image class="ribbon" src="/assets/account/wave.svg" mode="aspectFill" />
+    <view class="summary-content">
+      <view class="row">
+        <text class="board-title">{{keyword ? '搜索结果' : internal ? '门店跟进' : '我的服务'}}</text>
+        <text wx:if="{{internal}}" class="as-of">{{today}} · 北京时间</text>
+        <view wx:else class="new-contact row-start" bindtap="onNew">
+          <image src="/assets/icons/ui-plus-white.svg" /> 咨询或预约
+        </view>
+      </view>
+      <view class="grid-3 counters">
+        <view wx:for="{{scopes}}" wx:key="value" class="counter {{focus === item.value ? 'current' : ''}}" data-value="{{item.value}}" bindtap="onScope">
+          <view class="count num">{{summary ? summary[item.value] : '--'}}</view>
+          <view>{{item.label}}</view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="service-tools">
+    <view class="row-start query">
+      <image class="finder" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input class="flex-1" value="{{draft}}" maxlength="100" placeholder="{{internal ? '姓名、手机、设备或问题' : '设备、问题或记录尾号'}}" placeholder-class="muted" confirm-type="search" bindinput="onInput" bindconfirm="onSearch" />
+      <text class="service-link" bindtap="onSearch">搜索</text>
+    </view>
+    <view class="row service-modes">
+      <view wx:for="{{filters}}" wx:key="value" class="mode {{kind === item.value ? 'active' : ''}}" bindtap="onKind" data-value="{{item.value}}">
+        {{item.label}}<text wx:if="{{counts[item.value || 'all']}}" class="quantity">{{counts[item.value || 'all'] > 99 ? '99+' : counts[item.value || 'all']}}</text>
+      </view>
+      <picker range="{{states}}" range-key="label" value="{{stateIndex}}" bindchange="onStatus">
+        <view class="status-picker row-start {{stateIndex ? 'applied' : ''}}">
+          {{stateIndex ? states[stateIndex].label : '状态'}}
+          <image src="/assets/icons/ui-filter{{dark ? '-light' : ''}}.svg" />
+        </view>
+      </picker>
+    </view>
+  </view>
+
+  <view class="row gap-sm filter-line">
+    <picker mode="date" value="{{date || today}}" bindchange="onDate">
+      <view class="row-start calendar-picker {{date ? 'applied' : ''}}">
+        <image src="/assets/icons/calendar{{dark ? '-white' : '-gray'}}.svg" />
+        {{date || '按到店日查找'}}
+      </view>
+    </picker>
+    <text wx:if="{{keyword}}" class="query-tag flex-1 ellipsis">含“{{keyword}}”</text>
+    <text wx:if="{{date || keyword || focus || kind || status}}" class="clear" bindtap="onReset">清除筛选</text>
+    <text wx:elif="{{total !== null}}">共 {{total}} 条</text>
+  </view>
+  <view wx:for="{{list}}" wx:key="id" class="service-entry" data-id="{{item.id}}" hover-class="entry-down" bindtap="onSelect">
+    <view class="row gap-sm entry-top">
+      <text class="kind-label">{{item.kindLabel}}</text>
+      <text class="flex-1 muted tiny num">{{item.createdLabel}}</text>
+      <status-pill text="{{item.label}}" tone="{{item.tone}}" />
+    </view>
+    <view class="row entry-main">
+      <image wx:if="{{item.unit.cover && !brokenCovers[item.id]}}" class="item-cover" mode="aspectFill" lazy-load="{{true}}" src="{{item.unit.cover}}" data-id="{{item.id}}" binderror="onCoverError" />
+      <image wx:else class="type-icon" src="/assets/account/{{item.icon}}.svg" />
+      <view class="flex-1">
+        <view class="h3 ellipsis">{{item.title}}</view>
+        <view class="tiny muted ellipsis" wx:if="{{item.specs}}">{{item.specs}}</view>
+        <view class="small excerpt ellipsis" wx:if="{{item.excerpt}}">{{item.excerpt}}</view>
+      </view>
+      <image class="chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+    </view>
+    <view wx:if="{{item.date}}" class="event-time">{{item.date === today ? '今天' : item.date}} · {{item.slot}}</view>
+    <view wx:elif="{{item.lockText}}" class="event-time reserved">设备保留至 {{item.lockText}}</view>
+    <view wx:elif="{{item.hint}}" class="event-time ended">{{item.hint}}</view>
+    <view class="row gap-sm entry-end">
+      <text wx:if="{{internal}}" class="flex-1 ellipsis">{{item.name || '未留称呼'}} · 手机尾号 {{item.phoneTail}}</text>
+      <text wx:else class="num">尾号 {{item.shortNo}}</text>
+      <text wx:if="{{internal}}" class="source">{{item.sourceLabel}}</text>
+      <text wx:elif="{{item.amount !== null}}" class="num">{{item.priceLabel}} ¥{{f.money(item.amount)}}</text>
+      <text wx:else>查看进度</text>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="service-error row gap-sm"><text class="flex-1">{{error}}</text><text bindtap="onRetry">重新加载</text></view>
+  <empty-state wx:elif="{{!loading && !list.length}}" text="{{keyword || focus || kind || status || date ? '没有匹配的记录' : internal ? '暂无顾客记录' : '还没有咨询、预约或订单'}}" action-text="{{keyword || focus || kind || status || date ? '清除筛选' : ''}}" bind:action="onReset" />
+  <view wx:elif="{{loading || more}}" class="more" bindtap="onReachBottom">{{loading ? '正在读取记录…' : '加载更多'}}</view>
+</view>
