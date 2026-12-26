@@ -1,18 +1,50 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view wx:if="{{error}}" class="notice">{{error}}</view>
-  <section-card dark="{{true}}">
-    <view class="tiny invite-label">我的邀请码</view>
-    <view class="code">{{inviteCode}}</view>
-    <view class="row-start gap-sm mt">
-      <button class="btn btn-soft btn-sm" bindtap="onCopy">复制邀请码</button>
-      <button class="btn btn-sm invite-share" open-type="share">邀请好友</button>
+<view class="container invitation">
+  <view wx:if="{{error}}" class="problem row" aria-role="alert">
+    <text class="flex-1">{{error}}</text><button class="btn btn-sm btn-line" bindtap="onRetry">重试</button>
+  </view>
+  <view wx:if="{{loading && !inviteCode}}" class="end">正在核对邀请资格…</view>
+  <block wx:if="{{inviteCode}}">
+    <view class="ticket">
+      <view class="face">
+        <image class="envelope" src="./letter.svg" aria-hidden="{{true}}" mode="aspectFit" />
+        <view class="label">我的邀请码</view>
+        <text class="code num" user-select="{{true}}">{{inviteCode}}</text>
+        <view class="subtitle">好友打开邀请卡后，申请页会自动填入</view>
+      </view>
+      <view class="actions">
+        <view class="cut"></view>
+        <view class="grid-2">
+          <button class="btn btn-soft" bindtap="onCopy" disabled="{{loading}}">复制邀请码</button>
+          <button class="btn btn-primary" open-type="share" disabled="{{loading}}">发给微信好友</button>
+        </view>
+        <button wx:if="{{posterAvailable}}" class="btn btn-line btn-block mt" loading="{{drawing}}" disabled="{{drawing || loading}}" bindtap="onSave">{{drawing ? '正在生成海报' : '保存邀请海报'}}</button>
+        <view wx:elif="{{!posterError}}" class="tip">扫码海报暂不可用，可分享邀请卡或邀请码。</view>
+        <view wx:if="{{posterError}}" class="problem">{{posterError}}<text wx:if="{{albumDenied}}" bindtap="onSettings" aria-role="button">打开权限设置</text></view>
+      </view>
     </view>
-  </section-card>
-  <section-card title="直属代理" subtitle="{{members.length}} 人">
-    <view wx:for="{{members}}" wx:key="appliedAt" class="list-item"><text>{{item.name}}</text><view class="row-start gap-sm"><text class="tiny muted">{{item.appliedText}}</text><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view></view>
-    <empty-state wx:if="{{!members.length}}" text="还没有邀请到代理" />
-  </section-card>
+    <view class="intro">仅记录你直接邀请的申请。好友通过门店审核后，才能设置加价和转发商品。</view>
+
+    <view class="row heading">
+      <view>邀请记录<text class="num">{{total}} 人</text></view>
+      <view class="active">已通过 {{active}} 人</view>
+    </view>
+    <view class="card members">
+      <view class="member row" wx:for="{{list}}" wx:key="key">
+        <view class="flex-1">
+          <view class="name">{{item.name}}</view><view class="applied num">{{item.appliedText}} 申请</view>
+        </view>
+        <status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" />
+      </view>
+      <empty-state wx:if="{{!loading && !error && !list.length}}" text="好友提交申请后，进度会显示在这里" />
+    </view>
+    <view class="end" wx:if="{{list.length && (loading || !hasMore)}}">{{loading ? '正在加载…' : '已显示全部邀请'}}</view>
+  </block>
+  <canvas id="poster-canvas" type="2d" class="poster-canvas" />
+  <view class="palette" aria-hidden="{{true}}">
+    <text class="poster-ink">色</text><text class="poster-lighter">色</text><text class="poster-text">色</text>
+    <text class="poster-quiet">色</text><text class="poster-lime">色</text><text class="poster-white">色</text>
+  </view>
 </view>
 </theme-shell>

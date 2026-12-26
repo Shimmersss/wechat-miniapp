@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "申请成为代理"
+  "navigationBarTitleText": "代理申请",
+  "enablePullDownRefresh": true
 }

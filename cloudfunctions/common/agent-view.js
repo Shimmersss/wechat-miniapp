@@ -19,6 +19,7 @@ const me = (r) =>
           : {}),
         ...(r.status === "rejected" ? { reviewRemark: r.review_remark } : {}),
         ...(r.inviter_name ? { inviterName: r.inviter_name } : {}),
+        ...(r.status === "rejected" && r.inviter_code ? { inviterCode: r.inviter_code } : {}),
       };
 const admin = (r) => ({
   id: r.user_id,
@@ -141,15 +142,15 @@ function view(a, r, u, d) {
   if (["me", "apply"].includes(a)) return me(r);
   if (["admin.review", "admin.update"].includes(a)) return admin(r);
   if (a === "markup") return unit(r);
-  if (a === "invite")
+  if (a === "invite") {
+    const list = r.members.map((m) => ({ name: maskName(m.name), status: m.status, appliedAt: m.applied_at }));
     return {
-      inviteCode: r.inviteCode,
-      members: r.members.map((m) => ({
-        name: maskName(m.name),
-        status: m.status,
-        appliedAt: m.applied_at,
-      })),
+      inviteCode: r.inviteCode, shareId: r.shareId, active: Number(r.active), total: Number(r.total),
+      list, page: d.page, pageSize: d.pageSize,
+      // 兼容未传分页参数的旧版邀请页。
+      members: list,
     };
+  }
   if (a.startsWith("share.") && a !== "share.revoke") return share(r);
   if (a === "order.create" || a === "request.get" || a === "admin.request.get")
     return request(r, u, a.startsWith("admin."));

@@ -6,7 +6,7 @@ const { http } = require('../../utils/request');
 
 module.exports = {
   /** 申请成为代理 { name, phone, region, inviteCode?, agreed:true } → 本人代理资料；员工账号不能申请 */
-  apply: (data) => http.post('/agent/applications', data, { loading: true, requireSession: true }),
+  apply: (data) => http.post('/agent/applications', data, { showError: false, requireSession: true }),
   /** → { status: none|pending|active|rejected|disabled, name, phone, region, markupMax?, inviteCode?, inviterName?, reviewRemark? } */
   me: () => http.get('/agent/me', undefined, { requireSession: true, showError: false }),
   /** → { todayVisitors, todayViews, todayShares, lockedOrders, soldOrders, pendingAmount, settledAmount, markupMax } */
@@ -23,6 +23,10 @@ module.exports = {
   orders: (params) => http.get('/agent/orders', params, { showError: false }),
   /** 收益记录 { status?, orderId?, page, pageSize } → 分页和各状态数量，未指定订单时含账户汇总，冲回为负 */
   commissions: (params) => http.get('/agent/commissions', params, { showError: false }),
-  /** 邀请码与直属代理（首期一级） → { inviteCode, members:[{ name, status, appliedAt }] } */
-  invite: () => http.get('/agent/invite')
+  /** 邀请码与本人直接邀请的申请 { page, pageSize } → 分页、active、shareId、inviteCode、posterAvailable */
+  invite: params => http.get('/agent/invite', params, { showError: false }),
+  /** 通过邀请卡片或小程序码携带的 16 位标识核实有效邀请 → { inviteCode } */
+  resolveInvite: id => http.get(`/agent/invitations/${id}`, {}, { showError: false, requireSession: true }),
+  /** 本人邀请海报数据 → { shareId, inviteCode, qrcode, qrcodeStatus } */
+  invitePoster: () => http.get('/agent/invite/poster', {}, { showError: false })
 };

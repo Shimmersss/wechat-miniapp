@@ -1,1 +1,4 @@
-{ "navigationBarTitleText": "邀请代理" }
+{
+  "navigationBarTitleText": "邀请代理",
+  "enablePullDownRefresh": true
+}

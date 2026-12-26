@@ -1,3 +1,36 @@
-.invite-label { color: var(--c-muted); }
-.code { font-size: 64rpx; font-weight: 700; letter-spacing: 12rpx; margin-top: 8rpx; font-variant-numeric: tabular-nums; }
-button.invite-share { background: var(--c-surface); color: var(--c-ink); }
+.invitation { padding-top: 18rpx; }
+.ticket { border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--e2); }
+.face { position: relative; background: var(--hero-bg); color: var(--hero-ink); padding: 42rpx 32rpx 50rpx; }
+.envelope { position: absolute; width: 227rpx; height: 204rpx; right: 9rpx; top: 9rpx; }
+.label { font-size: 28rpx; color: var(--hero-ink-2); font-weight: 610; }
+.code { display: block; font-size: 66rpx; font-weight: 720; letter-spacing: 6rpx; line-height: 1.35; margin: 12rpx 0 16rpx; color: var(--c-lime); font-family: Menlo, monospace; }
+.subtitle { position: relative; font-size: 25rpx; }
+.actions { position: relative; background: var(--c-surface); padding: 36rpx 28rpx 24rpx; }
+.cut { position: absolute; top: -1rpx; left: 24rpx; right: 24rpx; border-top: 2rpx dashed var(--hero-ink-2); }
+.actions::before, .actions::after { content: ""; width: 40rpx; height: 40rpx; background: var(--c-bg); position: absolute; top: -20rpx; border-radius: var(--radius-pill); }
+.actions::before { left: -20rpx; }
+.actions::after { right: -20rpx; }
+.actions .btn { width: 100%; padding: 0 8rpx; font-size: 29rpx; }
+.tip, .applied, .end { font-size: 24rpx; color: var(--c-muted); }
+.tip { margin-top: var(--gap); text-align: center; }
+.intro { font-size: 26rpx; line-height: 1.6; color: var(--c-ink-2); margin: 24rpx 12rpx 36rpx; }
+.heading { margin: 0 6rpx 18rpx; font-size: 34rpx; font-weight: 730; }
+.heading .num { font-size: 25rpx; font-weight: 470; color: var(--c-muted); margin-left: 16rpx; }
+.active { font-size: 26rpx; color: var(--c-accent); font-weight: 620; }
+.members { padding: 0 30rpx; margin-bottom: 0; }
+.member { padding: 24rpx 0; gap: var(--gap); }
+.member + .member { border-top: 1rpx solid var(--c-line); }
+.name { font-size: 31rpx; font-weight: 640; overflow-wrap: anywhere; }
+.applied { margin-top: 4rpx; }
+.problem { background: var(--c-red-soft); color: var(--c-red); border-radius: var(--radius-sm); padding: 20rpx 24rpx; font-size: 27rpx; gap: 16rpx; margin-bottom: var(--gap); }
+.actions .problem { margin: var(--gap) 0 0; }
+.problem text { margin-left: 14rpx; font-weight: 650; }
+.end { margin: 30rpx 0; text-align: center; }
+.poster-canvas, .palette { position: fixed; left: -3000rpx; top: 0; }
+.poster-canvas { width: 800rpx; height: 1100rpx; }
+.poster-ink { color: var(--c-poster-accent); }
+.poster-lighter { color: var(--c-poster-accent-light); }
+.poster-text { color: var(--c-poster-accent-ink); }
+.poster-quiet { color: var(--c-poster-accent-text); }
+.poster-lime { color: var(--c-poster-accent-trim); }
+.poster-white { color: var(--c-inverse); }

@@ -55,6 +55,75 @@ module.exports = async function agentFlow(t, { call, owner, session, customer, s
   const settle = (ids, token = boss.token, expected = 200) =>
     call("POST", "/admin/agent-earnings/settle", { ids, reason: "确认已线下转账" }, token, expected);
 
+  await t.test("邀请只读直属关系，退回后可按原邀请人再申请，邀请与商品分享互相隔离", async () => {
+    const invite = (token, params = {}, expected) => call("GET", "/agent/invite", params, token, expected);
+    const list = await invite(agent, { page: 1 });
+    assert.match(list.shareId, /^[A-Za-z0-9_-]{16}$/);
+    assert.match(list.inviteCode, /^[A-Z0-9]{8}$/);
+    assert.equal(list.total, 0);
+    assert.equal(list.active, 0);
+    assert.equal(list.members, undefined);
+    assert.deepEqual((await invite(agent)).members, []);
+    await invite(boss.token, {}, 403);
+    await invite(buyer.token, {}, 403);
+    await call("GET", "/shop/shares/" + list.shareId, {}, buyer.token, 404);
+    const link = "/agent/invitations/" + list.shareId;
+    await call("GET", link, {}, agent, 409);
+    await call("GET", link, {}, null, 401);
+    await call("GET", link, {}, boss.token, 403);
+    await call("GET", "/agent/invitations/bad", {}, buyer.token, 404);
+    const data = await call("GET", link, {}, buyer.token);
+    assert.deepEqual(data, { inviteCode: list.inviteCode });
+    const poster = await call("GET", "/agent/invite/poster", {}, agent);
+    assert.equal(list.posterAvailable, false);
+    assert.equal(poster.shareId, list.shareId);
+    assert.equal(poster.qrcodeStatus, "unconfigured");
+    assert.equal(poster.qrcode, null);
+    await call("GET", "/agent/invite/poster", {}, buyer.token, 403);
+
+    const friend = await session();
+    const other = await session();
+    const payload = { name: "代理申请人", region: "广东省 广州市 海珠区", phone: fixturePhone, agreed: true };
+    const apply = (token, extra, expected) => call("POST", "/agent/applications",
+      { ...payload, inviteCode: data.inviteCode.toLowerCase(), ...extra }, token, expected);
+    await apply(friend.token, { agreed: false }, 400);
+    await apply(friend.token, { inviteCode: "xx" }, 400);
+    assert.equal((await apply(friend.token)).status, "pending");
+    await apply(friend.token, {}, 409);
+    const review = async (applicant, approve) => {
+      const res = await call("GET", "/admin/agent-applications", {}, boss.token);
+      const application = res.list.find(a => a.id === applicant.user.id);
+      assert.equal(application.inviterId, customer.user.id);
+      await call("POST", "/admin/agent-applications/" + application.id + "/review", {
+        approve, remark: approve ? "申请资料已核实" : "请核对所在地区", version: application.version, markupMax: 88,
+      }, boss.token);
+    };
+    await review(friend, false);
+    const rejected = await call("GET", "/agent/me", {}, friend.token);
+    assert.equal(rejected.inviterCode, data.inviteCode);
+    await apply(friend.token, { region: "广东省 广州市 荔湾区" });
+    await review(friend, true);
+    const active = await invite(friend.token, { page: 1 });
+    assert.notEqual(active.shareId, list.shareId);
+    await apply(other.token);
+    await apply(buyer.token, { inviteCode: active.inviteCode });
+    const first = await invite(agent, { page: 1, pageSize: 1 });
+    const next = await invite(agent, { page: 2, pageSize: 1 });
+    assert.equal(first.total, 2);
+    assert.equal(first.active, 1);
+    assert.equal(first.list.length, 1);
+    assert.equal(next.list[0].status, "active");
+    assert.deepEqual(Object.keys(next.list[0]).sort(), ["appliedAt", "name", "status"]);
+    assert.ok(!JSON.stringify(next).includes(payload.name));
+    assert.equal((await invite(friend.token, { page: 1 })).total, 1);
+
+    const record = (await call("GET", "/admin/agents", { status: "active" }, boss.token)).list.find(a => a.id === friend.user.id);
+    await call("PATCH", "/admin/agents/" + record.id, { version: record.version, status: "disabled", reason: "核实停用邀请" }, boss.token);
+    await call("GET", "/agent/invitations/" + active.shareId, {}, other.token, 404);
+    await invite(friend.token, {}, 403);
+    await call("GET", "/agent/invite/poster", {}, friend.token, 403);
+  });
+
   await t.test("订单查询隔离代理，顾客取消、门店关单与到期释放，内部处理原因留在门店", async () => {
     await orderList({}, buyer.token, 403);
     await orderList({ orderId: "not-an-id" }, agent, 400);

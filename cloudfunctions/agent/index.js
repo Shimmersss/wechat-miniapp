@@ -10,6 +10,8 @@ const { resolveFiles, resolveThumbnails } = require("./shared/stock-files");
 const routes = [
   ["POST", "/agent/applications", "apply"],
   ["GET", "/agent/me", "me"],
+  ["GET", "/agent/invitations/:id", "invitation.resolve"],
+  ["GET", "/agent/invite/poster", "invite.poster"],
   ...["overview", "invite", "units", "orders", "commissions"].map((a) => [
     "GET",
     "/agent/" + a,
@@ -39,16 +41,7 @@ const routes = [
   ["GET", "/customer-requests/:id", "admin.request.get"],
   ["PATCH", "/customer-requests/:id/status", "admin.request.status"],
 ];
-const qrCache = new Map(),
-  qrPending = new Map();
-const code = require("./shared/wechat-code").wechatCode({
-  wx: {
-    appId: process.env.WX_APP_ID,
-    secret: process.env.WX_APP_SECRET,
-    envVersion: process.env.WX_CODE_ENV_VERSION || "release",
-    checkPath: process.env.WX_CODE_CHECK_PATH !== "false",
-  },
-});
+const poster = require("./poster-code");
 exports.main = require("./shared/startup-timing")(
   createHandler(
     routes.map(([method, path, a]) => [
@@ -72,6 +65,8 @@ exports.main = require("./shared/startup-timing")(
         const u = await currentUser(ctx);
         const limit = {
           apply: 10,
+          "invite.poster": 15,
+          "invitation.resolve": 30,
           "share.create": 30,
           "share.poster": 15,
           "order.create": 10,
@@ -86,6 +81,16 @@ exports.main = require("./shared/startup-timing")(
         )
           fail(429, "请求频繁，请稍后再试");
         const { d, p } = prepare(a, ctx.data, ctx.params, u, ctx.headers);
+        if (a === "invite" || a === "invite.poster" || a === "invitation.resolve") {
+          const result = await rpc("api_agent_invitation", {
+            p_user: u, p_action: a, p_data: a === "invitation.resolve" ? { id: p.id } : d,
+          });
+          if (a === "invitation.resolve") return { inviteCode: result.inviteCode };
+          if (a === "invite.poster") return poster.withCode(result, "packages/agent/apply/index");
+          const response = view(a, result, u, d);
+          if (ctx.data.page || ctx.data.pageSize) delete response.members;
+          return { ...response, posterAvailable: poster.configured() };
+        }
         if (a === "orders" || a === "commissions") {
           const result = await rpc("api_agent_activity", { p_user: u, p_action: a, p_query: d });
           return { ...view(a, result, u, d), counts: result.counts, serverTime: result.serverTime };
@@ -153,39 +158,8 @@ exports.main = require("./shared/startup-timing")(
                 )
                 .join("\n\n") + "\n" + withBrand("实拍一机一检"),
           };
-        if (a === "share.poster") {
-          if (!code.configured())
-            return {
-              ...v,
-              qrcode: null,
-              qrcodeStatus: "unconfigured",
-              message: "暂无法生成可扫码海报，请使用小程序卡片分享",
-            };
-          let qrcode = qrCache.get(v.shareId);
-          if (!qrcode) {
-            let pending = qrPending.get(v.shareId);
-            if (!pending) {
-              pending = code.generate({
-                shareId: v.shareId,
-                page:
-                  v.units.length === 1
-                    ? "packages/shop/product/index"
-                    : "packages/shop/collection/index",
-              });
-              qrPending.set(v.shareId, pending);
-            }
-            try {
-              qrcode = await pending;
-              if (qrCache.size >= 128)
-                qrCache.delete(qrCache.keys().next().value);
-              qrCache.set(v.shareId, qrcode);
-            } finally {
-              if (qrPending.get(v.shareId) === pending)
-                qrPending.delete(v.shareId);
-            }
-          }
-          return { ...v, qrcode, qrcodeStatus: "ready" };
-        }
+        if (a === "share.poster")
+          return poster.withCode(v, v.units.length === 1 ? "packages/shop/product/index" : "packages/shop/collection/index");
         return v;
       },
     ]),

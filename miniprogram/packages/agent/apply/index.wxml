@@ -1,32 +1,95 @@
 <theme-shell>
-<view class="container">
-  <view wx:if="{{error}}" class="notice error">{{error}}</view>
-  <view wx:if="{{me.status === 'pending'}}" class="card center">
-    <view class="h2">申请已提交</view>
-    <view class="small muted mt-sm">{{me.name}} · {{me.region}}{{me.inviterName ? ' · 邀请人 ' + me.inviterName : ''}}</view>
-    <view class="small muted mt">门店审核通过后会设定你的加价上限，届时可进入代理中心转发商品。</view>
+<view class="container apply">
+  <view wx:if="{{error}}" class="card problem" aria-role="alert">
+    <view class="h3">需要核对申请进度</view><view class="message">{{error}}</view>
+    <button class="btn btn-primary btn-block mt" bindtap="load" loading="{{loading}}">重新核对</button>
   </view>
-  <view wx:elif="{{me.status === 'active'}}" class="card center">
-    <view class="h2">你已经是{{brand.name}}代理</view>
-    <button class="btn btn-primary btn-block mt" bindtap="onCenter" loading="{{checkingAgent}}" disabled="{{checkingAgent}}">进入代理中心</button>
-  </view>
-  <view wx:elif="{{me.status === 'disabled'}}" class="card center"><view class="h2">代理资格已停用</view><view class="small muted mt">如有疑问请联系门店。</view></view>
-  <block wx:elif="{{!loading}}">
-    <view wx:if="{{me.status === 'rejected'}}" class="notice">上次申请未通过：{{me.reviewRemark}}。可修改资料后重新申请。</view>
-    <view class="card">
-      <view class="field" id="field-name"><view class="field-label required">姓名 / 昵称</view><input class="input" maxlength="50" value="{{form.name}}" data-field="name" bindinput="onInput" disabled="{{saving}}" /><view wx:if="{{errors.name}}" class="field-error">{{errors.name}}</view></view>
-      <view class="field" id="field-phone"><view class="field-label required">手机号</view><input class="input" type="number" maxlength="11" value="{{form.phone}}" data-field="phone" bindinput="onInput" disabled="{{saving}}" /><view wx:if="{{errors.phone}}" class="field-error">{{errors.phone}}</view></view>
-      <view class="field" id="field-region"><view class="field-label required">所在地区</view><picker mode="region" value="{{form.region}}" bindchange="onRegion" disabled="{{saving}}"><view class="picker">{{form.region.length ? form.region[0] + ' ' + form.region[1] + ' ' + form.region[2] : '选择省 / 市 / 区'}}</view></picker><view wx:if="{{errors.region}}" class="field-error">{{errors.region}}</view></view>
-      <view class="field"><view class="field-label">邀请码（选填）</view><input class="input" maxlength="8" value="{{form.inviteCode}}" data-field="inviteCode" bindinput="onInput" placeholder="由邀请你的代理提供" disabled="{{saving}}" /></view>
+  <view wx:elif="{{loading && !state}}" class="waiting">正在核对微信身份与申请进度…</view>
+  <block wx:elif="{{state}}">
+    <view wx:if="{{state.status !== 'staff' && state.status !== 'disabled'}}" class="steps">
+      <view wx:for="{{stages}}" wx:key="*this" class="step {{index <= stage ? 'reached' : ''}}">
+        <view class="number">
+          <image wx:if="{{index < stage}}" src="/assets/icons/ui-check{{dark ? '-on-light' : '-on'}}.svg" />
+          <text wx:else>{{index + 1}}</text>
+        </view>
+        <text>{{item}}</text>
+      </view>
     </view>
-    <section-card title="代理协议要点">
-      <view class="small rule">· 代理收益 = 你在总部代理底价上设置的加价，加价不能超过门店给定的固定金额上限。</view>
-      <view class="small rule">· 顾客通过你的链接下单后短时锁定设备，由门店确认收款成交；每成交一单记一笔收益。</view>
-      <view id="field-agreed" class="agree" bindtap="onAgree"><view class="check {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view><text class="small">我已阅读并同意以上代理协议</text></view>
-      <view wx:if="{{errors.agreed}}" class="field-error">{{errors.agreed}}</view>
-    </section-card>
-    <view class="footer-space"></view>
-    <view class="footer-bar"><button class="btn btn-primary" bindtap="onSubmit" loading="{{saving}}" disabled="{{saving}}">{{me.status === 'rejected' ? '重新提交申请' : '提交申请'}}</button></view>
+    <block wx:if="{{editable}}">
+      <view wx:if="{{state.status === 'rejected'}}" class="feedback">
+        <view class="h3">请补充申请资料</view><view class="message">{{state.note}}</view>
+      </view>
+      <view class="card form">
+        <view class="title">联系资料</view>
+        <view class="message muted">仅供门店核实申请和联系你</view>
+        <view class="field" id="field-name">
+          <view class="label">姓名或昵称</view>
+          <input class="entry" placeholder="怎么称呼你" placeholder-class="muted" maxlength="50" value="{{form.name}}" data-field="name" bindinput="onInput" disabled="{{saving || loading}}" />
+          <view wx:if="{{errors.name}}" class="field-error">{{errors.name}}</view>
+        </view>
+        <view class="field" id="field-phone">
+          <view class="label">手机号</view>
+          <input class="entry num" placeholder="11 位手机号" placeholder-class="muted" type="number" maxlength="11" value="{{form.phone}}" data-field="phone" bindinput="onInput" disabled="{{saving || loading}}" />
+          <view wx:if="{{errors.phone}}" class="field-error">{{errors.phone}}</view>
+        </view>
+        <view class="field" id="field-region">
+          <view class="label">所在地区</view>
+          <picker mode="region" value="{{form.region}}" bindchange="onRegion" disabled="{{saving || loading}}">
+            <view class="entry row">
+              <text class="flex-1 {{form.region.length ? '' : 'muted'}}">{{form.region.length ? form.region[0] + ' ' + form.region[1] + ' ' + form.region[2] : '选择省、市、区'}}</text>
+              <image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+            </view>
+          </picker>
+          <view wx:if="{{errors.region}}" class="field-error">{{errors.region}}</view>
+        </view>
+        <view class="field" id="field-inviteCode">
+          <view class="label row"><view>邀请码<text class="optional">选填</text></view><text class="linked" wx:if="{{linked}}">已从邀请卡填入</text></view>
+          <view wx:if="{{inviteError}}" class="feedback">
+            <view>{{inviteError}}</view>
+            <view class="invite-actions">
+              <view bindtap="load" aria-role="button">重新核对</view>
+              <view bindtap="onRemoveCode" aria-role="button">不使用此邀请</view>
+            </view>
+          </view>
+          <view wx:else class="entry row">
+            <input class="code flex-1" maxlength="8" value="{{form.inviteCode}}" data-field="inviteCode" bindinput="onInput" placeholder="8 位字母或数字" placeholder-class="muted" disabled="{{saving || loading}}" />
+            <view wx:if="{{form.inviteCode}}" class="clear" bindtap="onRemoveCode" aria-role="button" aria-label="清除邀请码"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+          </view>
+          <view wx:if="{{errors.inviteCode}}" class="field-error">{{errors.inviteCode}}</view>
+        </view>
+      </view>
+
+      <view class="card terms">
+        <view class="title">代理协议</view>
+        <view wx:for="{{terms}}" wx:key="title" class="term">
+          <view class="term-title">{{item.title}}</view>
+          <view class="term-text">{{item.text}}</view>
+        </view>
+        <view class="agree row-start" id="field-agreed" bindtap="onAgree" aria-role="checkbox" aria-checked="{{agreed}}">
+          <view class="tick {{agreed ? 'checked' : ''}}"><image wx:if="{{agreed}}" src="/assets/icons/ui-check{{dark ? '-on-light' : '-on'}}.svg" /></view>
+          <text class="flex-1">我已阅读并同意以上代理协议</text>
+        </view>
+        <view wx:if="{{errors.agreed}}" class="field-error">{{errors.agreed}}</view>
+      </view>
+      <view class="footer-space"></view>
+      <view wx:if="{{formError}}" class="form-error" aria-role="alert">{{formError}}</view>
+      <view class="footer-bar"><button class="btn btn-primary" bindtap="onSubmit" loading="{{saving || loading}}" disabled="{{saving || loading || inviteError}}">{{saving ? '正在提交' : loading ? '正在核对' : state.status === 'rejected' ? '重新提交申请' : '提交申请'}}</button></view>
+    </block>
+
+    <block wx:else>
+      <view class="card result">
+        <image class="badge" src="/assets/account/id-badge.svg" mode="aspectFit" aria-hidden="{{true}}" />
+        <view class="title">{{state.title}}</view>
+        <view class="result-note">{{state.note}}</view>
+        <button class="btn btn-primary btn-block" bindtap="onAction" loading="{{loading || checkingAgent}}" disabled="{{loading || checkingAgent}}">{{state.button}}</button>
+      </view>
+      <view class="card submitted" wx:if="{{details.length}}">
+        <view class="title">已提交资料</view>
+        <view class="detail row" wx:for="{{details}}" wx:key="label">
+          <text class="muted">{{item.label}}</text><text class="flex-1 num">{{item.value}}</text>
+        </view>
+      </view>
+    </block>
   </block>
 </view>
 </theme-shell>

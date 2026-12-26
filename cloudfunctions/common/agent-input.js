@@ -13,7 +13,9 @@ function prepare(a, input, params, user, headers) {
   const d = { ...input },
     p = { ...params };
   if (p.id) {
-    if (a.startsWith("share.") || a === "share.get") {
+    if (a === "invitation.resolve") {
+      if (!/^[A-Za-z0-9_-]{16}$/.test(p.id)) fail(404, "邀请已失效，请联系邀请人");
+    } else if (a.startsWith("share.")) {
       if (!/^[A-Za-z0-9_-]{16}$/.test(p.id)) fail(404, "分享不存在");
     } else p.id = uuid(p.id);
   }
@@ -21,6 +23,7 @@ function prepare(a, input, params, user, headers) {
     /\.list$/.test(a) ||
     [
       "units",
+      "invite",
       "orders",
       "commissions",
       "admin.orders",
@@ -50,6 +53,12 @@ function prepare(a, input, params, user, headers) {
     d.region = text(d.region, "所在地区", 100);
     d.inviteCode = text(d.inviteCode, "邀请码", 8, true).toUpperCase();
     if (!isPhone(d.phone)) fail(400, "请填写11位手机号");
+    if (d.inviteCode && !/^[A-Z0-9]{8}$/.test(d.inviteCode)) fail(400, "邀请码须为8位字母或数字");
+  }
+  if (a === "invite") {
+    allowed(["page", "pageSize"]);
+    if (d.pageSize > 100) fail(400, "每页最多100人");
+    if (!input.pageSize && !input.page) d.pageSize = 200;
   }
   if (a === "orders" || a === "commissions") {
     allowed(["page", "pageSize", "status", "orderId"]);

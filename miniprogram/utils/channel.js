@@ -6,6 +6,7 @@
  * 小程序码 scene 只有 32 字符，统一编码为 "s=<shareId>"。
  */
 const config = require('../config/index');
+const ROUTES = require('../constants/routes');
 
 const KEY = config.storageKeys.channel;
 
@@ -24,6 +25,8 @@ function parseScene(scene) {
 
 function captureFromLaunch(options) {
   if (!options) return;
+  // 代理申请页的 s 是邀请标识，不能覆盖或变成商品的价格渠道。
+  if ('/' + String(options.path || '').replace(/^\//, '') === ROUTES.AGENT_APPLY) return;
   const query = { ...(options.query || {}) };
   if (query.scene) Object.assign(query, parseScene(query.scene));
   if (!/^[A-Za-z0-9_-]{16}$/.test(query.s || '')) return;
