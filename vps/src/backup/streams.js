@@ -56,6 +56,23 @@ async function dump(target, snapshot, passphrase, filename) {
   });
 }
 
+// pg_restore 读完自定义格式的最后一项就可能退出，无需等输入端关闭。
+// 留住最后一块直至解密流正常结束，再随 EOF 一起交付，避免接收端提前关管道。
+// 不吞掉 EPIPE 或提前结束错误。解密失败时不把尾块送入恢复事务。
+function restoreTail(done) {
+  let last;
+  return new Transform({
+    transform(chunk, encoding, next) {
+      const previous = last;
+      last = chunk;
+      next(null, previous);
+    },
+    flush(next) {
+      done.then(() => next(null, last), next);
+    }
+  });
+}
+
 // 验证时只解密到 pg_restore 的离线解析器。恢复时使用已核实的同一个只读文件描述符。
 async function replay(file, passphrase, target) {
   const hash = createHash("sha256");
@@ -68,9 +85,9 @@ async function replay(file, passphrase, target) {
       target?.env, ["pipe", "ignore", "ignore"], jobs);
     return [
       pipeline(file.createReadStream({ start: 0, autoClose: false }), checksum, cipher.stdin),
-      pipeline(cipher.stdout, restore.stdin)
+      pipeline(cipher.stdout, restoreTail(cipher.done), restore.stdin)
     ];
   });
   return hash.digest("hex");
 }
-module.exports = { dump, replay };
+module.exports = { dump, replay, restoreTail };
