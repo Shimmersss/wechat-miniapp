@@ -52,4 +52,4 @@ if (require.main === module) {
     console.log(`${name}/shared ← ${sources.length + 1} 个文件`);
   }
 }
-module.exports = { syncShared };
+module.exports = { syncShared, sources };

@@ -8,6 +8,8 @@
   "scripts": {
     "build": "node src/build.js",
     "start": "node --env-file-if-exists=.env src/index.js",
+    "doctor": "node --env-file-if-exists=.env src/doctor.js",
+    "migrate:status": "node --env-file-if-exists=.env.migration src/migrate.js --status",
     "migrate": "node --env-file-if-exists=.env.migration src/migrate.js",
     "bootstrap": "node --env-file-if-exists=.env.migration src/bootstrap.js",
     "maintenance": "node --env-file-if-exists=.env src/maintenance.js",

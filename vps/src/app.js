@@ -3,21 +3,37 @@ const rateLimit = require("@fastify/rate-limit");
 const fs = require("node:fs/promises");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
-const { SHOP_BRANDS } = require("../../miniprogram/constants/shop-brands");
+const { runtimePath, routesFrom, verifyRelease, assets, assetNames } = require("./release");
+const { requireReady } = require("./readiness");
 const { MAX_BYTES } = require("./storage");
 
-const modules = require("./modules");
-const assetNames = new Set(SHOP_BRANDS.map(({ key }) => key + ".png"));
-const assets = path.resolve(__dirname, "../../design-demos/brand-icons/images");
 const envelope = (code, message) => ({ code, data: null, message });
 
-async function createApp({ pool, storage, https, logger = false }) {
+async function createApp({ pool, storage, https, logger = false, release = verifyRelease() }) {
+  const routes = routesFrom(runtimePath);
+  if (routes.size !== release.routes) throw Error("实际加载的业务路由与构建结果不符");
   const app = Fastify({
     https, logger, logController: new Fastify.LogController({ disableRequestLogging: true }),
-    genReqId: () => randomUUID(),
+    requestIdHeader: false, genReqId: () => randomUUID(),
+    requestTimeout: 120000, connectionTimeout: 120000,
     routerOptions: { maxParamLength: 1000 },
     trustProxy: process.env.TRUST_LOOPBACK_PROXY === "1" ? "loopback" : false,
   });
+  app.addHook("onRequest", async (request, reply) => {
+    reply.headers({
+      "X-Request-Id": request.id, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff"
+    });
+  });
+  if (logger) {
+    app.addHook("onResponse", async (request, reply) => {
+      const route = request.routeOptions.url || "unmatched";
+      if (reply.statusCode < 400 && ["/health", "/api/v1/health", "/live"].includes(route)) return;
+      request.log.info({
+        method: request.method, route, status: reply.statusCode, elapsedMs: Math.round(reply.elapsedTime)
+      }, "request");
+    });
+  }
   await app.register(rateLimit, { global: false });
   app.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_, bytes, done) => done(null, bytes));
   app.decorateRequest("media", null);
@@ -34,57 +50,50 @@ async function createApp({ pool, storage, https, logger = false }) {
 
   async function health(_, reply) {
     try {
-      const initialized = await pool.query("SELECT role_key FROM roles WHERE role_key = 'boss'");
-      if (!initialized.rowCount) return reply.code(503).send(envelope(503, "数据库尚未初始化"));
+      await requireReady(pool, release);
       return { code: 0, data: { status: "ready" }, message: "ok" };
     } catch {
-      return reply.code(503).send(envelope(503, "数据库暂不可用"));
+      return reply.code(503).header("Retry-After", "3").send(envelope(503, "服务暂未就绪"));
     }
   }
-  app.get("/health", health);
-  app.get("/api/v1/health", health);
+  const checks = { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } };
+  app.get("/live", async () => ({ code: 0, data: { status: "alive" }, message: "ok" }));
+  app.get("/health", checks, health);
+  app.get("/api/v1/health", checks, health);
 
-  const registered = new Set();
-  for (const name of modules) {
-    const { main: routes } = require("../.runtime/" + name);
-    for (const [method, endpoint, handler] of routes) {
-      const key = method + " " + endpoint;
-      if (registered.has(key)) continue;
-      registered.add(key);
-      const freshLogin = method === "POST" && ["/auth/wx-login", "/auth/staff-wechat-login"].includes(endpoint);
-      app.route({
-        method,
-        url: "/api/v1" + endpoint,
-        exposeHeadRoute: false,
-        config: { rateLimit: { max: name === "auth" ? 60 : 360, timeWindow: "1 minute" } },
-        async handler(request, reply) {
-          reply.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff");
-          let sessionRow = null;
-          if (!freshLogin && request.headers.authorization) {
-            const digest = tokenHash(request.headers);
-            if (!digest) fail(401, "请先登录");
-            try {
-              sessionRow = await rpc("api_http_session_user", { p_token_hash: digest });
-            } catch {
-              fail(503, "会话服务暂不可用");
-            }
-            if (!sessionRow?.user?.openid) fail(401, "请先登录");
+  for (const { method, endpoint, handler, name } of routes.values()) {
+    const freshLogin = method === "POST" && ["/auth/wx-login", "/auth/staff-wechat-login"].includes(endpoint);
+    app.route({
+      method,
+      url: "/api/v1" + endpoint,
+      exposeHeadRoute: false,
+      config: { rateLimit: { max: name === "auth" ? 60 : 360, timeWindow: "1 minute" } },
+      async handler(request, reply) {
+        let sessionRow = null;
+        if (!freshLogin && request.headers.authorization) {
+          const digest = tokenHash(request.headers);
+          if (!digest) fail(401, "请先登录");
+          try {
+            sessionRow = await rpc("api_http_session_user", { p_token_hash: digest });
+          } catch {
+            fail(503, "会话服务暂不可用");
           }
-          const data = method === "GET" ? request.query : request.body ?? {};
-          if (!data || typeof data !== "object" || Array.isArray(data)) fail(400, "请求参数无效");
-          const result = await handler({
-            openid: sessionRow?.user?.openid || "",
-            transport: "https",
-            sessionRow,
-            params: request.params,
-            data,
-            headers: request.headers,
-            requestId: request.id,
-          });
-          return { code: 0, data: result ?? null, message: "ok" };
-        },
-      });
-    }
+          if (!sessionRow?.user?.openid) fail(401, "请先登录");
+        }
+        const data = method === "GET" ? request.query : request.body ?? {};
+        if (!data || typeof data !== "object" || Array.isArray(data)) fail(400, "请求参数无效");
+        const result = await handler({
+          openid: sessionRow?.user?.openid || "",
+          transport: "https",
+          sessionRow,
+          params: request.params,
+          data,
+          headers: request.headers,
+          requestId: request.id,
+        });
+        return { code: 0, data: result ?? null, message: "ok" };
+      },
+    });
   }
 
   for (const method of ["PUT", "GET", "HEAD"]) {

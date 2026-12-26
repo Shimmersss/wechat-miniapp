@@ -11,9 +11,9 @@ VPS 项目复用仓库中的共享业务代码和追加迁移。小程序通过�
 1. 建立独立 PostgreSQL 实例或选用专属于本项目的实例。监听本机，数据库用户用 SCRAM 密码。用 PostgreSQL 管理员执行 `psql -v ON_ERROR_STOP=1 -f vps/sql/init-roles.sql`。在 `psql` 中用 `\password erp_migration` 和 `\password erp_app` 设置不同口令。
 2. 复制 [迁移模板](.env.migration.example) 到 `vps/.env.migration`，填写迁移连接并设为仅管理员可读。执行 `npm --prefix vps ci --omit=dev`、`npm --prefix vps run build`、`npm --prefix vps run migrate`。迁移由独立用户执行，记录脚本摘要，补齐默认员工角色且保留已经调整过的权限。
 3. 按下文导入公开 TAC 目录。员工绑定、供应商、库存等按新库初始化流程建立。
-4. 从 [API 配置模板](.env.example) 创建 `vps/.env`，填写运行账号、自有 HTTPS 域名、微信 AppID 和 AppSecret。分别生成媒体签名、维护与访客去标识化密钥。直接运行可用 `npm --prefix vps start`。使用 systemd 时参考 [服务配置](deploy/erp-api.service)，将相同配置保存到权限为 `0600` 的 `/etc/erp/api.env`。按实际仓库和 Node 路径修改 unit 文件。
+4. 从 [API 配置模板](.env.example) 创建 `vps/.env`，填写运行账号、自有 HTTPS 域名、微信 AppID 和 AppSecret。分别生成媒体签名、维护与访客去标识化密钥。先执行 `npm --prefix vps run doctor -- --strict`，直接运行可用 `npm --prefix vps start`。使用 systemd 时参考 [服务配置](deploy/erp-api.service)，将相同配置保存到权限为 `0600` 的 `/etc/erp/api.env`。按实际仓库和 Node 路径修改 unit 文件。
 5. 用 [Caddyfile](deploy/Caddyfile) 配置 HTTPS 反向代理。将域名指向 VPS，开放 80/443，API 和数据库继续监听本机。确认 `curl -fsS https://你的域名/api/v1/health` 返回 `code: 0`。
-6. 在小程序项目目录执行 `node scripts/configure-vps.js https://你的域名`，通过 `./scripts/appid.sh` 设置本机 AppID。在微信公众平台核对 [request 与 downloadFile 合法域名](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)，开发者工具导入仓库根目录。小程序包里的 VPS 配置只包含公开地址。
+6. 在小程序项目目录执行 `node scripts/configure-vps.js https://你的域名`，通过 `./scripts/appid.sh` 设置本机 AppID。在微信公众平台核对 [request、uploadFile 与 downloadFile 合法域名](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)，开发者工具导入仓库根目录。小程序包里的 VPS 配置只包含公开地址。
 7. 需要显示品牌时，执行 `node scripts/configure-brand.js <品牌名> [--slogan 口号]` 生成小程序品牌配置，并在 `vps/.env` 填写 `BRAND_NAME`；不配置则显示中性名称「数码门店」。
 8. 员工登录页先使用微信登录，取得本人绑定编号。管理员执行 `npm --prefix vps run bootstrap -- <本人绑定编号> <姓名>` 初始化首位老板。再次登录即可进入工作台。后续员工走「员工管理」绑定。
 
@@ -32,6 +32,26 @@ npm --prefix vps run import:tac -- "$PWD/.local/tac/tac_full.csv"
 ```
 
 原始公开目录的来源、许可、数值限制与人工映射流程见 [IMEI TAC 文档](../docs/IMEI-TAC-LOOKUP.md)。
+
+## 构建、迁移与健康检查
+
+每次升级先在独立发布目录准备好完整源码和依赖，记录上一个可用版本，确认备份可恢复。构建账号与运行账号应相同或确保运行账号有权访问构建目录。应用、迁移、备份的凭据分别保存，权限设为 `0600`。
+
+```sh
+npm --prefix vps ci --omit=dev
+npm --prefix vps run build
+npm --prefix vps run migrate:status
+# 核对待应用脚本，安排维护窗口后再执行写入命令
+npm --prefix vps run migrate
+npm --prefix vps run doctor -- --strict
+```
+
+- `build` 先在同一磁盘的候选目录加载处理器，核对路由、插画、源码和生成文件摘要，再替换 `.runtime/`。构建或切换失败会保留原目录。进程异常终止后若发现 `.runtime-build-lock` 或 `.runtime-previous`，先确认没有活跃构建。保留上版文件，以干净发布目录重新构建和检查，避免手动拼接版本。运行和维护任务都校验构建清单。
+- `migrate:status` 只查询，退出码 0 表示版本一致，2 表示有待执行迁移，1 表示连接异常或存在历史缺口、内容变化、未知版本。迁移账号必须为独立的非管理员库所有者，应用账号只通过只读函数获取版本和摘要。共享业务迁移与 `vps/sql/migrations/` 运维迁移按文件名前 14 位排序，已执行的脚本禁止改写。
+- `doctor` 不启动监听，不写业务数据，不调用外部服务。检查运行配置、证书可读性及匹配、构建文件、路由注册、数据库授权、迁移摘要和人员角色。开发联调可省略 `--strict`。发布检查还要求生产模式、微信凭据和正式小程序码配置。它不能验证凭据有效性、合法域名、反向代理和真机扫码，仍需独立验收。
+- `HOST` 只允许回环地址，生产数据库也使用本机回环连接。三把用途不同的密钥各至少 32 字节，生产环境必须分别设置。数据库连接 URL 只允许 SSL 相关查询参数，角色由服务端固定。使用 systemd 时，请用与服务相同的环境变量检查，避免从其他目录误读配置。
+- 切换后重启 API，验证 `/live` 返回 `alive`，`/health` 与 `/api/v1/health` 返回 `ready`。前者只检测进程，后两者数据库检查异常或迁移持锁时返回 503。健康检查失败时应在反向代理暂停分流，普通接口不会自动停止旧进程。SIGTERM 后先等请求完成，超过 30 秒关闭剩余连接。
+- API 回复包含 `X-Request-Id`。服务日志用相同编号、路由模板、状态码和耗时排查故障。勿在反向代理记录签名地址或原始查询参数。回退应用前也要核对迁移摘要。旧版无法识别新迁移时，保留数据核实并向前修复，或在独立库恢复验证后再安排切换，禁止删除迁移记录骗过检查。
 
 ## 图片与视频下载
 

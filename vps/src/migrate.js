@@ -1,37 +1,40 @@
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const { createHash } = require("node:crypto");
 const { createPool } = require("./db");
+const { migrations, compareHistory } = require("./schema");
 const { STAFF_ROLES, ROLE_LABELS, ROLE_PERMISSIONS, defaultVisibleFields } = require("../../miniprogram/constants/roles");
 
-const root = path.resolve(__dirname, "../..");
-const migrations = path.join(root, "cloudbase/migrations");
+async function readStatus(client, entries = migrations()) {
+  const { rows: [row] } = await client.query("SELECT to_regclass('vps_meta.schema_migrations') IS NOT NULL AS present");
+  const applied = row.present ? await client.query("SELECT version, sha256 FROM vps_meta.schema_migrations") : { rows: [] };
+  return compareHistory(entries, applied.rows);
+}
+
+async function checkOwner(client) {
+  const { rows: [row] } = await client.query(`
+    SELECT current_user=session_user AND db.datdba=r.oid AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb
+      OR r.rolbypassrls OR r.rolreplication) AND NOT pg_has_role(r.oid,'service_role','MEMBER') AS ok
+    FROM pg_roles r CROSS JOIN pg_database db WHERE db.datname=current_database() AND r.rolname=session_user
+  `);
+  if (!row?.ok) throw Error("迁移必须使用独立、非管理员的数据库所有者账号");
+}
 
 async function migrate(pool) {
+  const entries = migrations();
   const client = await pool.connect();
   try {
+    await checkOwner(client);
     await client.query("SELECT pg_advisory_lock(hashtext('erp-vps-schema'))");
+    const status = await readStatus(client, entries);
+    if (!status.compatible)
+      throw Error("迁移记录有未知版本、缺口或已应用内容被修改，请检查 migrate:status");
+    const pending = new Set(status.pending);
     await client.query("CREATE SCHEMA IF NOT EXISTS vps_meta");
     await client.query(`
       CREATE TABLE IF NOT EXISTS vps_meta.schema_migrations (
         version text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now()
       )
     `);
-    const files = await fs.readdir(migrations);
-    const ordered = [
-      ["00000000000000_storage.sql", path.join(root, "vps/sql/storage.sql")],
-      ...files.filter((name) => /^\d{14}_.+\.sql$/.test(name)).sort()
-        .map((name) => [name, path.join(migrations, name)]),
-    ];
-    const applied = await client.query("SELECT version, sha256 FROM vps_meta.schema_migrations");
-    const history = new Map(applied.rows.map(({ version, sha256 }) => [version, sha256]));
-    for (const [version, file] of ordered) {
-      const sql = await fs.readFile(file, "utf8");
-      const sha256 = createHash("sha256").update(sql).digest("hex");
-      if (history.has(version)) {
-        if (history.get(version) !== sha256) throw new Error(`已应用迁移内容发生变化：${version}`);
-        continue;
-      }
+    for (const { version, sql, sha256 } of entries) {
+      if (!pending.has(version)) continue;
       await client.query("BEGIN");
       try {
         await client.query(sql);
@@ -40,7 +43,7 @@ async function migrate(pool) {
         console.log(`已应用 ${version}`);
       } catch (error) {
         await client.query("ROLLBACK");
-        throw new Error(`${version}: ${error.message}`, { cause: error });
+        throw new Error(`${version} 执行失败（${error.code || "SQL"}）`, { cause: error });
       }
     }
     await client.query(`
@@ -64,7 +67,12 @@ if (require.main === module) {
   (async () => {
     const pool = createPool(process.env.MIGRATION_DATABASE_URL);
     try {
-      await migrate(pool);
+      const args = process.argv.slice(2);
+      if (!args.length) return await migrate(pool);
+      if (args.length !== 1 || args[0] !== "--status") throw Error("仅支持 --status 或不带参数执行迁移");
+      const status = await readStatus(pool);
+      console.log(JSON.stringify(status, null, 2));
+      if (!status.current) process.exitCode = status.compatible ? 2 : 1;
     } finally {
       await pool.end();
     }
@@ -73,4 +81,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { migrate };
+module.exports = { migrate, readStatus, checkOwner };

@@ -24,6 +24,11 @@ function testUrl(name) {
 }
 
 test("VPS 网关与 PostgreSQL 集成", async (t) => {
+  // 测试进程不继承正式微信、代理和 TLS 配置，所有网络只在隔离库和回环地址上验证。
+  for (const name of ["WX_APP_ID", "WX_APP_SECRET", "WX_CODE_CHECK_PATH", "WX_CODE_ENV_VERSION", "TLS_CERT_FILE",
+    "TLS_KEY_FILE", "HOST", "PORT", "TRUST_LOOPBACK_PROXY", "SESSION_HOURS", "AGENT_LOCK_MINUTES", "SHARE_HOURS"])
+    delete process.env[name];
+  process.env.NODE_ENV = "test";
   process.env.DATABASE_URL = testUrl("TEST_DATABASE_URL");
   process.env.PUBLIC_ORIGIN = origin;
   process.env.MEDIA_SIGNING_KEY = sha(randomUUID());
@@ -51,6 +56,8 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     global.fetch = originalFetch;
     assert.deepEqual(outbound, [], "业务路径须由 VPS 独立处理");
   });
+
+  await require("./readiness")(t, { owner, pool, app, storage });
 
   const headers = (token) => token ? { Authorization: "Bearer " + token } : {};
   async function call(method, path, data = {}, token, expected = 200, extraHeaders = {}) {

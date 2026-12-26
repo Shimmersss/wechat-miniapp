@@ -1,7 +1,8 @@
 const { Pool } = require("pg");
+const { databaseUrl } = require("./config");
 
 function createPool(connectionString, runtime = false) {
-  if (!connectionString) throw new Error("未配置 PostgreSQL 连接");
+  databaseUrl(connectionString, runtime ? "DATABASE_URL" : "MIGRATION_DATABASE_URL");
   return new Pool({
     connectionString,
     application_name: runtime ? "erp-api" : "erp-migration",
