@@ -3,6 +3,7 @@ const api = require('../../api/index');
 const { brandAssetsBaseUrl, brandTitle } = require('../../config/index');
 const { titleLayout } = require('../../utils/window');
 const live = require('../../utils/shop-live');
+const posters = require('../../utils/home-poster');
 const selection = require('../../utils/shop-selection');
 const events = require('../../utils/events');
 const { snapshot, save } = require('../../utils/shop-snapshot');
@@ -22,11 +23,11 @@ function highlights(units) {
 }
 
 createPage({
-  ...selection.methods,
+  ...selection.methods,...posters.methods,
   data: {
     ...selection.defaults,
     titleTop: 44, titleHeight: 46, titleRight: 108, titleBottom: 90,
-    homeBlocks: [], homeSlide: 0, homePosterHeight: 304, homeImageWidths: {},
+    homeBlocks: [], homeSlide: 0, readingBanner:null, posterExpanded:false,
     spotlight: [], spotlightIndex: 0, tilePage: 0, tilePages: brandTiles(brandAssetsBaseUrl),
     brandImagesReady: {}, filters: EMPTY_FILTERS, filterRaised: false, filtered: false,
     list: [], page: 1, total: null, hasMore: false, loading: true, error: '', filterVisible: false
@@ -34,7 +35,7 @@ createPage({
   onLoad() {
     selection.attach(this);
     this._context = channel.getHeaderValue();
-    this.setData({ ...titleLayout(), homeBlocks: this._context ? [] : snapshot('banners') || [] });
+    this.setData({ ...titleLayout(), homeBlocks: this._context ? [] : posters.current(snapshot('banners')) });
     const invalidate = () => {
       this._dirty = true;
       save('banners', null);
@@ -58,18 +59,25 @@ createPage({
     const source = channel.getHeaderValue();
     if (source !== this._context) {
       this._context = source;
+      clearTimeout(this._expiry);
+      this.onCloseBanner();
       this.setData({ filters: EMPTY_FILTERS, homeBlocks: [], homeSlide: 0, spotlight: [], list: [], total: null });
       return this.refresh();
     }
+    if (this.data.homeBlocks.length) this.refreshBanners(this.data.homeBlocks);
     if (this._dirty || this._returning) return this.refresh(true);
   },
   onHide() {
+    clearTimeout(this._expiry);
+    this.onCloseBanner();
     live.hide(this);
     this._visible = false;
     this._returning = true;
     this.selectComponent('#filter')?.close();
   },
   onUnload() {
+    clearTimeout(this._expiry);
+    this._visible=false;
     live.hide(this);
     selection.detach(this);
     this._offShop?.();
@@ -83,25 +91,49 @@ createPage({
     return this.loadUnits(true, keepPosition === true);
   },
   onReachBottom() { if (this.data.hasMore && !this.data.error && !this.data.filterVisible) this.loadUnits(false); },
-  applyBanners(blocks) {
-    const homeBlocks = Array.isArray(blocks) ? blocks : [];
-    save('banners', homeBlocks);
-    this.setData({ homeBlocks, homeSlide: Math.min(this.data.homeSlide, Math.max(0, homeBlocks.length - 1)) });
+  applyBanners(blocks,now) {
+    this._posterClock=Number.isFinite(now)?now-Date.now():0;
+    const source=Array.isArray(blocks)?blocks:[];
+    // 定时海报只在当前联网会话内展示，避免下次启动先看到过期内容。
+    save('banners',source.filter(item=>!item.startAt && !item.endAt));
+    this.refreshBanners(source);
   },
-  onHomeSlide(e) { this.setData({ homeSlide: e.detail.current }); },
+  refreshBanners(rows) {
+    const now=Date.now()+(this._posterClock || 0);
+    const homeBlocks=posters.current(rows,now);
+    const {homeSlide,homeBlocks:old,readingBanner}=this.data;
+    const index=homeBlocks.findIndex(b=>b.id===old[homeSlide]?.id);
+    if (readingBanner && !homeBlocks.some(b=>b.id===readingBanner.id && b.body===readingBanner.body && b.title===readingBanner.title && b.keyword===readingBanner.keyword))
+      this.onCloseBanner();
+    this.setData({homeBlocks,homeSlide:index>=0?index:Math.min(homeSlide,Math.max(homeBlocks.length-1,0))});
+    clearTimeout(this._expiry);
+    const end=Math.min(...homeBlocks.filter(b=>b.endAt).map(b=>Date.parse(b.endAt+':00+08:00')));
+    if (Number.isFinite(end) && this._visible && !this._context)
+      this._expiry=setTimeout(()=>this.refreshBanners(this.data.homeBlocks),Math.min(2147483647,Math.max(30,end-now)));
+  },
+  bannerAvailable(item) {
+    if (this._context || channel.getHeaderValue()) return false;
+    if (posters.stateAt(item,posters.minute(Date.now()+(this._posterClock || 0)))==='visible') return true;
+    this.refreshBanners(this.data.homeBlocks);
+    return false;
+  },
+  onHomeSlide(e) { this.setData({homeSlide:e.detail.current}); },
+  onExpandPosters() { this.setData({posterExpanded:!this.data.posterExpanded}); },
   onSpotlight(e) { this.setData({ spotlightIndex: e.detail.current }); },
-  onHomeImageLoad(e) {
-    const { file } = e.currentTarget.dataset;
-    const { width, height } = e.detail;
-    const ratio = width / height;
-    if (!file || !Number.isFinite(ratio) || ratio <= 0) return;
-    const displayWidth = Math.max(1, Math.floor(this.data.homePosterHeight * ratio));
-    if (this.data.homeImageWidths[file] === displayWidth) return;
-    this.setData({ homeImageWidths: { ...this.data.homeImageWidths, [file]: displayWidth } });
-  },
-  onBlockImage(e) {
-    const urls = this.data.homeBlocks.filter(b => b.type === 'image' && b.imageUrl).map(b => b.imageUrl);
-    if (urls.length) wx.previewImage({ current: e.currentTarget.dataset.url, urls });
+  async onBannerError(e) {
+    const {id,url}=e.currentTarget.dataset;
+    const rev=this._units;
+    const current=()=>this._visible && !this._context && rev===this._units && this.data.homeBlocks.some(b=>b.id===id && b.imageUrl===url);
+    if (!current()) return;
+    this._retries=this._retries || new Map();
+    if (Date.now()-(this._retries.get(id) || 0)>60000) {
+      this._retries.set(id,Date.now());
+      try {
+        const r=await api.shop.home({blocksOnly:true});
+        if (current() && r.blocks?.some(b=>b.id===id && b.imageUrl!==url)) return this.applyBanners(r.blocks,r.homeNow);
+      } catch (_) { /* 图片无法续签时，继续展示其他海报和在售设备。 */ }
+    }
+    if (current()) this.applyBanners(this.data.homeBlocks.filter(b=>b.id!==id),Date.now()+(this._posterClock || 0));
   },
   async loadUnits(reset, keepPosition = false) {
     if (this.data.loading && !reset) return;
@@ -129,8 +161,8 @@ createPage({
       });
       if (includeHome) {
         try {
-          const blocks = r.blocks || (await api.shop.home({ blocksOnly: true })).blocks;
-          if (revision === this._units) this.applyBanners(blocks);
+          const response=r.blocks ? r : await api.shop.home({ blocksOnly:true });
+          if (revision === this._units) this.applyBanners(response.blocks,response.homeNow);
         } catch (_) { if (revision === this._units) this.applyBanners([]); }
       }
     } catch (e) {

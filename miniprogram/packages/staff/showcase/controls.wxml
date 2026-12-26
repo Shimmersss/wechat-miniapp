@@ -1,0 +1,104 @@
+<template name="store-status">
+  <view wx:if="{{!allowed}}" class="pub-empty">仅老板账号可编辑商城</view>
+  <view wx:elif="{{pending || pendingIssue}}" class="pub-card pub-pending">
+    <view class="pub-title">确认发布结果</view>
+    <view wx:if="{{pending}}" class="pub-sub">{{pending.time}} 的发布还没有收到回执。核对只查询原提交。</view>
+    <view class="pub-alert" wx:if="{{pendingIssue}}">{{pendingIssue}}</view>
+    <button wx:if="{{pending}}" class="btn btn-primary btn-block" disabled="{{saving}}" bindtap="onResolve">{{saving?'正在核对':'核对原提交'}}</button>
+    <button wx:else class="btn btn-primary btn-block" bindtap="onRefresh">重新读取</button>
+  </view>
+  <view wx:elif="{{loading}}" class="pub-empty">正在读取线上版本</view>
+  <view wx:elif="{{!ready}}" class="pub-empty">
+    <view>{{error || '暂时无法读取线上版本'}}</view>
+    <button class="btn btn-sm btn-line" bindtap="onRefresh">重新加载</button>
+  </view>
+</template>
+
+<template name="store-heading">
+  <view class="pub-heading">
+    <view class="pub-fill">
+      <view class="pub-cap">{{dirty?'正在编辑':'线上版本'}}<text wx:if="{{version}}"> · V{{version}}</text></view>
+      <view class="pub-title">{{title}}</view>
+    </view>
+    <view class="pub-link pub-history" role="button" bindtap="onHistory">发布记录<image src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/></view>
+  </view>
+  <view wx:if="{{draftTime}}" class="pub-draft">
+    <view class="pub-fill">本机草稿 · {{draftTime}}</view>
+    <text class="pub-link" role="button" bindtap="onResumeDraft">载入</text>
+    <text class="pub-link pub-muted" role="button" bindtap="onClearDraft">删除</text>
+  </view>
+  <view wx:if="{{notice}}" class="pub-msg">{{notice}}</view>
+  <view wx:if="{{error || stale}}" class="pub-alert">
+    <view>{{error || '请先与最新版本核对。'}}</view>
+    <view class="pub-link" wx:if="{{stale}}" bindtap="onRefresh" role="button">读取新版本并合并</view>
+  </view>
+</template>
+
+<template name="store-screens">
+  <block wx:if="{{screen==='history'}}">
+    <view class="pub-heading">
+      <view class="pub-fill">
+        <view class="pub-cap">{{title}}</view>
+        <view class="pub-title">发布记录</view>
+      </view>
+      <view wx:if="{{canAudit}}" class="pub-link" role="button" bindtap="onAudit">操作日志</view>
+    </view>
+    <view class="pub-sub">载入旧版可以撤销，重新发布后顾客才会看到。</view>
+    <view class="pub-card pub-versions" wx:if="{{history.length}}">
+      <view wx:for="{{history}}" wx:key="version" class="pub-version">
+        <view class="pub-fill">
+          <view class="pub-key">V{{item.version}}<text wx:if="{{item.version===version}}" class="pub-tag">当前版本</text></view>
+          <view class="pub-note" wx:if="{{section==='home'}}">{{item.count}} 张海报 · {{item.enabled}} 张启用</view>
+          <view class="pub-note" wx:else>{{item.enabled}} 条规则启用 · {{item.pins}} 台置顶</view>
+          <view class="pub-sub">{{item.time}}<text wx:if="{{item.operator}}"> · {{item.operator}}</text></view>
+        </view>
+        <button class="btn btn-sm btn-soft" data-version="{{item.version}}" disabled="{{busy}}" bindtap="onRestore">载入</button>
+      </view>
+    </view>
+    <view wx:if="{{error}}" class="pub-alert">{{error}}</view>
+    <view wx:if="{{historyMore || error || busy}}" class="pub-empty pub-link" bindtap="onMore">{{busy?'读取中':error?'重试':'加载更多'}}</view>
+    <view wx:elif="{{!history.length}}" class="pub-empty">还没有发布记录</view>
+  </block>
+  <block wx:elif="{{screen==='conflict'}}">
+    <view class="pub-heading">
+      <view class="pub-fill">
+        <view class="pub-cap">{{title}} · {{unresolved?'还有 '+unresolved+' 项待选择':'已完成选择'}}</view>
+        <view class="pub-title">两边都改过的内容</view>
+      </view>
+    </view>
+    <view class="pub-sub">逐项选择要保留的版本，其他改动会自动合并。</view>
+    <view class="pub-card pub-diff" wx:for="{{conflicts}}" wx:key="id">
+      <view class="pub-key">{{item.label}}</view>
+      <view class="pub-option {{item.choice==='local'?'picked':''}}" role="button" data-id="{{item.id}}" data-choice="local" bindtap="onChoice">
+        <view class="pub-option-title">本机编辑<text wx:if="{{item.choice==='local'}}">已选</text></view>
+        <view>{{item.local}}</view>
+      </view>
+      <view class="pub-option {{item.choice==='remote'?'picked':''}}" role="button" data-id="{{item.id}}" data-choice="remote" bindtap="onChoice">
+        <view class="pub-option-title">线上版本<text wx:if="{{item.choice==='remote'}}">已选</text></view>
+        <view>{{item.remote}}</view>
+      </view>
+    </view>
+  </block>
+</template>
+
+<template name="store-footer">
+  <view class="footer-space"/>
+  <view class="footer-bar pub-foot" wx:if="{{screen==='work'}}">
+    <view class="pub-tools">
+      <view class="pub-tool {{canUndo?'':'off'}}" role="button" aria-disabled="{{!canUndo}}" bindtap="onUndo">
+        <image src="../showcase/undo{{dark?'-light':''}}.svg" aria-hidden="true"/>撤销
+      </view>
+      <view class="pub-tool {{canRedo?'':'off'}}" role="button" aria-disabled="{{!canRedo}}" bindtap="onRedo">
+        <image class="pub-redo" src="../showcase/undo{{dark?'-light':''}}.svg" aria-hidden="true"/>重做
+      </view>
+    </view>
+    <button class="btn btn-soft" disabled="{{busy || !dirty}}" bindtap="onSaveDraft">存草稿</button>
+    <button class="btn btn-primary" wx:if="{{stale}}" disabled="{{busy}}" bindtap="onRefresh">核对改动</button>
+    <button class="btn btn-primary" wx:else disabled="{{busy || !dirty}}" bindtap="onPreview">{{busy?'正在核对':dirty?'预览发布':'已同步'}}</button>
+  </view>
+  <view class="footer-bar pub-foot" wx:else>
+    <button class="btn btn-soft" disabled="{{busy}}" bindtap="onBack">返回编辑</button>
+    <button wx:if="{{screen==='review'}}" class="btn btn-primary" disabled="{{busy || stale || imageError}}" bindtap="onPublish">{{saving?'发布中':'确认发布'}}</button>
+    <button wx:if="{{screen==='conflict'}}" class="btn btn-primary" disabled="{{unresolved || busy}}" bindtap="onCombine">合并选择</button>
+  </view>
+</template>

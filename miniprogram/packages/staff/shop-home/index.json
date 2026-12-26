@@ -1,1 +1,5 @@
-{ "navigationBarTitleText": "首页海报" }
+{
+  "navigationBarTitleText": "首页海报",
+  "enablePullDownRefresh": true,
+  "usingComponents": { "theme-switch": "/components/theme-switch/index" }
+}

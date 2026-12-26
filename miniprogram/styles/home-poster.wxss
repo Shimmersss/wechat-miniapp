@@ -1,0 +1,51 @@
+/* 编辑预览和普通商城共用。海报保留创作时的印刷配色。 */
+.h-banner { box-sizing: border-box; position: relative; height: 304rpx; overflow: hidden; border-radius: var(--radius-lg); }
+.h-copy {
+  --paper-title: var(--c-poster-paper-ink);
+  --paper-text: var(--c-poster-paper-text);
+  --paper-pill: var(--c-poster-paper-ink);
+  --paper-link: var(--c-inverse);
+  display: flex; align-items: center;
+  background: radial-gradient(ellipse at 100% 0%,var(--c-poster-paper-light),transparent 75%),var(--c-poster-paper);
+}
+.h-copy.accent {
+  --paper-title: var(--c-poster-accent-ink);
+  --paper-text: var(--c-poster-accent-text);
+  --paper-pill: var(--c-lime);
+  --paper-link: var(--c-on-lime);
+  background: linear-gradient(125deg,var(--c-poster-accent) 18%,var(--c-poster-accent-light));
+}
+.h-copy.ink {
+  --paper-title: var(--art-mist-title);
+  --paper-text: var(--art-mist-body);
+  --paper-pill: var(--c-inverse);
+  --paper-link: var(--art-mist-accent);
+  background: linear-gradient(125deg,var(--art-mist),var(--art-mist-end));
+}
+.h-art { position: absolute; width: 37%; height: 100%; right: 1%; top: 0; pointer-events: none; }
+.h-words { position: relative; padding-left: 30rpx; width: 57%; min-width: 0; }
+.h-head,.h-body,.h-caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; overflow: hidden; }
+.h-head { font-size: 42rpx; line-height: 52rpx; font-weight: 740; color: var(--paper-title); margin-bottom: 10rpx; letter-spacing: -.6rpx; }
+.h-head.compact { font-size: 35rpx; line-height: 44rpx; }
+.h-copy.plain .h-head { font-family: 'Songti SC','STSong',serif; font-weight: 800; }
+.h-body { font-size: 27rpx; color: var(--paper-text); line-height: 39rpx; }
+.h-body.lead { font-size: 33rpx; font-weight: 640; -webkit-line-clamp: 3; line-height: 46rpx; color: var(--paper-title); }
+.h-actions,.h-link,.h-more,.h-media-row { display: flex; align-items: center; gap: 14rpx; }
+.h-actions { margin-top: 16rpx; }
+.h-link,.h-more { font-size: 24rpx; font-weight: 640; flex-shrink: 0; height: 56rpx; color: var(--paper-title); }
+.h-link { background: var(--paper-pill); color: var(--paper-link); border-radius: var(--radius-pill); padding: 0 19rpx; gap: 8rpx; }
+.h-arrow { width: 28rpx; height: 28rpx; }
+.h-image { display: flex; flex-direction: column; background: var(--c-surface); }
+.h-img { width: 100%; display: block; height: 0; flex: 1; min-height: 0; }
+.h-media-row { padding: 12rpx 18rpx 14rpx 24rpx; }
+.h-media-row .h-link { background: var(--c-poster-accent); color: var(--c-inverse); }
+.h-caption { flex: 1; min-width: 0; font-size: 26rpx; line-height: 36rpx; color: var(--c-ink); }
+.h-veil { position: fixed; z-index: 120; inset: 0; background: var(--c-mask); }
+.h-letter { position: fixed; z-index: 121; left: 0; right: 0; bottom: 0; padding: 32rpx var(--gutter) calc(42rpx + env(safe-area-inset-bottom)); background: var(--c-sheet-bg); color: var(--c-ink); border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+.h-letter-title { display: flex; align-items: flex-start; gap: 24rpx; font-weight: 700; font-size: 36rpx; line-height: 1.45; }
+.h-letter-title text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.h-x { padding: 8rpx; }
+.h-x image { display: block; height: 42rpx; width: 42rpx; }
+.h-paper { margin-top: 20rpx; max-height: 48vh; }
+.h-prose { display: block; font-size: 30rpx; line-height: 1.74; white-space: pre-wrap; word-break: break-all; color: var(--c-ink-2); }
+.h-letter-go { margin-top: 28rpx; text-align: center; font-size: 28rpx; font-weight: 620; padding: 22rpx; border-radius: var(--radius); background: var(--c-accent-soft); color: var(--c-accent); overflow-wrap: anywhere; }

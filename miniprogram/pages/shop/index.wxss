@@ -1,4 +1,5 @@
 @import "../../styles/shop-list.wxss";
+@import "../../styles/home-poster.wxss";
 /* 自定义标题与搜索固定在同一层，筛选条单独吸顶。 */
 .home { --search-h: 106rpx; padding-top: calc(var(--top-space) + var(--search-h)); }
 .mast { position: fixed; top: 0; left: 0; right: 0; padding: 0 var(--gutter); z-index: 30; background: var(--c-bg); }
@@ -52,100 +53,8 @@
 .filter-sticky.raised { z-index: 40; }
 /* 老板在后台设置的首页文字、图片 */
 .home-posters { margin-bottom: 20rpx; }
-.home-poster-frame { overflow: hidden; border-radius: var(--radius-lg); }
+.home-poster-frame { height: 304rpx; overflow: hidden; border-radius: var(--radius-lg); }
 .home-poster-swiper { height: 100%; }
-.home-poster {
-  position: relative;
-  height: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-.home-poster-text {
-  --poster-glow: var(--c-poster-paper-light);
-  --poster-bg: var(--c-poster-paper);
-  --poster-title: var(--c-poster-paper-ink);
-  --poster-body: var(--c-poster-paper-text);
-  --poster-trim: var(--c-poster-paper-trim);
-  background: radial-gradient(ellipse at 100% 0%, var(--poster-glow), transparent 72%), var(--poster-bg);
-}
-.home-poster-text.accent {
-  --poster-glow: var(--c-poster-accent-light);
-  --poster-bg: var(--c-poster-accent);
-  --poster-title: var(--c-poster-accent-ink);
-  --poster-body: var(--c-poster-accent-text);
-  --poster-trim: var(--c-poster-accent-trim);
-}
-.home-poster-orbit {
-  position: absolute;
-  top: -128rpx;
-  right: -112rpx;
-  width: 396rpx;
-  height: 396rpx;
-  box-sizing: border-box;
-  border: 2rpx solid var(--poster-trim);
-  border-radius: 50%;
-  opacity: 0.36;
-  pointer-events: none;
-}
-.home-poster-orbit::before,
-.home-poster-orbit::after {
-  content: '';
-  position: absolute;
-  inset: 24rpx;
-  border: 1rpx solid var(--poster-trim);
-  border-radius: inherit;
-}
-.home-poster-orbit::after { inset: 52rpx; }
-.home-text { position: relative; height: 100%; }
-.home-text-inner { padding: 36rpx 36rpx 32rpx; }
-.home-text-inner::before {
-  content: '';
-  display: block;
-  width: 44rpx;
-  height: 4rpx;
-  margin-bottom: 20rpx;
-  border-radius: var(--radius-pill);
-  background: var(--poster-trim);
-}
-.home-text-title,
-.home-text-body,
-.home-image-caption {
-  font-family: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', serif;
-}
-.home-text-title {
-  margin-bottom: 14rpx;
-  color: var(--poster-title);
-  font-size: 48rpx;
-  font-weight: 800;
-  line-height: 1.26;
-  letter-spacing: 1rpx;
-  overflow-wrap: anywhere;
-}
-.home-text-body {
-  display: block;
-  max-width: 29em;
-  color: var(--poster-body);
-  font-size: 32rpx;
-  font-weight: 600;
-  line-height: 1.4;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.home-image { display: flex; flex-direction: column; }
-.home-image.has-caption { gap: 8rpx; padding: 0 0 16rpx; }
-.home-image.image-only { align-items: center; justify-content: center; }
-.home-image-img { width: 100%; display: block; border-radius: var(--radius-lg); }
-.has-caption .home-image-img { height: 0; flex: 1; }
-.image-only .home-image-img { height: 100%; }
-.image-only .home-image-img.fitted { height: auto; }
-.home-image-caption {
-  padding: 0 18rpx;
-  color: var(--c-poster-paper-text);
-  font-size: 28rpx;
-  font-weight: 600;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
 .home-poster-dots {
   display: flex;
   align-items: center;
@@ -166,3 +75,7 @@
 .short .brand-media { width: 40rpx; height: 52rpx; }
 .short .brand-name { font-size: 21rpx; }
 .short .brand-dots { height: 22rpx; }
+.short .home-posters { margin-bottom: 12rpx; }
+.poster-strip { border-radius: var(--radius-sm); padding: 0 20rpx; height: 72rpx; color: var(--hero-ink); background: var(--hero-bg); font-size: 25rpx; }
+.poster-open { font-weight: 650; color: var(--c-lime); }
+.poster-close { margin-top: 10rpx; text-align: right; padding: 12rpx 8rpx; font-weight: 620; font-size: 25rpx; color: var(--c-accent); }

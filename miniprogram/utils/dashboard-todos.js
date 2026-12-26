@@ -3,6 +3,7 @@ const inbound = require("./inbound-pending");
 const purchase = require("./purchase-pending");
 const stocktake = require("./stocktake-pending");
 const staff = require("./staff-pending");
+const showcase = require("./showcase-pending");
 const repair = require("./repair-pending");
 const loan = require("./loan-pending");
 const submissions = require("./sales-pending");
@@ -55,6 +56,15 @@ function withDrafts(todos, user) {
       url: request.operation === "role" ? ROUTES.STAFF_ROLES : ROUTES.STAFF,
     });
   } catch (_) {}
+  for (const [key,store] of Object.entries(showcase)) {
+    try {
+      const request = store.read(user);
+      if (request) local.push({
+        key: "pendingStore_" + key, text: "核对" + request.label + "结果", count: 1, urgent: true,
+        url: key === "home" ? ROUTES.SHOP_HOME : ROUTES.SHOP_SORT,
+      });
+    } catch (_) {}
+  }
   let pending;
   try { pending = inbound.read(user); } catch (_) {}
   if (pending) local.push({

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 270" fill="none">
+<defs>
+ <linearGradient id="case" x1=".15" y1="0" x2=".7" y2=".95"><stop stop-color="#F8FCFF"/><stop offset=".6" stop-color="#B2D5FF"/><stop offset="1" stop-color="#6291CE"/></linearGradient>
+ <linearGradient id="glass" x2=".6" y2="1"><stop stop-color="#D6EFFF"/><stop offset=".75" stop-color="#4779C9"/><stop offset="1" stop-color="#21549D"/></linearGradient>
+ <linearGradient id="shade" x2=".8" y2=".3"><stop stop-color="#1A3365"/><stop offset=".52" stop-color="#223864"/><stop offset="1" stop-color="#79ACEE"/></linearGradient>
+</defs>
+<g stroke="#5C82CF" stroke-opacity=".35" stroke-width="1.4"><ellipse cx="127" cy="149" rx="113" ry="84" transform="rotate(-34 127 149)"/><ellipse cx="126" cy="148" rx="133" ry="93" transform="rotate(-34 126 148)"/></g>
+<ellipse cx="140" cy="231" rx="89" ry="11" fill="#376499" opacity=".15"/>
+<g transform="translate(125 138) rotate(15)">
+ <rect x="-41" y="-119" width="86" height="226" rx="28" fill="url(#shade)"/>
+ <rect x="-45" y="-119" width="72" height="226" rx="27" fill="url(#glass)" stroke="#90B9EF"/>
+ <rect x="-54" y="-68" width="130" height="141" rx="38" fill="url(#shade)"/>
+ <rect x="70" y="-37" width="13" height="29" rx="6" fill="url(#glass)" stroke="#184885"/>
+ <rect x="-65" y="-68" width="130" height="139" rx="38" fill="url(#case)" stroke="#5480AB"/>
+ <rect x="-58" y="-61" width="116" height="124" rx="32" fill="#112A51"/>
+ <circle r="43" stroke="#5B8EDE" stroke-width="9"/>
+ <path d="M-42 9A43 43 0 1 1 29 32" stroke="#B6E7FF" stroke-width="9" stroke-linecap="round"/>
+ <path d="M-30 0a30 30 0 1 1 59 5" stroke="#8591FF" stroke-width="8" stroke-linecap="round"/>
+ <path d="M-13-16 0 0l23 9" stroke="#FFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+ <circle r="5.5" fill="#A9F4EB"/>
+ <path d="M-54-32q0-25 30-25h49q18 0 24 14" stroke="#4479AD" stroke-width="2"/>
+</g>
+<path d="M54 67q-3-14-17-16 14-2 17-17 2 15 16 17-14 2-16 16" fill="#2868C8"/>
+<path d="M220 224q-2-11-13-13 11-2 13-13 2 11 13 13-11 2-13 13" fill="#558DDD"/>
+</svg>

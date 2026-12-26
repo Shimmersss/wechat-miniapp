@@ -47,10 +47,18 @@ module.exports = {
   saveShopSort: (data) => http.put('/shop-sort', data),
   /** 替换置顶设备列表（按先后，最多 20 台） { unitIds } → { pinned } */
   saveShopPins: (unitIds) => http.put('/shop-sort/pins', { unitIds }),
-  /** 顾客端首页自定义内容（仅老板） → { config: { blocks }, version }；图片块附带签名地址 imageUrl（图片已删除时为空） */
+  /** 首页海报（仅老板） → { config: { blocks }, version, updatedAt, now }，图片地址临时签发 */
   shopHome: () => http.get('/shop-home'),
-  /** 保存首页内容 { config: { blocks }, version } → { config, version }；图片块只提交 fileId */
-  saveShopHome: (data) => http.put('/shop-home', data, { loading: true }),
+  /** 发布海报 { config, version, reviewVersion, confirmed, requestKey } → { operation, version }，图片仅提交 fileId */
+  saveShopHome: (data) => http.put('/shop-home', data, { showError: false }),
+  /** { config, version } → { config, now, active, reviewVersion }，仅预览，不发布 */
+  previewShopHome: (data) => http.post('/shop-home/preview',data,{showError:false}),
+  /** { requestKey, operation:'home' } → 已发布回执或确认未写入 */
+  checkShopHome: (data) => http.post('/shop-home/reconcile',data,{showError:false}),
+  /** { page, pageSize } → 只读发布记录分页 */
+  shopHomeHistory: (params) => http.get('/shop-home/history',params),
+  /** 版本号 → 可重新编辑的历史海报与临时图片地址 */
+  shopHomeVersion: (version) => http.get(`/shop-home/history/${version}`),
   /** 复检用入库时模板快照 → { fields, values, hiddenKeys, templateVersion, inspectionVersion }；不返回原始模板/供应商 */
   recheckForm: (id) => http.get(`/units/${id}/recheck-form`),
   /** { result:'pass'|'fail', reason, inspectionVersion, attributes:仅改动字段 } → 最新员工单机视图；型号/串码/货源不可修改 */

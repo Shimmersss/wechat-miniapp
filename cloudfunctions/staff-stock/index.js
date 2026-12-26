@@ -8,7 +8,7 @@ const { view, canSee } = require('./view');
 const { resolveFiles, resolveThumbnails } = require('./files');
 const { normalizeLabelTemplate, normalizeLegacyLabelTemplate } = require('./shared/label-template');
 const { normalizeShopSort, normalizePins } = require('./shared/shop-sort');
-const { normalizeShopHome, signBlocks } = require('./shared/shop-home');
+const publish = require('./publish');
 // 每个内层数组表示一组可替代权限；外层数组中的每组都必须满足。
 const readModels=[PERM.TEMPLATE_MANAGE,PERM.INBOUND,PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE,PERM.INVENTORY_VIEW];
 const readTemplate=readModels.filter(p=>p!==PERM.INVENTORY_VIEW);
@@ -24,6 +24,7 @@ function add(method,path,action,permissions) {
     if(action.startsWith('suppliers.')||['purchase.create','purchase.update','purchase.preview'].includes(action)||(action==='purchase.list'&&ctx.data.supplierId)) {
       if(!user.permissions.includes(PERM.SUPPLIER_VIEW)||!canSee(user,'supplier'))fail(403,'无权限查看供应商');
     }
+    if (action.startsWith('shopHome.')) return publish.run('home',action.split('.')[1],ctx,user);
     const {d,p}=prepare(action,ctx.data,ctx.params,user);
     if (stocktake.handles(action,d)) return stocktake.run(action,p,d,user,ctx.requestId);
     if (action === 'suppliers.delete') {
@@ -74,16 +75,6 @@ function add(method,path,action,permissions) {
         ? { config: normalizeShopSort(d.config), version: Number.isSafeInteger(d.version) && d.version >= 0 ? d.version : fail(400, '排序设置版本无效') }
         : op === 'pins' ? { unitIds: normalizePins(d.unitIds) } : null;
       return rpc('api_shop_sort', { p_action: op, p_data: data, p_user: user, p_request_id: ctx.requestId });
-    }
-    if (action === 'shopHome.get' || action === 'shopHome.save') {
-      if (user.role !== 'boss') fail(403, '仅老板账号可以设置首页内容');
-      const op = action.split('.')[1];
-      const data = op === 'save'
-        ? { config: normalizeShopHome(d.config), version: Number.isSafeInteger(d.version) && d.version >= 0 ? d.version : fail(400, '首页内容版本无效') }
-        : null;
-      const res = await rpc('api_shop_home_content', { p_action: op, p_data: data, p_user: user, p_request_id: ctx.requestId });
-      const blocks = Array.isArray(res.config?.blocks) ? res.config.blocks : [];
-      return { ...res, config: { blocks: await signBlocks(blocks, { keepMissing: true }) } };
     }
     if (action === 'labelTemplate.get' || action === 'labelTemplate.save') {
       const save = action === 'labelTemplate.save';
@@ -240,6 +231,10 @@ add('PUT','/shop-sort','shopSort.save',[PERM.SHARE]);
 add('PUT','/shop-sort/pins','shopSort.pins',[PERM.SHARE]);
 add('GET','/shop-home','shopHome.get',[PERM.SHARE]);
 add('PUT','/shop-home','shopHome.save',[PERM.SHARE]);
+add('POST','/shop-home/preview','shopHome.preview',[PERM.SHARE]);
+add('POST','/shop-home/reconcile','shopHome.reconcile',[PERM.SHARE]);
+add('GET','/shop-home/history','shopHome.history',[PERM.SHARE]);
+add('GET','/shop-home/history/:version','shopHome.revision',[PERM.SHARE]);
 add('GET','/units/:id/recheck-form','units.recheckForm',[PERM.ACCEPTANCE,...inv]);
 add('POST','/units/:id/recheck','units.recheck',[PERM.ACCEPTANCE,...inv]);
 add('POST','/units/:id/restock','units.restock',[PERM.INBOUND,...inv]);

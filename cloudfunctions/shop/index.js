@@ -145,7 +145,7 @@ async function units(ctx) {
     pageSize: p.pageSize,
   };
   if (includeHome) {
-    try { result.blocks = await banners(res.blocks); }
+    try { result.blocks = await banners(res.blocks); result.homeNow=Date.now(); }
     catch (error) {
       // 海报签名失败不能挡住商品展示，下一次请求重新生成。
       console.warn("[shop] banner unavailable", error.statusCode || error.name);
@@ -158,7 +158,7 @@ async function home(ctx) {
   if (sharedChannel.sid(ctx))
     return sharedChannel.home(ctx, await currentUser(ctx));
   if (ctx.data.blocksOnly === true || ctx.data.blocksOnly === "true")
-    return { blocks: await banners((await rpc("api_shop_home_blocks", {})) || []) };
+    return { blocks: await banners((await rpc("api_shop_home_blocks", {})) || []), homeNow:Date.now() };
   const user = await currentUser(ctx);
   const flag = user?.role === "peer" ? "sharePeer" : "showInShop";
   const [{ count, brands }, blocks] = await Promise.all([
@@ -169,7 +169,7 @@ async function home(ctx) {
     todayStock: Number(count),
     brands: [{ value: "all", label: "全部" }, ...brands],
     banners: [],
-    blocks: await signBlocks(blocks || []),
+    blocks: await signBlocks(blocks || []), homeNow:Date.now(),
   };
 }
 

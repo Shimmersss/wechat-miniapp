@@ -1,70 +1,175 @@
+<import src="../showcase/controls.wxml"/>
+<import src="../../../templates/home-poster.wxml"/>
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view wx:if="{{loading}}" class="notice">正在加载首页内容…</view>
-  <view wx:elif="{{error}}" class="card">
-    <view class="small">{{error}}</view>
-    <button wx:if="{{user.role === 'boss'}}" class="btn btn-soft btn-sm mt" bindtap="load">重试</button>
+  <view class="pub-main">
+    <template is="store-status" data="{{allowed,pending,pendingIssue,loading,error,ready,saving}}"/>
+    <block wx:if="{{allowed && !pending && !pendingIssue && ready}}">
+      <template is="store-screens" data="{{screen,section,title,version,canAudit,history,historyMore,busy,error,conflicts,unresolved}}"/>
+      <block wx:if="{{screen==='work'}}">
+        <block wx:if="{{!editor}}">
+          <template is="store-heading" data="{{title,version,dirty,draftTime,notice,error,stale,dark}}"/>
+        </block>
+        <block wx:else>
+          <view class="hp-line hp-head">
+            <view class="pub-link" role="button" bindtap="onList">返回列表</view>
+            <picker range="{{rows}}" range-key="name" value="{{active}}" bindchange="onSelectPoster">
+              <view class="hp-choice">第 {{active+1}} 张 / 共 {{rows.length}} 张<image src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/></view>
+            </picker>
+          </view>
+          <view wx:if="{{notice}}" class="pub-msg">{{notice}}</view>
+          <view wx:if="{{error || stale}}" class="pub-alert">{{error || '有新版本，请核对改动。'}}</view>
+        </block>
+        <view wx:if="{{focus}}" class="hp-stage">
+          <view class="hp-blank" wx:if="{{meta.image && !focus.imageUrl}}" bindtap="onReplaceImage">图片不可用，点此替换</view>
+          <view class="hp-blank" wx:elif="{{!meta.image && !(focus.title || focus.body)}}">填写内容后在这里预览</view>
+          <template wx:else is="home-poster-slide" data="{{item:focus}}"/>
+        </view>
+        <view class="pub-alert" wx:if="{{imageError}}" bindtap="onRenew">{{imageError}}</view>
+        <block wx:if="{{!editor}}">
+          <view class="hp-line hp-caption" wx:if="{{focus}}">
+            <view class="pub-sub">预览第 {{active+1}} 张 · {{meta.label}}</view>
+            <view class="pub-link hp-edit" role="button" bindtap="onEdit">
+              <image src="/assets/icons/ui-edit{{dark?'-light':''}}.svg"/>编辑这张
+            </view>
+          </view>
+          <view class="hp-line hp-title">
+            <view class="pub-key">轮播顺序 <text class="hp-count">{{rows.length}} / {{limits.blocks}}</text></view>
+            <view class="pub-sub">{{dirty?'发布后':'当前'}}展示 {{amount}} 张</view>
+          </view>
+          <view class="pub-card hp-stack" wx:if="{{rows.length}}">
+            <view wx:for="{{rows}}" wx:key="id" class="hp-line hp-row">
+              <picker class="hp-move" range="{{positions}}" value="{{index}}" data-index="{{index}}" bindchange="onMove">
+                <view class="hp-move-to" aria-label="调整第{{index+1}}张的位置">{{index+1}}<image src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/></view>
+              </picker>
+              <view class="hp-pick pub-fill" data-index="{{index}}" bindtap="onPick" role="button">
+                <image wx:if="{{item.url}}" class="hp-thumb" src="{{item.url}}" mode="{{item.image?'aspectFill':'aspectFit'}}"/>
+                <view class="pub-fill">
+                  <view class="hp-name ellipsis">{{item.name}}</view>
+                  <view class="hp-meta">
+                    <text class="hp-state {{item.tone}}">{{item.label}}</text>
+                    <text class="hp-note {{item.scheduled?'':'ellipsis'}}">{{item.note}}</text>
+                  </view>
+                </view>
+              </view>
+              <theme-switch checked="{{item.enabled}}" label="启用第{{index+1}}张" disabled="{{busy || uploading}}" data-index="{{index}}" bindchange="onEnable"/>
+            </view>
+          </view>
+          <view class="hp-intro" wx:else>
+            <image class="hp-art" src="/assets/home/plain.svg" mode="aspectFit"/>
+            <view class="pub-key">给逛店的顾客留句话</view>
+            <view class="pub-note">没有海报时，首页按在售现货自动推荐。</view>
+          </view>
+          <view wx:if="{{rows.length<limits.blocks}}" class="hp-add">
+            <button class="btn btn-line" disabled="{{busy || uploading}}" bindtap="onAddText">
+              <image src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/>文字海报
+            </button>
+            <button class="btn btn-line" disabled="{{busy || uploading}}" bindtap="onAddImage">
+              <image src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/>{{uploading?'上传中':'图片海报'}}
+            </button>
+          </view>
+          <view class="pub-sub hp-tip" wx:if="{{rows.length}}">点序号调整位置，点内容编辑。开关和排序都在发布后生效。</view>
+          <view wx:if="{{stamp}}" class="pub-sub hp-tip">上次发布于 {{stamp}} · 北京时间</view>
+        </block>
+        <block wx:else>
+          <view class="pub-card hp-fields">
+            <view class="hp-line">
+              <view class="pub-key">{{meta.image?'图片海报':'文字海报'}}</view>
+              <view class="hp-status">
+                <text class="hp-state {{meta.tone}}">{{meta.label}}</text>
+                <theme-switch label="启用海报" checked="{{focus.enabled}}" disabled="{{busy || uploading}}" data-index="{{active}}" bindchange="onEnable"/>
+              </view>
+            </view>
+            <block wx:if="{{!meta.image}}">
+              <view class="hp-tones">
+                <view wx:for="{{tones}}" wx:key="value" class="hp-tone {{focus.tone===item.value?'chosen':''}}" role="button" data-key="tone" data-value="{{item.value}}" bindtap="onStyle">
+                  <image src="/assets/home/{{item.value}}.svg" mode="aspectFit"/>{{item.label}}
+                </view>
+              </view>
+              <view class="hp-label">标题<text>选填 · {{focus.title.length}} / {{limits.title}}</text></view>
+              <input class="hp-input" maxlength="{{limits.title}}" placeholder="比如，周末到店指南" data-key="title" value="{{focus.title}}" bindinput="onText" bindblur="closeInput"/>
+              <view class="hp-label">正文<text>{{focus.body.length}} / {{limits.body}}</text></view>
+              <textarea class="hp-input hp-area" auto-height="{{true}}" maxlength="{{limits.body}}" placeholder="写下门店消息或选购建议" data-key="body"
+                value="{{focus.body}}" bindinput="onText" bindblur="closeInput" cursor-spacing="95" show-confirm-bar="{{false}}"/>
+              <view class="pub-sub hp-hint">内容较长时，顾客可点开海报阅读全文。</view>
+            </block>
+            <block wx:else>
+              <view class="hp-tones">
+                <view class="hp-tone {{focus.fit!=='cover'?'chosen':''}}" role="button" data-key="fit" data-value="contain" bindtap="onStyle">完整显示</view>
+                <view class="hp-tone {{focus.fit==='cover'?'chosen':''}}" role="button" data-key="fit" data-value="cover" bindtap="onStyle">铺满裁切</view>
+                <view class="hp-tone" role="button" bindtap="onReplaceImage">{{uploading?'上传中':'换图'}}</view>
+              </view>
+              <view class="hp-label">图片说明<text>选填 · {{focus.caption.length}} / {{limits.caption}}</text></view>
+              <input class="hp-input" maxlength="{{limits.caption}}" placeholder="简短描述图片重点" data-key="caption" value="{{focus.caption}}" bindinput="onText" bindblur="closeInput"/>
+            </block>
+            <view class="hp-label">关联店内搜索<text>选填</text></view>
+            <input class="hp-input" maxlength="{{limits.keyword}}" placeholder="输入型号或规格，顾客可以直达现货" data-key="keyword"
+              value="{{focus.keyword || ''}}" bindinput="onText" bindblur="closeInput"/>
+          </view>
+          <view class="pub-card">
+            <view class="hp-line"><view class="pub-key">展示时间</view><view class="pub-sub">北京时间</view></view>
+            <view wx:for="{{times}}" wx:key="key" class="hp-time">
+              <view class="hp-line">
+                <view class="pub-fill">{{item.label}}<view wx:if="{{!item.set}}" class="pub-sub">{{item.empty}}</view></view>
+                <theme-switch label="设置{{item.label}}时间" checked="{{item.set}}" disabled="{{busy || uploading}}" data-key="{{item.key}}" bindchange="onSchedule"/>
+              </view>
+              <view class="hp-times" wx:if="{{item.set}}">
+                <picker mode="date" value="{{item.date}}" data-key="{{item.key}}" data-part="date" bindchange="onTime">
+                  <view class="hp-date">{{item.date}}</view>
+                </picker>
+                <picker mode="time" value="{{item.time}}" data-key="{{item.key}}" data-part="time" bindchange="onTime">
+                  <view class="hp-date">{{item.time}}</view>
+                </picker>
+              </view>
+            </view>
+            <view wx:if="{{focus.startAt && focus.endAt && focus.startAt>=focus.endAt}}" class="pub-alert">结束时间需要晚于开始时间</view>
+          </view>
+          <view class="hp-add">
+            <button class="btn btn-line" disabled="{{busy || uploading || rows.length>=limits.blocks}}" bindtap="onDuplicate">复制为停用</button>
+            <button class="btn btn-line hp-remove" disabled="{{busy || uploading}}" bindtap="onRemove">移除这张</button>
+          </view>
+        </block>
+      </block>
+      <block wx:if="{{screen==='review'}}">
+        <view class="pub-heading">
+          <view class="pub-fill">
+            <view class="pub-cap">发布前核对 · {{review.now}}</view>
+            <view class="pub-title">顾客看到的首页</view>
+          </view>
+          <text wx:if="{{homeBlocks.length}}" class="pub-sub">{{slide+1}} / {{homeBlocks.length}}</text>
+        </view>
+        <swiper wx:if="{{homeBlocks.length}}" class="hp-swiper" current="{{slide}}" bindchange="onSlide" circular="{{homeBlocks.length>1}}">
+          <swiper-item wx:for="{{homeBlocks}}" wx:key="id">
+            <template is="home-poster-slide" data="{{item}}"/>
+          </swiper-item>
+        </swiper>
+        <view class="hp-blank" wx:else>此时无海报，首页按现货自动推荐</view>
+        <view class="pub-alert" wx:if="{{imageError}}" bindtap="onRenew">{{imageError}}</view>
+        <view class="pub-card">
+          <view class="hp-line">
+            <view class="pub-key">{{testing?'试看排期':'试看其他时间'}}</view>
+            <view class="pub-link hp-reset" wx:if="{{testing}}" bindtap="onNow">回到预览时间</view>
+            <view class="pub-sub" wx:else>北京时间</view>
+          </view>
+          <view class="hp-times">
+            <picker mode="date" value="{{testDate}}" data-key="testDate" bindchange="onTestDate"><view class="hp-date">{{testDate}}</view></picker>
+            <picker mode="time" value="{{testTime}}" data-key="testTime" bindchange="onTestDate"><view class="hp-date">{{testTime}}</view></picker>
+          </view>
+          <view class="pub-sub hp-hint">{{testing?'该时刻将展示 '+homeBlocks.length+' 张。试看不会改变实际排期。':homeBlocks.length>1?'左右滑动查看海报，选择日期和时间试看排期。':'选择日期和时间，检查届时展示的内容。'}}</view>
+        </view>
+        <view class="pub-card">
+          <view class="pub-key">{{review.summary}}</view>
+          <view class="pub-note">{{review.info}}</view>
+          <view class="hp-review-row hp-line" wx:for="{{review.rows}}" wx:key="id">
+            <text class="pub-fill ellipsis">{{index+1}}. {{item.name}}</text>
+            <text class="hp-state {{item.tone}}">{{item.label}}</text>
+          </view>
+        </view>
+        <view wx:if="{{error}}" class="pub-alert">{{error}}</view>
+      </block>
+      <block wx:if="{{screen!=='work' || dirty || canUndo || canRedo || stale}}">
+        <template is="store-footer" data="{{screen,dirty,stale,canUndo,canRedo,unresolved,busy:busy || saving || uploading,saving,imageError,dark}}"/>
+      </block>
+    </block>
   </view>
-  <block wx:elif="{{loaded}}">
-    <view class="card">
-      <view class="row"><text class="h3 flex-1">首页轮播海报</text><text class="tiny muted">{{blocks.length}}/{{limits.blocks}}</text></view>
-      <view class="tiny muted mt-sm mb">文字和图片按列表顺序在顾客首页轮播。关闭后保留内容，保存后生效。</view>
-
-      <view wx:for="{{blocks}}" wx:key="id" class="sh-block {{item.enabled ? '' : 'off'}}">
-        <view class="row" data-index="{{index}}" bindtap="onSelect">
-          <view class="sh-order">{{index + 1}}</view>
-          <image wx:if="{{item.type === 'image' && item.imageUrl}}" class="sh-thumb" src="{{item.imageUrl}}" mode="aspectFill" />
-          <view class="flex-1 sh-min">
-            <view class="small sh-line">{{item.type === 'image' ? (item.caption || '图片') : (item.title || item.body || '文字（未填写）')}}</view>
-            <view class="tiny muted">{{item.type === 'image' ? '图片' : '文字'}}{{item.enabled ? '' : ' · 已关闭'}}</view>
-          </view>
-          <text class="tiny muted">{{active === index ? '收起' : '编辑'}}</text>
-        </view>
-
-        <view wx:if="{{active === index}}" class="sh-body">
-          <block wx:if="{{item.type === 'text'}}">
-            <view class="field">
-              <view class="field-label">标题（选填，最多 {{limits.title}} 字）</view>
-              <input class="input" value="{{item.title}}" maxlength="{{limits.title}}" placeholder="例如：营业时间" data-index="{{index}}" data-key="title" bindinput="onInput" />
-            </view>
-            <view class="field">
-              <view class="field-label">正文（最多 {{limits.body}} 字）</view>
-              <textarea class="textarea" value="{{item.body}}" maxlength="{{limits.body}}" placeholder="例如：每天 10:00–21:00，到店可现场验机" data-index="{{index}}" data-key="body" bindinput="onInput" />
-            </view>
-            <view class="field-label">样式</view>
-            <view class="chips mb">
-              <view wx:for="{{toneOptions}}" wx:for-item="opt" wx:for-index="oi" wx:key="value" class="chip {{item.tone === opt.value ? 'active' : ''}}" data-index="{{index}}" data-key="tone" data-value="{{opt.value}}" bindtap="onPick">{{opt.label}}</view>
-            </view>
-          </block>
-          <block wx:else>
-            <view class="sh-image-box">
-              <image wx:if="{{item.imageUrl}}" class="sh-image" src="{{item.imageUrl}}" mode="widthFix" />
-              <view wx:else class="tiny muted sh-missing">图片已失效，请换一张</view>
-            </view>
-            <button class="btn btn-soft btn-sm mt-sm" data-index="{{index}}" bindtap="onReplaceImage" disabled="{{uploading || saving}}">换一张图片</button>
-            <view class="field mt-sm">
-              <view class="field-label">图片说明（选填，最多 {{limits.caption}} 字，显示在图片下方）</view>
-              <input class="input" value="{{item.caption}}" maxlength="{{limits.caption}}" data-index="{{index}}" data-key="caption" bindinput="onInput" />
-            </view>
-          </block>
-          <view class="chips"><view class="chip {{item.enabled ? 'active' : ''}}" data-index="{{index}}" bindtap="onToggle">{{item.enabled ? '显示中' : '已关闭'}}</view></view>
-          <view class="sh-moves mt">
-            <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMove" disabled="{{index === 0}}">上移</button>
-            <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMove" disabled="{{index === blocks.length - 1}}">下移</button>
-            <button class="btn btn-line btn-sm" data-index="{{index}}" bindtap="onRemove">删除</button>
-          </view>
-        </view>
-      </view>
-      <empty-state wx:if="{{!blocks.length}}" text="还没有自定义内容" />
-      <view class="sh-add mt">
-        <button class="btn btn-soft btn-sm" bindtap="onAddText" disabled="{{saving || blocks.length >= limits.blocks}}">+ 文字</button>
-        <button class="btn btn-soft btn-sm" bindtap="onAddImage" loading="{{uploading}}" disabled="{{uploading || saving || blocks.length >= limits.blocks}}">+ 图片</button>
-      </view>
-    </view>
-    <view class="footer-space"></view>
-  </block>
-</view>
-<view wx:if="{{loaded}}" class="footer-bar">
-  <button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{saving || uploading || !dirty}}">保存并发布</button>
-</view>
+  <template is="home-poster-letter" data="{{readingBanner,dark}}"/>
 </theme-shell>

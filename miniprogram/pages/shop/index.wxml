@@ -1,23 +1,5 @@
 <wxs module="f" src="../../utils/filters.wxs" />
-<template name="home-poster-slide">
-  <view wx:if="{{item.type === 'text'}}" class="home-poster home-poster-text {{item.tone === 'accent' ? 'accent' : ''}}">
-    <view class="home-poster-orbit" aria-hidden="true"></view>
-    <scroll-view scroll-y="{{true}}" class="home-text">
-      <view class="home-text-inner">
-        <view wx:if="{{item.title}}" class="home-text-title">{{item.title}}</view>
-        <text class="home-text-body">{{item.body}}</text>
-      </view>
-    </scroll-view>
-  </view>
-  <view wx:else class="home-poster home-image {{item.caption ? 'has-caption' : 'image-only'}}">
-    <image wx:if="{{item.caption}}" class="home-image-img" src="{{item.imageUrl}}" mode="aspectFit" data-url="{{item.imageUrl}}" bindtap="onBlockImage" />
-    <image wx:else class="home-image-img {{homeImageWidths[item.fileId || item.id] ? 'fitted' : ''}}" src="{{item.imageUrl}}"
-      mode="{{homeImageWidths[item.fileId || item.id] ? 'widthFix' : 'aspectFit'}}"
-      style="{{homeImageWidths[item.fileId || item.id] ? 'max-width:' + homeImageWidths[item.fileId || item.id] + 'rpx' : ''}}"
-      data-file="{{item.fileId || item.id}}" data-url="{{item.imageUrl}}" bindload="onHomeImageLoad" bindtap="onBlockImage" />
-    <view wx:if="{{item.caption}}" class="home-image-caption">{{item.caption}}</view>
-  </view>
-</template>
+<import src="../../templates/home-poster.wxml"/>
 <theme-shell>
 <view class="container has-tabbar home {{shortWindow ? 'short' : ''}}" style="--top-space:{{titleBottom}}px">
   <view class="mast">
@@ -41,17 +23,22 @@
 
   <block wx:else>
     <view wx:if="{{homeBlocks.length}}" class="home-posters">
-      <view class="home-poster-frame" style="height:{{homePosterHeight}}rpx">
-        <template wx:if="{{homeBlocks.length === 1}}" is="home-poster-slide" data="{{item: homeBlocks[0], homeImageWidths: homeImageWidths}}" />
-        <swiper wx:else class="home-poster-swiper" current="{{homeSlide}}" bindchange="onHomeSlide" autoplay="{{true}}" circular="{{true}}" interval="5000">
+      <view class="poster-strip row gap-sm" wx:if="{{shortWindow && !posterExpanded}}" bindtap="onExpandPosters" role="button">
+        <text class="ellipsis flex-1">{{homeBlocks[homeSlide].title || homeBlocks[homeSlide].caption || homeBlocks[homeSlide].body || '门店海报'}}</text>
+        <text class="poster-open">展开 {{homeBlocks.length}} 张</text>
+      </view>
+      <view class="home-poster-frame" wx:else>
+        <template wx:if="{{homeBlocks.length === 1}}" is="home-poster-slide" data="{{item: homeBlocks[0]}}" />
+        <swiper wx:else class="home-poster-swiper" current="{{homeSlide}}" bindchange="onHomeSlide" autoplay="{{!readingBanner && !filterVisible}}" circular="{{true}}" interval="5500">
           <swiper-item wx:for="{{homeBlocks}}" wx:key="id">
-            <template is="home-poster-slide" data="{{item: item, homeImageWidths: homeImageWidths}}" />
+            <template is="home-poster-slide" data="{{item}}" />
           </swiper-item>
         </swiper>
       </view>
-      <view wx:if="{{homeBlocks.length > 1}}" class="home-poster-dots" aria-hidden="true">
+      <view wx:if="{{(!shortWindow || posterExpanded) && homeBlocks.length > 1}}" class="home-poster-dots" aria-hidden="true">
         <view wx:for="{{homeBlocks}}" wx:key="id" class="home-poster-dot {{homeSlide === index ? 'on' : ''}}"></view>
       </view>
+      <view class="poster-close" wx:if="{{shortWindow && posterExpanded}}" role="button" bindtap="onExpandPosters">收起海报</view>
     </view>
     <view wx:elif="{{spotlight.length && !shortWindow}}" class="spotlight">
       <swiper class="spotlight-track" current="{{spotlightIndex}}" bindchange="onSpotlight" circular="{{spotlight.length > 1}}" duration="360">
@@ -104,6 +91,7 @@
   </view>
   <empty-state wx:if="{{!loading && !error && !list.length}}" text="{{filtered ? '暂时没有符合这些条件的设备' : '暂时没有在售设备'}}" />
   <view wx:if="{{list.length && (!hasMore || loading)}}" class="tiny muted end">{{loading ? '正在更新现货…' : '已显示全部 ' + total + ' 款现货'}}</view>
-  <compare-tray wx:if="{{!scoped && !filterVisible}}" placement="tab" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
+  <compare-tray wx:if="{{!scoped && !filterVisible && !readingBanner}}" placement="tab" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
 </view>
+  <template is="home-poster-letter" data="{{readingBanner,dark:shopDark}}"/>
 </theme-shell>

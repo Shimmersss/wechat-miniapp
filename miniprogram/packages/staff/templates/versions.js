@@ -12,12 +12,7 @@ const channels = { customer: '顾客', peer: '同行' };
 const order = model => model.fields.map(f => f.key);
 const mapFields = model => new Map(model.fields.map(f => [f.key,f]));
 const presetList = (model,key) => model.descriptionPresets?.[key] || [];
-const equal = (a,b) => {
-  if (Object.is(a,b)) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every(k => Object.prototype.hasOwnProperty.call(b,k) && equal(a[k],b[k]));
-};
+const { equal,resolver,order:mergeOrder } = require('../config-merge');
 function visibility(values = []) {
   const choice = VISIBILITY.find(item => values.length === item.value.length && item.value.every(v => values.includes(v)));
   return choice?.label || '未设置';
@@ -83,26 +78,10 @@ function validate(model) {
   return '';
 }
 
-// 两边只在现有字段上比较相对顺序。双方各自新加的字段按其最近的前项插入。
-function weave(preferred,secondary,kept) {
-  const keys = preferred.filter(key => kept.has(key));
-  secondary.forEach((key, i) => {
-    if (!kept.has(key) || keys.includes(key)) return;
-    const anchor = secondary.slice(0,i).reverse().find(id => keys.includes(id));
-    keys.splice(anchor ? keys.indexOf(anchor) + 1 : 0,0,key);
-  });
-  return keys;
-}
 function merge(base,local,remote,decisions = {}) {
   const conflicts = [], entries = new Map(), before = mapFields(base), own = mapFields(local), team = mapFields(remote);
   const keys = new Set([...before.keys(), ...own.keys(), ...team.keys()]);
-  const decide = (id,label,was,left,right,describe) => {
-    if (equal(left,right) || equal(was,right)) return left;
-    if (equal(was,left)) return right;
-    const choice = decisions[id] || '';
-    conflicts.push({ id, label, choice, local: describe(left), remote: describe(right) });
-    return choice === 'remote' ? right : left;
-  };
+  const decide = resolver(conflicts,decisions);
   for (const key of keys) {
     const title = (before.get(key) || own.get(key) || team.get(key)).label;
     const show = field => {
@@ -114,11 +93,7 @@ function merge(base,local,remote,decisions = {}) {
     const picked = decide('field_' + key,title,before.get(key),own.get(key),team.get(key),show);
     if (picked) entries.set(key,picked);
   }
-  const shared = k => before.has(k) && own.has(k) && team.has(k) && entries.has(k);
-  const baseKeys = order(base).filter(shared), mine = order(local).filter(shared), theirs = order(remote).filter(shared);
-  const sequence = decide('order','字段顺序',baseKeys,mine,theirs,items => items.map(k => entries.get(k).label).join('、'));
-  const preferLocal = equal(sequence,mine);
-  const sorted = weave(order(preferLocal ? local : remote),order(preferLocal ? remote : local),entries);
+  const sorted = mergeOrder(order(base),order(local),order(remote),entries,decide,'order','字段顺序',key=>entries.get(key).label);
   const descriptionPresets = {};
   for (const [key,label] of Object.entries(channels)) {
     descriptionPresets[key] = decide('presets_' + key,label + '快捷描述',
