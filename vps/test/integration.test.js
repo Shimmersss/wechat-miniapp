@@ -60,10 +60,16 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   await require("./readiness")(t, { owner, pool, app, storage });
 
   const headers = (token) => token ? { Authorization: "Bearer " + token } : {};
+  // 页面控制器的客户、门店员工等会话在同一秒内执行。每个登录会话固定对应一个测试客户端。
+  const clients = new Map();
+  function testClient(token) {
+    if (!clients.has(token)) clients.set(token, "127.2." + Math.floor(clients.size/250) + "." + (1+clients.size%250));
+    return clients.get(token);
+  }
   async function call(method, path, data = {}, token, expected = 200, extraHeaders = {}) {
     const url = "/api/v1" + path;
     const requestData = method === "GET" ? { query: new URLSearchParams(data).toString() } : { payload: data };
-    const response = await app.inject({ method, url, headers: { ...headers(token), ...extraHeaders }, ...requestData });
+    const response = await app.inject({ method, url, remoteAddress: testClient(token), headers: { ...headers(token), ...extraHeaders }, ...requestData });
     assert.equal(response.statusCode, expected, `${method} ${path} ${response.body.slice(0, 240)}`);
     const env = response.json();
     assert.equal(env.code, expected === 200 ? 0 : expected);
@@ -94,6 +100,16 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   const customer = await session();
   assert.equal((await call("GET", "/auth/me", {}, boss.customerToken)).role, "customer");
   assert.equal((await call("GET", "/auth/me", {}, boss.token)).role, "boss");
+
+  await t.test("同一登录客户端连续读取身份达到上限时明确提示稍后再试，保留重试等待时间", async () => {
+    const request = { method:"GET", url:"/api/v1/auth/me", remoteAddress:"127.3.0.1", headers:headers(boss.token) };
+    for (let i = 0; i < 60; i++) assert.equal((await app.inject(request)).statusCode, 200);
+    const limited = await app.inject(request);
+    assert.equal(limited.statusCode, 429);
+    assert.equal(limited.json().code, 429);
+    assert.match(limited.json().message,/稍后/);
+    assert.ok(Number(limited.headers["retry-after"]) > 0);
+  });
 
   await t.test("API 网关覆盖、匿名访问与身份裁剪", async () => {
     assert.equal(coverage.summary.missing, 0);
@@ -1151,4 +1167,5 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   await require("./receiving")(t, { app, call, owner, session, boss, warehouse, sales, customer, upload, today, fixturePhone });
   await require("./stocktake-flow")(t, { app, call, owner, session, boss, warehouse, sales, customer });
   await require("./loan-flow")(t, { app, call, owner, session, boss, warehouse, sales, customer, upload, today, fixturePhone });
+  await require("./repair-flow")(t, { app, call, owner, session, boss, warehouse, sales, customer, upload, today, fixturePhone });
 });

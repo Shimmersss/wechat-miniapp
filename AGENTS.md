@@ -83,7 +83,7 @@ miniprogram/
     track.js                     UV/PV/事件批量上报
     permission.js                isStaff / isAgent / can / canSeeField
     confirm.js                   敏感操作二次确认（以弹窗标题记原因）
-    sales-pending.js / inbound-pending.js / purchase-pending.js / stocktake-pending.js / loan-pending.js  开单、退款、入库、采购、验收、盘点与借还先写核对编号。无回执只能核对原提交，禁止自动重发
+    sales-pending.js / inbound-pending.js / purchase-pending.js / stocktake-pending.js / loan-pending.js / repair-pending.js  开单、退款、入库、采购、验收、盘点、借还与维修先写核对编号。无回执只能核对原提交，禁止自动重发
     format.js / filters.wxs      JS 与 WXML 两套格式化（金额、遮挡、百分比、IMEI 脱敏、状态 label/tone）
     theme.js                     主题管理（浅色 / 深色 / 零售绿），由 theme-shell 组件应用
     validate.js / scan.js / router.js / events.js
@@ -164,7 +164,7 @@ miniprogram/
 - [x] 顾客端：首页 16 个入口左右滑动（品牌入口限定手机分类，另有其他手机、平板、配件、耳机耳麦、其他设备）、搜索页（历史、成色/价格/电池/新旧筛选）、分类按型号精确筛选、详情检测报告与相似在售、咨询预约（`pages/*`、`packages/shop/*`）。工作台“首页海报”可设置一组文字或图片轮播（`staff/shop-home`）。
 
 ### 阶段 B：业务扩展
-- [x] 维修：开单即维修中、结单填收费及可选成本/凭证、取消前退清、补充照片/备注、时间线；旧报价/配件接口兼容保留，入口隐藏（`staff/repair/*`）
+- [x] 维修：客户送修与库存送修核验、上次质保、在修跟进和待配件、交机结单试算、收支与分组凭证、取消前退清、库存复检。旧报价与配件接口兼容保留，入口隐藏（`staff/repair/*`）
 - [x] 出借/借入：七日到期安排、完整串码核对与库存多选、交接快照、逾期提醒（首期不收押金/逾期费/赔偿）、逐台凭证与库存复检通过后完结，老板可删除借还记录（`staff/loans/*`）
 - [x] 分渠道分享：选设备、合集分享（`staff/share`）、Canvas 海报绘制与保存（`shop/poster`）
 - [ ] 正式小程序码与真机扫码/转发：缺 `WX_APP_ID`/`WX_APP_SECRET` 时后端返回 `qrcode: null` + `unconfigured`，页面明确禁用可扫码海报

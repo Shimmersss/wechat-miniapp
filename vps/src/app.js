@@ -43,6 +43,8 @@ async function createApp({ pool, storage, https, logger = false, release = verif
       return reply.code(error.statusCode).send(envelope(error.statusCode, error.message));
     if (error.code === "THUMBNAIL_BUSY") return reply.code(503).header("Retry-After", "2").send(envelope(503, "缩略图服务繁忙"));
     const status = error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
+    if (status === 429)
+      return reply.code(429).send(envelope(429, "操作频繁，请稍后再试"));
     if (status === 500) request.log.error({ code: error.code, name: error.name }, "request failed");
     return reply.code(status).send(envelope(status, status === 500 ? "服务异常" : "请求未完成"));
   });

@@ -1,1 +1,11 @@
-.repair-photo { width: 160rpx; height: 160rpx; border-radius: var(--radius-sm); }
+@import "./base.wxss";
+@import "./form.wxss";
+.re-step { padding: 10rpx 14rpx 30rpx; }
+.re-index { width: 48rpx; line-height: 48rpx; border-radius: var(--radius-pill); background: var(--c-action); color: var(--c-action-ink); text-align: center; font-size: 25rpx; font-weight: 700; }
+.re-index.next { background: var(--c-well-deep); color: var(--c-muted); }
+.re-line { height: 2rpx; margin: 0 26rpx; background: var(--c-line); }
+.re-contact { display: grid; gap: 20rpx; grid-template-columns: minmax(0,2fr) minmax(0,3fr); }
+.re-chooser { min-height: 180rpx; padding: 12rpx 20rpx 12rpx 32rpx; border-radius: var(--radius-lg); color: var(--hero-ink); background: var(--hero-bg); margin-bottom: 20rpx; }
+.re-chooser image { width: 220rpx; height: 160rpx; }
+.re-pick { font-size: 25rpx; margin-top: 10rpx; color: var(--hero-ink-2); }
+.re-device { padding: 22rpx 26rpx; border-radius: var(--radius); background: var(--c-surface); box-shadow: var(--e1); margin-bottom: 20rpx; overflow-wrap: anywhere; }

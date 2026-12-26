@@ -45,6 +45,8 @@ function settings(env = process.env) {
   integer(env, "PG_POOL_MAX", 8, 1, 100);
   integer(env, "SESSION_HOURS", 12, 1, 8760);
   integer(env, "AGENT_LOCK_MINUTES", 30, 5, 1440);
+  if (!["capitalize","separate"].includes(env.REPAIR_INTERNAL_COST_POLICY || "capitalize"))
+    throw new SetupError("REPAIR_INTERNAL_COST_POLICY 仅支持 capitalize 或 separate");
   if (env.SHARE_HOURS != null && !(Number(env.SHARE_HOURS) >= 1 && Number(env.SHARE_HOURS) <= 720))
     throw new SetupError("SHARE_HOURS 需要在 1 到 720 小时之间");
   if (!["0", "1"].includes(env.TRUST_LOOPBACK_PROXY ?? "0")) throw new SetupError("TRUST_LOOPBACK_PROXY 应为 0 或 1");

@@ -1,15 +1,105 @@
-<wxs src="../../../utils/filters.wxs" module="f" />
+<import src="./widgets.wxml"/>
+<import src="./fields.wxml"/>
+<wxs module="f" src="../../../utils/filters.wxs"/>
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
- <view wx:if="{{error}}" class="notice">{{error}}</view>
- <view wx:if="{{result}}" class="card"><view class="h2">维修单已保存</view><view class="mt">{{result.no}}</view><button class="btn btn-primary mt" bindtap="onDetail">查看维修单</button></view>
- <block wx:else>
-  <view class="notice">{{form.kind === 'inventory' ? '本店设备送修会关闭分享并退出可售库存，完工后仍需独立复检。' : '外部送修机仅建维修档案，不进入门店可售库存。'}} 不记录开机密码。</view>
-  <view class="card"><block wx:if="{{form.kind === 'external'}}"><view class="field"><view class="field-label required">顾客/同行联系人</view><input class="input" data-field="customer" value="{{form.customer}}" bindinput="onInput" maxlength="100" disabled="{{pending || saving || uploading}}" /></view><view class="field"><view class="field-label required">联系电话</view><input class="input" type="number" data-field="phone" value="{{form.phone}}" bindinput="onInput" maxlength="11" disabled="{{pending || saving || uploading}}" /></view><view class="field"><view class="field-label required">设备型号</view><input class="input" data-field="model" value="{{form.model}}" bindinput="onInput" maxlength="120" disabled="{{pending || saving || uploading}}" /></view><view class="field"><view class="field-label">IMEI / 序列号（选填）</view><input class="input" data-field="identifier" value="{{form.identifier}}" bindinput="onInput" maxlength="80" disabled="{{pending || saving || uploading}}" /></view></block><view wx:else class="h3 mb">{{form.model}} {{unit.storage}}<text wx:if="{{unit.ram}}"> · 运行内存 {{unit.ram}}</text> · {{f.code(unit)}}</view>
-   <view class="field"><view class="field-label required">故障描述</view><textarea class="textarea" data-field="fault" value="{{form.fault}}" bindinput="onInput" maxlength="2000" disabled="{{pending || saving || uploading}}" /></view><view wx:if="{{canAssign}}" class="field"><view class="field-label">分派工程师</view><picker range="{{engineers}}" range-key="name" value="{{engineerIndex}}" bindchange="onEngineer" disabled="{{pending || saving || uploading}}"><view class="picker">{{engineers[engineerIndex].name || '加载中'}}</view></picker></view><view class="field"><view class="field-label">预计完成日期（选填）</view><picker mode="date" data-field="expectedAt" value="{{form.expectedAt}}" bindchange="onInput" disabled="{{pending || saving || uploading}}"><view class="picker">{{form.expectedAt || '选择日期'}}</view></picker></view>
+  <view class="rp-page padded">
+    <template is="repair-receipt" data="{{pending,pendingIssue,saving}}"/>
+    <block wx:if="{{!pending && !pendingIssue}}">
+      <view class="re-step row">
+        <view class="row-start gap-sm">
+          <view class="re-index">1</view>
+          <text class="{{step?'rp-sub':'rp-title'}}">核验设备</text>
+        </view>
+        <view class="re-line flex-1"/>
+        <view class="row-start gap-sm">
+          <view class="re-index {{step?'':'next'}}">2</view>
+          <text class="{{step?'rp-title':'rp-sub'}}">登记故障</text>
+        </view>
+      </view>
+      <view class="{{busy || saving || uploading?'rp-saving':''}}">
+        <block wx:if="{{!step}}">
+          <view class="rp-bar mb" wx:if="{{canPick}}">
+            <view class="{{form.kind==='external'?'on':''}}" data-key="external" bindtap="onKind">客户送修</view>
+            <view class="{{form.kind==='inventory'?'on':''}}" data-key="inventory" bindtap="onKind">本店库存</view>
+          </view>
+          <block wx:if="{{form.kind==='external'}}">
+            <view class="rp-card">
+              <view class="row">
+                <text class="rp-title">送修设备</text>
+                <view class="rp-link" wx:if="{{canPick}}" bindtap="onPickModel">从型号库选</view>
+              </view>
+              <view class="rp-lab">设备型号</view>
+              <input class="rp-input" data-field="model" bindinput="onInput" value="{{form.model}}" maxlength="120" placeholder="例如 iPhone 15 Pro" placeholder-class="muted"/>
+              <view class="rp-lab">IMEI 或序列号<text class="rp-sub"> · 选填</text></view>
+              <view class="rp-box row">
+                <input class="flex-1" data-field="identifier" bindinput="onInput" value="{{form.identifier}}" maxlength="80" placeholder="填写完整串码或扫码" placeholder-class="muted"/>
+                <view class="rp-touch" bindtap="onScan" aria-label="扫设备串码"><image class="rp-icon" src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view>
+              </view>
+              <view class="rp-sub mt-sm">登记串码可识别在修设备，复查上次维修和质保。</view>
+            </view>
+            <view class="rp-card">
+              <view class="rp-title">联系信息</view>
+              <view class="re-contact">
+                <view>
+                  <view class="rp-lab">联系人</view>
+                  <input class="rp-input" data-field="customer" bindinput="onInput" value="{{form.customer}}" maxlength="100" placeholder="怎么称呼" placeholder-class="muted"/>
+                </view>
+                <view>
+                  <view class="rp-lab">手机号</view>
+                  <input class="rp-input num" data-field="phone" bindinput="onInput" value="{{form.phone}}" maxlength="11" type="number" placeholder="11 位手机号" placeholder-class="muted" bindconfirm="onCheck"/>
+                </view>
+              </view>
+            </view>
+          </block>
+          <block wx:else>
+            <view class="re-chooser row" bindtap="onPickUnit" hover-class="rp-selected">
+              <view class="flex-1">
+                <view class="rp-name">从库存选设备</view>
+                <view class="re-pick">选择一台可售的自有设备</view>
+              </view>
+              <image src="./bench.svg" mode="aspectFit"/>
+            </view>
+            <view class="rp-card">
+              <view class="rp-title">扫标签或输入串码</view>
+              <view class="rp-box row mt">
+                <input class="flex-1" value="{{form.identifier}}" data-field="identifier" bindinput="onInput" bindconfirm="onCheck" maxlength="80" placeholder="IMEI 或完整序列号" placeholder-class="muted"/>
+                <view class="rp-touch" bindtap="onScan" aria-label="扫库存标签"><image class="rp-icon" src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view>
+              </view>
+              <view class="rp-sub mt-sm" wx:if="{{form.unitId}}">已从库存选择，可直接重新核验。</view>
+            </view>
+            <view class="rp-note">接修后设备将退出可售库存。交机或取消后需完成复检，再恢复销售。</view>
+          </block>
+          <view class="rp-notice" wx:if="{{conflict}}">
+            <view>{{conflict.issue}}</view>
+            <view class="rp-link mt-sm" bindtap="onConflict" wx:if="{{conflict.repairId || conflict.stockId}}">{{conflict.repairId?'查看进行中的工单':'查看库存档案'}}</view>
+          </view>
+        </block>
+        <block wx:else>
+          <view class="re-device">
+            <view class="row gap-sm">
+              <view class="rp-title flex-1">{{check.model}}</view>
+              <text class="rp-link" bindtap="onBack">更换</text>
+            </view>
+            <view class="rp-sub mt-sm" wx:if="{{check.unitId}}">本店库存 · {{check.specs || check.tail}}</view>
+            <view class="rp-sub mt-sm" wx:else>{{form.customer}} · 尾号 {{check.phoneTail}}</view>
+            <view class="rp-sub" wx:if="{{check.imeiMasked || check.serialMasked}}">{{f.code(check)}}</view>
+          </view>
+          <template is="repair-previous" data="{{previous:check.previous}}"/>
+          <view class="rp-card">
+            <view class="rp-title">故障与机况</view>
+            <template is="repair-fault" data="{{form,symptoms}}"/>
+            <view class="rp-rule"><template is="repair-files" data="{{title:'接修照片',group:'photos',files:form.photos,limit:attachmentLimit,uploading,dark}}"/></view>
+          </view>
+          <template is="repair-plan" data="{{canAssign,form,engineers,engineerIndex,loadingOptions,optionsIssue,today,dates,dark}}"/>
+        </block>
+        <view class="rp-issue" wx:if="{{error}}">{{error}}</view>
+      </view>
+      <view class="footer-space"/>
+      <view class="footer-bar">
+        <view wx:if="{{step}}" class="rp-back" bindtap="onBack">上一步</view>
+        <button wx:if="{{!step}}" class="btn btn-primary" bindtap="onCheck" disabled="{{busy || scanning}}" loading="{{busy}}">核验设备</button>
+        <button wx:else class="btn btn-primary" bindtap="onSubmit" disabled="{{busy || uploading || saving || loadingOptions}}" loading="{{saving || uploading}}">{{uploading?'上传照片':'确认接修'}}</button>
+      </view>
+    </block>
   </view>
-  <section-card title="外观照片 · 仅内部可见"><view class="chips"><view wx:for="{{form.photos}}" wx:key="fileId"><image lazy-load="{{true}}" class="repair-photo" src="{{item.url}}" mode="aspectFill" /><view class="tiny gold" data-index="{{index}}" bindtap="onRemovePhoto">移除</view></view></view><button class="btn btn-line mt" bindtap="onPhotos" disabled="{{pending || saving || uploading || form.photos.length >= 9}}" loading="{{uploading}}">添加外观照片</button></section-card>
-  <view wx:if="{{pending}}" class="notice">结果尚未确认，保留原内容重试以免重复建单。<button class="btn btn-primary mt" loading="{{saving}}" disabled="{{saving}}" bindtap="onRetry">原样重试</button></view><button wx:else class="btn btn-primary" bindtap="onSubmit" loading="{{saving}}" disabled="{{loading || saving || uploading}}">保存维修单</button>
- </block>
-</view>
 </theme-shell>

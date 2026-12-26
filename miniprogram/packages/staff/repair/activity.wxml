@@ -1,0 +1,52 @@
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<template name="repair-payments">
+  <view class="rp-card">
+    <view class="row">
+      <view class="rp-title">{{order.inventory?'维修成本':'累计净收'}}</view>
+      <view class="rp-link" bindtap="togglePrivacy">{{privacy?'显示金额':'遮挡金额'}}</view>
+    </view>
+    <view class="rr-value num" wx:if="{{!order.inventory || order.hasCost}}">{{f.currency(order.inventory?order.totalCost:order.received,privacy,2)}}</view>
+    <view class="rp-sub mt-sm" wx:else>无权限查看</view>
+    <view class="row ra-line" wx:if="{{!order.inventory}}"><text>累计已退</text><text>{{f.currency(order.refunded,privacy,2)}}</text></view>
+    <block wx:if="{{order.hasCost}}">
+      <view class="row ra-line"><text>维修费用</text><text>{{f.currency(order.expenses,privacy,2)}}</text></view>
+      <view class="row ra-line" wx:if="{{order.partsCost>0}}"><text>已领配件成本</text><text>{{f.currency(order.partsCost,privacy,2)}}</text></view>
+      <view class="row ra-line" wx:if="{{!order.inventory}}"><text>本单总成本</text><text>{{f.currency(order.totalCost,privacy,2)}}</text></view>
+      <block wx:if="{{order.inventory}}">
+        <view class="rp-sub mt-sm">{{order.costPolicy==='capitalize'?'维修成本计入设备成本':'维修成本单独记账'}}</view>
+        <block wx:if="{{order.newUnitCost!=null}}">
+          <view class="row ra-line"><text>原设备成本</text><text>{{f.currency(order.oldUnitCost,privacy,2)}}</text></view>
+          <view class="row ra-line"><text>结单后成本</text><text>{{f.currency(order.newUnitCost,privacy,2)}}</text></view>
+        </block>
+      </block>
+    </block>
+    <view class="row ra-line rp-bold" wx:if="{{order.hasProfit}}"><text>结余</text><text>{{f.currency(order.profit,privacy,2)}}</text></view>
+    <button class="btn btn-soft btn-block mt" wx:if="{{order.canRefund}}" data-key="refund" bindtap="onStart">登记已办理的退款</button>
+  </view>
+</template>
+<template name="repair-journal">
+  <view class="rp-card">
+    <view class="row gap-sm">
+      <text class="rp-title">{{tab==='payments'?'收支明细':'工单时间线'}}</text>
+      <text class="rp-sub" wx:if="{{logTotal}}">{{logTotal}} 条 · 最近在前</text>
+    </view>
+    <view class="rr-track" wx:if="{{logList.length}}">
+      <view wx:for="{{logList}}" wx:key="id" class="rr-log">
+        <view class="row gap-sm">
+          <text class="rp-bold flex-1">{{item.title}}{{item.method?' · '+item.method:''}}</text>
+          <text wx:if="{{item.showAmount}}" class="num rp-bold {{item.out?'ra-loss':''}}">{{f.currency(item.amount,privacy,2)}}</text>
+        </view>
+        <view class="rp-sub mt-sm">{{item.time}} · {{item.operator}}</view>
+        <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="rp-small mt-sm rp-copy">{{line}}</view>
+        <view wx:if="{{item.reason}}" class="rp-small mt-sm rp-copy">{{item.reason}}</view>
+        <view class="rr-group" wx:if="{{item.photos.length}}">
+          <view wx:for="{{item.photos}}" wx:for-item="group" wx:key="purpose" class="rr-proof" data-id="{{item.id}}" data-key="{{group.purpose}}" bindtap="onEvidence">{{group.label}} {{group.count}}</view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{logError}}" class="rp-issue mt" bindtap="readJournal">{{logError}}，点此重试</view>
+    <view wx:elif="{{logBusy}}" class="rp-foot">正在读取…</view>
+    <view wx:elif="{{logMore}}" class="rp-foot rp-link" bindtap="readJournal">加载更早记录</view>
+    <view wx:elif="{{!logTotal}}" class="rp-foot">{{tab==='payments'?'还没有收支记录':'还没有进度记录'}}</view>
+  </view>
+</template>

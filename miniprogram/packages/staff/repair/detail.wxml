@@ -1,33 +1,125 @@
-<wxs module="f" src="../../../utils/filters.wxs" />
+<import src="./widgets.wxml"/>
+<import src="./activity.wxml"/>
+<import src="./action.wxml"/>
+<wxs module="f" src="../../../utils/filters.wxs"/>
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line" bindtap="{{pending ? 'onRetry' : 'load'}}">重试</button></view>
-  <block wx:if="{{detail}}">
-    <view class="card"><view class="row"><text class="h2">{{detail.model}}</text><status-pill text="{{statusMap[detail.status].label}}" tone="{{statusMap[detail.status].tone}}" /></view><view class="small muted mt">{{detail.no}}</view><view class="small mt">{{detail.customer || '本店库存送修'}} {{detail.phone}}</view><view class="small mt">{{detail.fault}}</view><view wx:if="{{detail.diagnosis}}" class="small mt">维修说明：{{detail.diagnosis}}</view><view class="tiny muted mt">工程师：{{detail.engineer}}</view></view>
-    <section-card title="维修收支"><view class="grid-2"><metric-item label="已收净额" value="¥{{f.maskMoney(detail.received,privacy)}}" /><metric-item label="维修成本" value="{{detail.expenses !== undefined ? '¥'+f.maskMoney(detail.expenses + detail.partsCost,privacy) : '无权限查看'}}" /></view><view wx:for="{{detail.payments}}" wx:key="id" class="list-item"><text>{{paymentLabels[item.kind]}} · {{item.method}}</text><text>¥{{f.maskMoney(item.amount,privacy)}}</text></view></section-card>
-    <section-card wx:if="{{detail.files.length}}" title="维修照片"><view class="photos"><image lazy-load="{{true}}" wx:for="{{detail.files}}" wx:key="fileId" class="report-photo" src="{{item.url}}" mode="aspectFill" /></view></section-card>
-    <section-card title="处理记录"><view wx:for="{{detail.timeline}}" wx:key="id" class="list-item"><view><view>{{item.note}}</view><view wx:if="{{item.data.note}}" class="small">{{item.data.note}}</view><view class="tiny muted">{{item.operator}} · {{item.timeLabel}}</view></view></view></section-card>
-  </block>
-  <view wx:if="{{editor}}" id="close-editor"><section-card title="{{editor.mode === 'close' ? '结单' : editor.mode === 'cancel' ? '取消维修' : '补充资料'}}">
-    <block wx:if="{{editor.mode === 'close'}}"><view class="field-label required">本次维修收费（元，可填0）</view><input class="input" type="digit" value="{{editor.amount}}" focus="{{focusAmount}}" bindblur="onAmountBlur" data-field="amount" bindinput="onInput" disabled="{{saving || pending}}" /><view wx:if="{{detail.received > 0}}" class="tiny muted">此前已收 ¥{{f.maskMoney(detail.received,privacy)}}，本次只填剩余实收。</view><block wx:if="{{detail.canExpense}}"><view class="field-label mt">本次维修成本（元，选填）</view><input class="input" type="digit" value="{{editor.cost}}" data-field="cost" bindinput="onInput" disabled="{{saving || pending}}" /></block></block>
-    <picker wx:if="{{editor.mode !== 'update'}}" range="{{methods}}" value="{{editor.methodIndex}}" data-field="methodIndex" bindchange="onInput" disabled="{{saving || pending}}"><view class="input mt">收款/退款方式：{{methods[editor.methodIndex]}}</view></picker>
-    <textarea wx:if="{{editor.mode !== 'cancel'}}" class="textarea mt" placeholder="维修说明（选填）" value="{{editor.note}}" maxlength="2000" data-field="note" bindinput="onInput" disabled="{{saving || pending}}" />
-    <view class="photos mt"><view wx:for="{{editor.photos}}" wx:key="fileId"><image lazy-load="{{true}}" class="report-photo" src="{{item.url}}" mode="aspectFill" /><button class="btn btn-line btn-sm" data-index="{{index}}" bindtap="onRemovePhoto" disabled="{{saving || pending}}">删除</button></view></view><button class="btn btn-soft mt" bindtap="onPhotos" disabled="{{saving || pending || uploading}}">补充凭证照片（选填）</button>
-    <button wx:if="{{editor.mode === 'cancel' && detail.canRefund && detail.received > 0}}" class="btn btn-line mt" data-refund="{{true}}" bindtap="onSubmit" disabled="{{saving || pending}}">登记退清已收款</button>
-  </section-card></view>
-  <block wx:if="{{active}}">
-    <view class="footer-space"></view>
-    <view class="footer-bar repair-actions">
-      <block wx:if="{{editor}}">
-        <button class="btn btn-line" bindtap="onDismiss" disabled="{{saving || pending || uploading}}">关闭</button>
-        <button wx:if="{{editor.mode !== 'cancel' || detail.canManage}}" class="btn btn-primary" bindtap="onSubmit" loading="{{saving}}" disabled="{{saving || pending || uploading}}">{{editor.mode === 'close' ? '结单' : '确认'}}</button>
+  <view class="rp-page padded">
+    <template is="repair-receipt" data="{{pending,pendingIssue,saving}}"/>
+    <view wx:if="{{loadIssue}}" class="rp-issue" bindtap="load">{{loadIssue}}，点此重试</view>
+    <view wx:elif="{{!order && loading}}" class="rp-foot">正在读取工单…</view>
+    <block wx:if="{{order && !pending && !pendingIssue}}">
+      <block wx:if="{{!mode}}">
+        <view class="rr-hero">
+          <view class="row gap-sm">
+            <view class="rr-number flex-1 row-start" bindtap="onCopy" aria-label="复制完整维修单号">
+              {{order.source}} · {{order.number}} <image src="/assets/icons/ui-copy-light.svg"/>
+            </view>
+            <view class="rr-flag">{{order.stage}}</view>
+          </view>
+          <view class="rr-name">{{order.model}}</view>
+          <view wx:if="{{order.specs}}" class="rr-sub">{{order.specs}}</view>
+          <view class="row-start gap-sm rr-id" wx:if="{{order.hasCode}}">
+            <text class="rr-sub">{{identity || f.code(order)}}</text>
+            <text class="rr-reveal" bindtap="onReveal" data-key="identity" wx:if="{{order.canReveal}}">{{identity?'收起':'核对串码'}}</text>
+          </view>
+          <view class="rr-bottom">
+            <view class="flex-1">
+              <view class="rr-sub">工程师</view>
+              <view class="rr-strong ellipsis">{{order.owner}}</view>
+            </view>
+            <view class="flex-1">
+              <view class="rr-sub">{{order.active?(order.expectedAt?'预计完成':'提醒跟进'):(order.completed?'交机时间':'接修时间')}}</view>
+              <view class="rr-strong">{{order.active?order.followAt:order.completed || order.created}}</view>
+            </view>
+          </view>
+        </view>
+        <view class="rr-contact row gap-sm" wx:if="{{!order.inventory}}">
+          <view class="flex-1">
+            <view class="rp-title ellipsis">{{order.customer}}</view>
+            <view class="rp-sub num" wx:if="{{order.phoneTail}}">{{phone || '电话尾号 ' + order.phoneTail}}</view>
+          </view>
+          <view wx:if="{{order.phoneTail}}" class="rp-link" bindtap="onReveal" data-key="phone">{{phone?'收起':'查看号码'}}</view>
+          <button wx:if="{{order.phoneTail}}" class="btn btn-sm btn-soft" data-key="call" bindtap="onReveal">拨打</button>
+        </view>
+        <view class="rr-contact row" wx:elif="{{order.unitId}}" bindtap="onStock">
+          <text class="rp-bold">{{order.unitStatus==='recheck'?'待复检':order.active?'设备维修中':'查看设备状态'}}</text><text class="rp-link">库存档案</text>
+        </view>
+        <view class="rp-bar rr-tabs">
+          <view wx:for="{{order.tabs}}" wx:key="key" class="{{tab===item.key?'on':''}}" data-key="{{item.key}}" bindtap="onTab">{{item.label}}</view>
+        </view>
+        <block wx:if="{{tab==='summary'}}">
+          <view class="rp-notice" wx:if="{{order.waitingParts}}">正在等配件，配件到齐后请更新进度，再办理交机。</view>
+          <template is="repair-previous" data="{{previous:order.previous}}"/>
+          <view class="rp-card">
+            <view class="row"><text class="rp-title">故障与机况</text><text class="rp-pill {{order.active?'':order.tone}}">{{order.state}}</text></view>
+            <view class="rp-copy mt-sm">{{order.fault}}</view>
+            <block wx:if="{{order.diagnosis}}">
+              <view class="rp-title rp-rule">{{order.active?'最新进展':'检修记录'}}</view>
+              <view class="rp-copy mt-sm">{{order.diagnosis}}</view>
+            </block>
+            <view class="rp-sub rp-rule">{{order.created}} · {{order.createdBy || '门店员工'}}接修</view>
+          </view>
+          <view class="rp-card" wx:if="{{order.status==='completed'}}">
+            <view class="rp-title">交接与质保</view>
+            <view class="row gap-sm ra-line"><text>交接人</text><text class="flex-1 ra-end">{{order.pickupName || '未登记'}}</text></view>
+            <view class="row gap-sm ra-line"><text>质保</text><text class="flex-1 ra-end">{{order.term}}</text></view>
+          </view>
+          <view class="rp-card" wx:if="{{order.groups.length}}">
+            <view class="rp-title">内部凭证</view>
+            <view class="rr-group">
+              <view wx:for="{{order.groups}}" wx:key="key" class="rr-proof" bindtap="onEvidence" data-key="{{item.key}}">{{item.label}} · {{item.count}} 张</view>
+            </view>
+          </view>
+          <view wx:if="{{order.canUpdate}}" class="rr-cancel">
+            <view wx:if="{{order.hasBalance}}" class="rp-sub">取消前请先退清已收款。</view>
+            <view wx:elif="{{order.hasParts}}" class="rp-sub">取消前请先核对原有领用配件。</view>
+            <view wx:else class="rp-link" bindtap="onStart" data-key="cancel">取消维修</view>
+          </view>
+        </block>
+        <block wx:else>
+          <template is="repair-payments" wx:if="{{tab==='payments'}}" data="{{order,privacy}}"/>
+          <template is="repair-journal" data="{{tab,logTotal,logList,logError,logBusy,logMore,privacy}}"/>
+        </block>
+        <block wx:if="{{order.canUpdate || order.canClose || order.canRecheck || (order.canRefund && tab!=='payments')}}">
+          <view class="footer-space"/>
+          <view class="footer-bar">
+            <button class="btn {{order.canClose?'btn-soft':'btn-primary'}}" wx:if="{{order.canUpdate}}" bindtap="onStart" data-key="update">更新进度</button>
+            <button class="btn btn-primary" wx:if="{{order.canClose}}" data-key="close" bindtap="onStart">交机结单</button>
+            <button class="btn btn-primary" wx:elif="{{order.canRecheck}}" data-key="recheck" bindtap="onStock">去复检</button>
+            <button class="btn btn-soft" wx:elif="{{order.canRefund && tab!=='payments'}}" data-key="refund" bindtap="onStart">登记退款</button>
+          </view>
+        </block>
       </block>
       <block wx:else>
-        <button wx:if="{{detail.canManage || (detail.canRefund && detail.received > 0)}}" class="btn btn-line" data-mode="cancel" bindtap="onOpen">取消</button>
-        <button wx:if="{{detail.canManage}}" class="btn btn-soft" data-mode="update" bindtap="onOpen">补充资料</button>
-        <button wx:if="{{detail.canCash}}" class="btn btn-primary" data-mode="close" bindtap="onOpen">结单</button>
+        <view class="rr-edit-head">
+          <view class="row gap-sm">
+            <view class="rp-name">{{review && mode!=='cancel'?'确认'+names[mode]:names[mode]}}</view>
+            <view class="rp-link" wx:if="{{mode==='close' || mode==='refund'}}" bindtap="togglePrivacy">{{privacy?'显示金额':'遮挡金额'}}</view>
+          </view>
+          <view class="rp-sub mt-sm rp-copy">{{order.model}} · {{order.inventory?'本店库存':order.customer+' · '+order.phoneTail}}</view>
+        </view>
+        <view class="rp-issue" wx:if="{{error}}">{{error}}</view>
+        <view class="rp-notice" wx:if="{{stale}}" bindtap="onStop">本次没有写入。点此重新读取最新工单。</view>
+        <view class="{{saving || busy || uploading || stale?'rp-saving':''}}">
+          <template wx:if="{{mode==='update'}}" is="repair-change" data="{{order,form,attachmentLimit,uploading,dark,busy,saving,canAssign,engineers,engineerIndex,loadingOptions,optionsIssue,today,dates,fixing}}"/>
+          <view class="rp-card" wx:elif="{{privacy && mode!=='cancel'}}">
+            <view class="rp-title">金额已遮挡</view>
+            <view class="rp-sub mt-sm">请在方便核对收支时显示金额。</view>
+            <button class="btn btn-block btn-soft mt" bindtap="togglePrivacy">显示金额</button>
+          </view>
+          <template wx:elif="{{review}}" is="repair-verification" data="{{order,form,mode,review,privacy}}"/>
+          <template wx:elif="{{mode!=='cancel'}}" is="repair-close" data="{{order,form,mode,privacy,methods,busy,saving,uploading,dark,showCost,suggestedTerms,paymentLimit,expenseLimit,pickupLimit}}"/>
+          <view wx:elif="{{busy}}" class="rp-foot">正在核对状态…</view>
+        </view>
+        <view class="footer-space"/>
+        <view class="footer-bar">
+          <view class="rp-back" bindtap="onStop">{{review && mode!=='cancel'?'修改':'返回'}}</view>
+          <button class="btn btn-soft" wx:if="{{stale}}" bindtap="onStop">读取最新工单</button>
+          <button class="btn btn-primary" wx:elif="{{loadIssue}}" bindtap="load">重新核验</button>
+          <button class="btn {{mode==='cancel'?'btn-danger':'btn-primary'}}" wx:elif="{{review || mode==='update'}}" bindtap="onSubmit" loading="{{saving || uploading}}" disabled="{{saving || uploading || busy || loadingOptions || (privacy && mode!=='cancel' && mode!=='update')}}">{{mode==='update'?'保存进度':mode==='refund'?'确认登记退款':'确认'+names[mode]}}</button>
+          <button class="btn btn-primary" wx:else bindtap="onReview" disabled="{{busy || uploading || (privacy && mode!=='cancel')}}" loading="{{busy || uploading}}">{{mode==='cancel'?'重新核对':'核对收支'}}</button>
+        </view>
       </block>
-    </view>
-  </block>
-</view>
+    </block>
+  </view>
 </theme-shell>

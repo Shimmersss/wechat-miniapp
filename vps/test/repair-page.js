@@ -1,0 +1,216 @@
+const assert = require('node:assert/strict');
+const { openPage, tap } = require('./page-driver');
+const { encodeDeviceLabel } = require('../../miniprogram/utils/device-label-code');
+
+function dropAfterCommit(driver, suffix) {
+  const original = driver.wx.request;
+  driver.wx.request = options => original(options.method !== 'GET' && options.url.endsWith(suffix) ? {
+    ...options, success:result=>{
+      if (result.statusCode === 200) options.fail({errMsg:'request:fail timeout'});
+      else options.success(result);
+    }
+  } : options);
+}
+const fill = (p,data)=>Object.entries(data).forEach(([field,v])=>p.onInput(tap({field},v)));
+const choose = (p,key)=>p.onStart(tap({key}));
+async function confirm(d,run,yes=true) {
+  const action = run();
+  await d.idle();
+  const modal = d.confirm(yes);
+  await action;
+  await d.idle();
+  return modal;
+}
+
+module.exports = async function repairPage(t,context) {
+  const { app,call,boss,tech,other,finance,fixturePhone,photos,record,add,update,entries } = context;
+  const root = 'packages/staff/repair/';
+  const open = (test,name,id,user=boss,options={})=>openPage(test,{
+    app,call,token:user.token,route:root+name,query:id ? { id } : {}, ...options
+  });
+  let id;
+  const external = { model:'页面维修机',phone:fixturePhone,customer:'陈同学',identifier:'REPAIR-PAGE-SN' };
+
+  await t.test('核验后换设备需确认移除原记录，接修丢回执、重进工作台找回工单、筛选分派、在修冲突',async test=>{
+    const d = await open(test,'edit');
+    const p = d.page;
+    fill(p,{...external, phone:'1'});
+    await p.onCheck();
+    assert.match(p.data.error,/手机/);
+    fill(p,external);
+    await p.onCheck();
+    assert.equal(p.data.step,1,p.data.error);
+    p.onSymptom(tap({ value:'屏幕破损' }));
+    p.onBack();
+    fill(p,{ identifier:'REPAIR-PAGE-SECOND' });
+    await confirm(d,()=>p.onCheck(),false);
+    assert.equal(p.data.step,0);
+    assert.equal(p.data.form.fault,'屏幕破损');
+    await confirm(d,()=>p.onCheck());
+    assert.equal(p.data.form.fault,'');
+    p.onBack();
+    fill(p,external);
+    await p.onCheck();
+    const idx=p.data.engineers.findIndex(e=>e.id===tech.user.id);
+    assert.ok(idx>0);
+    p.onEngineer(tap({},idx));
+    p.onDay(tap({ value:p.data.dates[0].value }));
+    p.onSymptom(tap({ value:'触控失灵' }));
+    p.setData({ 'form.photos':[await photos('navy')] });
+    dropAfterCommit(d,'/repair-orders');
+    const modal=await confirm(d,()=>Promise.all([p.onSubmit(),p.onSubmit()]));
+    assert.equal(modal.content.includes(fixturePhone),false);
+    assert.equal(d.requests.filter(x=>x.method==='POST' && x.url.endsWith('/repair-orders')).length,1);
+    assert.equal(p.data.pending?.operation,'create',p.data.error);
+    const key=d.load('utils/repair-pending').keyFor(p.data.user);
+    const pending=JSON.stringify(d.storage.get(key));
+    for (const field of [...Object.values(external),'触控失灵',tech.user.id]) assert.equal(pending.includes(field),false);
+    assert.ok(d.load('utils/dashboard-todos').withDrafts([],p.data.user).some(item=>item.key==='pendingRepair'));
+    p.onHide();
+    const foreign=await open(test,'board','',other,{storage:d.storage});
+    assert.equal(foreign.page.data.pending,null);
+    assert.equal(foreign.page.data.allScope,false);
+    foreign.page.onHide();
+    const b=await open(test,'board','',boss,{storage:d.storage,query:{overdue:'true'}});
+    const board=b.page;
+    assert.equal(board.data.bucket,'overdue');
+    assert.equal(board.data.pending.operation,'create');
+    await board.onResolve();
+    id=b.navigation.at(-1).split('id=')[1];
+    assert.equal(d.storage.has(key),false);
+    assert.equal(b.requests.filter(x=>x.url.endsWith('/repair-orders')).length,0);
+    assert.equal((await record(id)).engineerId,tech.user.id);
+    await board.onFilter(tap({ key:'today' }));
+    board.onInput(tap({},'页面 陈'));
+    await board.onSearch();
+    assert.equal(board.data.total,1,board.data.error);
+    assert.equal(board.data.list[0].id,id);
+    assert.equal(JSON.stringify(board.data.list[0]).includes(external.identifier),false);
+    await board.onCrew(tap({},board.data.crew.findIndex(item=>item.id===tech.user.id)));
+    assert.equal(board.data.total,1);
+    const conflict=await open(test,'edit');
+    fill(conflict.page,external);
+    await conflict.page.onCheck();
+    assert.equal(conflict.page.data.conflict?.repairId,id);
+    conflict.page.onConflict();
+    assert.ok(conflict.navigation[0].includes(id));
+  });
+
+  await t.test('工程师仅处理本人在修单，按需核对号码与凭证，等配件拦结，更新冲突和撤权后清屏',async test=>{
+    const d=await open(test,'detail',id,tech),p=d.page;
+    assert.ok(p.data.order?.canUpdate,p.data.loadIssue);
+    assert.equal(p.data.order.canCash,false);
+    assert.equal(p.data.order.canAssign,false);
+    assert.equal(p.data.phone,'');
+    assert.equal(d.requests.filter(x=>x.url.endsWith('/evidence')).length,0);
+    await p.onReveal(tap({key:'phone'}));
+    assert.equal(p.data.phone,fixturePhone);
+    p.onHide();
+    assert.equal(p.data.phone,'');
+    await p.onShow();
+    await p.onEvidence(tap({key:'appearance'}));
+    assert.equal(d.previews[0].urls.length,1);
+    await p.onTab(tap({key:'payments'}));
+    assert.equal(p.data.tab,'summary');
+    await choose(p,'update');
+    fill(p,{ diagnosis:'排线待到货', waitingParts:true });
+    await confirm(d,()=>p.onSubmit());
+    assert.equal(p.data.order.waitingParts,true,p.data.error);
+    await p.onTab(tap({key:'events'}));
+    assert.ok(p.data.logList[0].lines.includes('排线待到货'));
+    assert.equal(p.data.logList[1].photos[0].count,1);
+    const financeView=await open(test,'detail',id,finance);
+    await choose(financeView.page,'close');
+    assert.equal(financeView.page.data.mode,'');
+    await choose(p,'update');
+    fill(p,{ diagnosis:'本次不应覆盖同事的更新' });
+    const newer=await update(p.data.order,{ waitingParts:false });
+    await confirm(d,()=>p.onSubmit());
+    assert.equal(p.data.stale,true);
+    assert.equal((await record(id)).version,newer.version);
+    await confirm(d,()=>p.onStop());
+    assert.equal(p.data.order.waitingParts,false);
+    await choose(p,'update');
+    fill(p,{ diagnosis:'准备申请复核' });
+    p.onHide();
+    await update(newer,{ engineerId:other.user.id });
+    await p.onShow();
+    assert.equal(p.data.order,null);
+    assert.equal(p.data.form.diagnosis,undefined);
+    assert.equal(p.data.logList.length,0);
+  });
+
+  await t.test('交机先试算后确认，遮挡时禁录，退款中断只核对一次，质保期限与费用明细',async test=>{
+    const d=await open(test,'detail',id,boss,{ privacy:true }),p=d.page;
+    await choose(p,'close');
+    await p.onReview();
+    assert.equal(p.data.review,null);
+    assert.equal(d.requests.filter(x=>x.url.endsWith('/preview')).length,0);
+    p.togglePrivacy();
+    await p.onCost(tap({},true));
+    fill(p,{ amount:'147.99',cost:'20.05',warrantyDays:'90',note:'更换排线',pickupName:'本人' });
+    p.onMethod(tap({field:'costMethod'},2));
+    await p.onReview();
+    assert.equal(p.data.review?.profit,127.94,p.data.error);
+    const modal=await confirm(d,()=>p.onSubmit(),false);
+    assert.ok(modal.content.includes('147.99'));
+    assert.equal((await record(id)).active,true);
+    dropAfterCommit(d,'/close');
+    await confirm(d,()=>p.onSubmit());
+    assert.equal(p.data.pending?.operation,'close',p.data.error);
+    await p.onResolve();
+    assert.equal(p.data.order.status,'completed',p.data.error);
+    assert.equal(p.data.order.warrantyDays,90);
+    await p.onTab(tap({key:'payments'}));
+    assert.equal(p.data.logTotal,2);
+    assert.equal(p.data.logList.find(x=>x.out).method,'现金');
+    const f=await open(test,'detail',id,finance),q=f.page;
+    await choose(q,'refund');
+    fill(q,{amount:'200'});
+    await q.onReview();
+    assert.equal(q.data.review,null);
+    assert.match(q.data.error,/退款/);
+    fill(q,{amount:'15.91'});
+    await q.onReview();
+    assert.equal(q.data.review.net,132.08);
+    dropAfterCommit(f,'/payment');
+    const confirmation=await confirm(f,()=>q.onSubmit());
+    assert.equal(confirmation.title,'确认登记实际退款');
+    assert.equal(q.data.pending.operation,'refund');
+    await q.onResolve();
+    assert.equal(q.data.tab,'payments');
+    assert.equal(q.data.logTotal,3);
+    const row=await record(id);
+    assert.equal(row.received,132.08);
+    assert.equal((await entries(row,'payments')).list[0].reason,confirmation.title);
+    const follow=await open(test,'edit');
+    fill(follow.page,external);
+    await follow.page.onCheck();
+    assert.equal(follow.page.data.check.previous.withinDays,true);
+    follow.page.onPrevious();
+    assert.ok(follow.navigation[0].includes(id));
+  });
+
+  await t.test('库存标签接修，调回待复检，拒绝客户设备冒用同一串码',async test=>{
+    const unitId=await add('REPAIR-STOCK-CODE');
+    const d=await open(test,'edit'),p=d.page;
+    fill(p,{ ...external,identifier:'REPAIR-STOCK-CODE' });
+    await p.onCheck();
+    assert.equal(p.data.conflict.stockId,unitId);
+    p.onKind(tap({key:'inventory'}));
+    d.wx.scanCode=o=>o.success({result:encodeDeviceLabel(unitId)});
+    await p.onScan();
+    assert.equal(p.data.check?.unitId,unitId,p.data.error);
+    fill(p,{fault:'接口损坏'});
+    await confirm(d,()=>p.onSubmit());
+    const stock=d.navigation[0].split('id=')[1];
+    const v=await open(test,'detail',stock),q=v.page;
+    assert.equal(q.data.order.inventory,true);
+    await choose(q,'cancel');
+    assert.equal(q.data.review?.inventoryAfter,'recheck',q.data.error);
+    await confirm(v,()=>q.onSubmit());
+    assert.equal(q.data.order.canRecheck,true);
+    q.onStock(tap({ key:'recheck' }));
+    assert.ok(v.navigation[0].includes(unitId) && v.navigation[0].includes('recheck=1'));
+  });
+};

@@ -9,7 +9,7 @@ const editor = require('./catalog-editor');
 
 const targets = {
   purchase: 'purchase:model-selected', inventory: 'inventory:model-selected',
-  stocktake: 'stocktake:model-selected', loan: 'loan:model-selected'
+  repair: 'repair:model-selected', stocktake: 'stocktake:model-selected', loan: 'loan:model-selected'
 };
 const modeLabels = { imei: 'IMEI', serial: '序列号', serial_imei: '序列号与 IMEI' };
 const EMPTY = { category: '', brand: '', series: '', keyword: '' };
