@@ -47,12 +47,21 @@
         {{item.label}}<text wx:if="{{!keyword && !tags.length && summary}}" class="num">{{counts[item.value || 'all'] || 0}}</text>
       </view>
     </scroll-view>
+    <view wx:if="{{pickMode === 'agent'}}" class="quick-filter row" bindtap="onUnshared" aria-role="button">
+      只看未开启代理转发的设备
+      <view class="toggle {{filter.sharing === 'agent_off' ? 'on' : ''}}"><view /></view>
+    </view>
   </view>
-  <view wx:if="{{tags.length}}" class="tags">
+  <view wx:if="{{tags.length && !(pickMode === 'agent' && filter.sharing === 'agent_off' && tags.length === 1)}}" class="tags">
     <view class="tag" wx:for="{{tags}}" wx:key="key" bindtap="onRemoveTag" data-key="{{item.key}}"><text class="ellipsis">{{item.value}}</text><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
   </view>
   <view class="result-line row">
-    <view class="hint">{{loading && !list.length ? '查询中…' : error && !list.length ? '查询未完成' : '共 ' + total + ' 台'}}</view>
+    <view class="summary-line flex-1">
+      <view class="hint">{{loading && !list.length ? '查询中…' : error && !list.length ? '查询未完成' : '共 ' + total + ' 台'}}</view>
+      <picker mode="selector" range="{{sorts}}" range-key="label" value="{{sortIndex}}" bindchange="onSort">
+        <view class="sort {{sortIndex ? 'sorted' : ''}}" aria-role="button">{{sorts[sortIndex].label}}<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+      </picker>
+    </view>
     <view wx:if="{{picking && batchText}}" class="link batch" bindtap="onSelectAll" aria-role="button">{{batchText}}</view>
     <view wx:elif="{{!picking && canSoldLedger}}" class="link ledger" bindtap="onSoldLedger" aria-role="button">已售设备<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
   </view>
@@ -60,12 +69,15 @@
   <view class="unit {{picking && selected[item.id] ? 'picked' : ''}} {{excluded[item.id] ? 'excluded' : ''}}" wx:for="{{list}}" wx:key="id" bindtap="onItemTap" data-index="{{index}}" aria-role="button">
     <view class="unit-main">
       <view class="cover">
-        <image class="thumb" src="{{item.thumbUrl || '/assets/images/device-placeholder.png'}}" lazy-load="{{true}}" mode="{{item.thumbUrl ? 'aspectFill' : 'aspectFit'}}" binderror="onImageError" data-id="{{item.id}}" data-index="{{index}}" />
+        <image wx:if="{{item.thumbUrl}}" class="thumb" src="{{item.thumbUrl}}" lazy-load="{{true}}" mode="aspectFill" binderror="onImageError" data-id="{{item.id}}" data-index="{{index}}" />
+        <view wx:else class="no-thumb">
+          <image src="/assets/icons/ui-box{{dark ? '-light' : ''}}.svg" />暂无预览
+        </view>
         <view wx:if="{{picking}}" class="check {{selected[item.id] || excluded[item.id] ? 'checked' : ''}}">{{excluded[item.id] ? '已加' : selected[item.id] || ''}}</view>
       </view>
       <view class="flex-1">
         <view class="unit-head"><view class="unit-name ellipsis flex-1">{{item.name}}</view><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-        <view class="spec ellipsis">{{item.ram ? item.ram + ' + ' : ''}}{{item.storage}}{{item.color ? '  ' + item.color : ''}}{{item.grade ? '  ' + item.grade : ''}}{{item.lotId ? '  同批入库' : ''}}</view>
+        <view class="spec ellipsis">{{item.ram ? item.ram + ' + ' : ''}}{{item.storage}}{{item.color ? '  ' + item.color : ''}}{{item.condition === 'new' ? '  全新' : item.grade ? '  ' + item.grade : ''}}{{f.battery(item.battery) ? '  电池 ' + f.battery(item.battery) : ''}}{{item.lotId ? '  同批入库' : ''}}</view>
         <view class="unit-end">
           <view class="code num ellipsis flex-1">{{f.code(item)}}</view>
           <view class="retail num"><text>零售</text>¥{{f.maskMoney(item.retail, privacy)}}</view>
@@ -118,6 +130,14 @@
           <text class="flex-1 ellipsis {{draft.model ? '' : 'hint'}}">{{draft.model.name || '选择型号'}}</text>
           <view wx:if="{{draft.model}}" class="link" catchtap="onClearModel">清除</view>
           <image wx:else src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+        </view>
+        <view class="field-name">新旧状态</view>
+        <view class="option-grid">
+          <view class="option {{draft.condition === item.value ? 'chosen-option' : ''}}" wx:for="{{conditionOptions}}" wx:key="value" data-key="condition" data-value="{{item.value}}" bindtap="onFilterOption" aria-role="button">{{item.label}}</view>
+        </view>
+        <view class="field-name">展示与转发开关</view>
+        <view class="option-grid">
+          <view class="option {{draft.sharing === item.value ? 'chosen-option' : ''}}" wx:for="{{sharingOptions}}" wx:key="value" data-key="sharing" data-value="{{item.value}}" bindtap="onFilterOption" aria-role="button">{{item.label}}</view>
         </view>
         <view class="field-name">零售价（元）</view>
         <view class="grid-2">

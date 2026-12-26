@@ -95,10 +95,18 @@ function add(method,path,action,permissions) {
     if(action==='pricing.suggest') {
       return require('./shared/pricing-suggest').suggest(d, process.env.WHOLESALE_DISCOUNT || '0');
     }
+    if (action === 'units.price' && (
+      (d.wholesale !== undefined && !canSee(user, 'wholesalePrice')) ||
+      (d.agentBase !== undefined && !canSee(user, 'agentBase'))
+    )) fail(403, '不能修改无权查看的价格');
+    if (action === 'units.list' && p.view === 'cards') {
+      const result = await rpc('api_stock_cards', { p_params: p, p_data: d, p_user: user });
+      await resolveThumbnails(result.rows, user);
+      return view(action, result, p, user);
+    }
     const result=await rpc(action === 'sales.create' ? 'api_sales_submission' : 'api_stock',
       {p_action:action,p_params:p,p_data:d,p_user:user,p_request_id:ctx.requestId});
-    if (action === 'units.list' && p.view === 'cards') await resolveThumbnails(result.rows, user);
-    else await resolveFiles(result,user);
+    await resolveFiles(result,user);
     return view(action,result,p,user);
   }]);
 }

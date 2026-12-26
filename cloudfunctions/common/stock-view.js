@@ -15,10 +15,12 @@ function inventoryCard(row, user) {
   const a = row.attributes || {};
   const card = {
     id: row.id, name: row.name, status: row.status, identifierMode: row.identifier_mode || 'imei',
-    imeiMasked: mask(row.imei1), serialMasked: maskSerial(row.serial_no), lotId: row.lot_id || null,
+    imeiMasked: row.imei_masked || null, serialMasked: row.serial_masked || null, lotId: row.lot_id || null,
+    condition: row.condition_type, battery: a.battery,
     storage: a.storage, ram: a.ram, color: a.color, grade: a.grade, retail: Number(row.retail),
     ageDays: Math.max(0, Math.floor((Date.now() - new Date(row.created_at).getTime()) / 86400000)),
-    flags: { shareAgent: row.share_flags?.shareAgent === true, showInShop: row.share_flags?.showInShop === true },
+    flags: { shareAgent: row.share_flags?.shareAgent === true, showInShop: row.share_flags?.showInShop === true,
+      sharePeer: row.share_flags?.sharePeer === true },
     thumbUrl: row.thumb_url || row.poster_url || ''
   };
   if (canSee(user, 'cost')) card.cost = Number(row.cost);

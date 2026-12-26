@@ -105,12 +105,21 @@ function prepare(action, input, params, user) {
       p.view = d.view;
       delete d.view;
     }
+    for (const [key, values, label] of [
+      ['condition', ['used', 'new'], '新旧状态'],
+      ['sharing', ['shop', 'peer', 'agent', 'agent_off', 'private'], '展示范围'],
+      ['sort', ['oldest', 'low', 'high'], '库存排序']
+    ]) {
+      if (d[key] === undefined) continue;
+      if (p.view !== 'cards') fail(400, '此筛选只适用于库存卡片');
+      choice(d[key], values, label);
+    }
     if(d.status)choice(d.status,[...Object.keys(UNIT_STATUS),'today_sold'],'库存状态');
-    if(d.ageingOver!==undefined)integer(d.ageingOver,'库龄',0,36500);
+    if(d.ageingOver!==undefined)d.ageingOver=integer(d.ageingOver,'库龄',0,36500);
     for(const k of ['minPrice','maxPrice']) if(d[k]!==undefined)d[k]=money(d[k]);
     if(d.minPrice!==undefined&&d.maxPrice!==undefined&&Number(d.minPrice)>Number(d.maxPrice))fail(400,'最低价不能高于最高价');
     if (d.keyword) d.keyword = text(d.keyword, '搜索内容', 100);
-    if(d.lotId!==undefined&&(typeof d.lotId!=='string'||!/^[0-9a-f-]{36}$/i.test(d.lotId)))fail(400,'批次标识无效');
+    if(d.lotId!==undefined&&(typeof d.lotId!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(d.lotId)))fail(400,'批次标识无效');
     if(d.noSerial!==undefined){if(!['true',true].includes(d.noSerial))fail(400,'筛选参数无效');d.noSerial=true;}
     if(d.category!==undefined)d.category=text(d.category,'分类',60);
   }

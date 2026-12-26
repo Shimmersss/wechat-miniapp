@@ -68,7 +68,16 @@ function tone(map, key) {
   return (map && map[key] && map[key].tone) || 'gray';
 }
 
+function battery(value) {
+  if (value === undefined || value === null || value === '') return '';
+  var s = value + '';
+  var end = s.slice(-1);
+  if (end === '%' || end === '％') s = s.slice(0, -1);
+  return s + '%';
+}
+
 module.exports = {
+  battery: battery,
   money: money,
   maskMoney: maskMoney,
   percent: percent,

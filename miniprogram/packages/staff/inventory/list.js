@@ -19,7 +19,18 @@ const filters = [
   ...['sold', 'recheck', 'locked', 'repairing', 'loaned_out', 'borrowed_in', 'returned', 'withdrawn']
     .map(value => ({ value, label: UNIT_STATUS[value].label }))
 ];
-const emptyFilter = { model: null, ageingOver: '', minPrice: '', maxPrice: '', noSerial: false };
+const sorts = [
+  { value: '', label: '最新入库' }, { value: 'oldest', label: '库龄最长' },
+  { value: 'low', label: '零售价从低到高' }, { value: 'high', label: '零售价从高到低' }
+];
+const sharingOptions = [
+  { value: '', label: '不限' }, { value: 'shop', label: '商城展示' }, { value: 'peer', label: '同行可见' },
+  { value: 'agent', label: '可代理转发' }, { value: 'agent_off', label: '未开代理' }, { value: 'private', label: '仅店内' }
+];
+const conditionOptions = [
+  { value: '', label: '不限' }, { value: 'used', label: '二手' }, { value: 'new', label: '全新' }
+];
+const emptyFilter = { model: null, ageingOver: '', minPrice: '', maxPrice: '', noSerial: false, sharing: '', condition: '' };
 const pickTypes = {
   sell: { title: '手动出库', hint: '确认收款后扣减库存', submit: '去收银', limit: 100 },
   pos: { title: '添加到收银单', hint: '仅显示在库可售设备', submit: '加入收银单', limit: 100 },
@@ -29,12 +40,14 @@ const pickTypes = {
   agent: { title: '代理转发', hint: '批量调整在库设备的转发权限', limit: 100 }
 };
 
-function filterTags({ model, ageingOver, minPrice, maxPrice, noSerial }, lotId) {
+function filterTags({ model, ageingOver, minPrice, maxPrice, noSerial, sharing, condition }, lotId) {
   const result = [];
   if (lotId) result.push({ key: 'lotId', value: '同批入库' });
   if (model) result.push({ key: 'model', value: model.name });
   if (ageingOver !== '') result.push({ key: 'ageingOver', value: '库龄 ≥ ' + ageingOver + ' 天' });
   if (minPrice !== '' || maxPrice !== '') result.push({ key: 'price', value: (minPrice || '0') + ' 至 ' + (maxPrice || '不限') + ' 元' });
+  if (sharing) result.push({ key: 'sharing', value: sharingOptions.find(x => x.value === sharing).label });
+  if (condition) result.push({ key: 'condition', value: conditionOptions.find(x => x.value === condition).label });
   if (noSerial) result.push({ key: 'noSerial', value: '无串码' });
   return result;
 }
@@ -44,6 +57,7 @@ createPage({
   data: {
     list: [], page: 0, hasMore: false, loading: false, error: '', keyword: '', counts: {}, total: 0,
     statusMap: UNIT_STATUS, filters, activeFilter: '', summary: null, filter: emptyFilter, lotId: '',
+    sorts, sortIndex: 0, sharingOptions, conditionOptions,
     panel: '', draft: emptyFilter, tags: [], dark: false,
     canInbound: false, canStocktake: false, canSell: false, canShare: false, canLabel: false,
     picking: false, pickMode: '', pickFor: '', pick: {}, saving: false, excluded: {}, batchText: '',
@@ -92,9 +106,9 @@ createPage({
     const pages = reset && keepPosition ? Math.max(1, Math.min(this.data.page, 5)) : 1;
     if (reset) {
       const { keyword, filter, lotId, activeFilter } = this.data;
-      const { model, ageingOver, minPrice, maxPrice, noSerial } = filter;
+      const { model, ageingOver, minPrice, maxPrice, noSerial, sharing, condition } = filter;
       this.applied = { keyword: unitCode(keyword), modelId: model?.id, lotId, status: activeFilter,
-        ageingOver, minPrice, maxPrice, noSerial: noSerial || undefined };
+        sort: sorts[this.data.sortIndex].value, sharing, condition, ageingOver, minPrice, maxPrice, noSerial: noSerial || undefined };
     }
     const clearList = reset && !keepPosition;
     this.setData({ loading: true, error: '', ...(clearList ? { list: [], total: 0, hasMore: false, batchText: '' } : {}) });
@@ -107,7 +121,7 @@ createPage({
       const list = before.concat(added);
       const summary = res.summary || null;
       const wide = summary && (summary.retailTotal >= 1000000 || summary.costTotal >= 1000000);
-      const current = reset ? pages : page;
+      const current = reset ? Math.max(1, Math.min(pages, Math.ceil(res.total / 20))) : page;
       const batch = this.batch(list);
       const patch = { page: current, total: res.total, hasMore: res.list.length > 0 && current * 20 < res.total,
         counts: res.counts || {}, summary, wide, batchText: batch?.text || '' };
@@ -151,6 +165,20 @@ createPage({
     if (activeFilter === this.data.activeFilter) return;
     this.setData({ activeFilter });
     return this.load(true);
+  },
+  onSort(e) {
+    const sortIndex = Number(e.detail.value);
+    if (!sorts[sortIndex] || sortIndex === this.data.sortIndex) return;
+    this.setData({ sortIndex });
+    return this.load(true);
+  },
+  onFilterOption(e) {
+    const { key, value } = e.currentTarget.dataset;
+    this.setData({ ['draft.' + key]: value });
+  },
+  onUnshared() {
+    const filter = this.data.filter;
+    return this.applyFilter({ ...filter, sharing: filter.sharing === 'agent_off' ? '' : 'agent_off' });
   },
   onOpenFilter() { this.setData({ panel: 'filter', draft: { ...this.data.filter } }); },
   onClosePanel() { this.setData({ panel: '' }); },
@@ -200,10 +228,17 @@ createPage({
     return this.load(true);
   },
   onStartPick() { if (this.data.canSell) return this.startPicking('sell'); },
-  onStartAgent() { if (this.data.canShare) return this.startPicking('agent'); },
+  onStartAgent() {
+    if (!this.data.canShare) return;
+    this.preAgentSharing = this.data.filter.sharing;
+    return this.startPicking('agent');
+  },
   onStartLabel() { if (this.data.canLabel) return this.startPicking('label'); },
   finishPicking() {
+    const filter = { ...this.data.filter };
+    if (this.data.pickMode === 'agent') filter.sharing = this.preAgentSharing || '';
     this.setData({ picking: false, panel: '', pickMode: '', pickFor: '', excluded: {},
+      filter, tags: filterTags(filter, this.data.lotId),
       activeFilter: this.previousFilter || '', ...selectionState([]) });
   },
   onCancelPick() {

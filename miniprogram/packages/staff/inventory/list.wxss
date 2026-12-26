@@ -110,3 +110,15 @@
   .sheet-body { max-height: 44vh; }
   .sticky { position: static; }
 }
+
+.quick-filter { font-size: 27rpx; min-height: 90rpx; border-bottom: 1rpx solid var(--c-line); }
+.summary-line, .sort { display: flex; align-items: center; flex-wrap: wrap; }
+.summary-line > .hint { margin-right: 26rpx; }
+.sort { font-size: 25rpx; min-height: 72rpx; gap: 4rpx; color: var(--c-ink-2); font-weight: 530; }
+.sort image { width: 27rpx; height: 27rpx; transform: rotate(90deg); }
+.sorted { color: var(--c-accent); font-weight: 660; }
+.option-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12rpx; }
+.option { text-align: center; line-height: 74rpx; font-size: 26rpx; color: var(--c-ink-2); border-radius: var(--radius-sm); background: var(--c-well); }
+.chosen-option { color: var(--c-accent); background: var(--c-accent-soft); font-weight: 660; box-shadow: inset 0 0 0 2rpx var(--c-accent); }
+.no-thumb { display: flex; align-items: center; flex-direction: column; justify-content: center; gap: 10rpx; height: 100%; font-size: 22rpx; color: var(--c-muted); }
+.no-thumb image { width: 48rpx; height: 48rpx; }

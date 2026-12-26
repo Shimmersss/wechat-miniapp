@@ -6,7 +6,7 @@ module.exports = {
   setSoldArchive: (id, data) => http.patch(`/units/${id}/sold-archive`, data, { loading: true }),
   /** { status?, keyword?, imei?, modelId?, category?, lotId?, noSerial?, ageingOver?, minPrice?, maxPrice?, page?, pageSize? } → { list, total, counts, summary:{ inStock, retailTotal, costTotal? } }；summary 为全库在库（in_stock）汇总，不随筛选变化，costTotal 仅成本可见角色返回；keyword 支持型号、规格、可见串码及尾号；lotId 为按数量入库的同批，noSerial 只看无 IMEI 也无序列号的设备 */
   list: (params) => http.get('/units', params),
-  /** 分页库存卡片，筛选与 list 相同。返回脱敏串码、缩略图和可见金额，不取全量附件和模板 */
+  /** 分页库存卡片，除 list 条件外支持 condition(used/new)、sharing(shop/peer/agent/agent_off/private)、sort(oldest/low/high)。返回脱敏串码、缩略图、渠道开关和可见金额 */
   cards: params => http.get('/units', { ...params, view: 'cards' }, { showError: false }),
   /** { withdrawn, cycle, reason } → { id, status }；仅老板可移出或恢复自有可售设备 */
   setWithdrawal: (id, data) => http.patch(`/units/${id}/withdrawal`, data, { loading: true }),
