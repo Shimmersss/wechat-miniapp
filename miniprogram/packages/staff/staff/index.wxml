@@ -1,38 +1,123 @@
+<import src="./widgets.wxml"/>
+<import src="./form.wxml"/>
+<import src="./grants.wxml"/>
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view class="actions mb">
-    <view class="action" bindtap="onCreate"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/plus.svg" /></view><text>新增员工</text></view>
-    <view class="action" bindtap="onNavigate" data-url="/packages/staff/staff/roles"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/users.svg" /></view><text>角色与权限</text></view>
-    <view class="action" bindtap="onNavigate" data-url="/packages/staff/audit/index"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/list.svg" /></view><text>操作日志</text></view>
+  <view class="tm-page {{member || reading || editor || review || pending?'inset':''}}">
+    <template is="staff-pending" data="{{pending,pendingIssue,saving}}"/>
+    <block wx:if="{{!pending && !pendingIssue}}">
+      <template is="staff-impact" data="{{review,busy,saving}}" wx:if="{{review}}"/>
+      <template is="staff-editor" data="{{editor,edited,member,selectedRole,roleIndex,jobs,assigned,assignments,assignmentIndex,titles,stale,busy,saving,dark,error}}" wx:elif="{{editor}}"/>
+      <block wx:elif="{{member || reading}}">
+        <view class="row dir-heading">
+          <view class="tm-link" bindtap="onBack">全部员工</view>
+          <view class="tm-link" wx:if="{{canAudit && member}}" bindtap="onAudit">变更记录</view>
+        </view>
+        <view class="tm-error" bindtap="refresh" wx:if="{{error}}">{{error}}，点此重试</view>
+        <view class="tm-foot" wx:if="{{loading}}">正在读取员工档案…</view>
+        <block wx:if="{{member}}">
+          <view class="tm-card">
+            <view class="row gap-sm">
+              <view class="dir-head {{member.tone}}">{{member.monogram}}</view>
+              <view class="flex-1">
+                <view class="tm-name">{{member.name}}<text class="tm-link" wx:if="{{member.isSelf}}"> · 我</text></view>
+                <view class="tm-sub mt-sm">{{member.roleLabel}} · {{member.suffix}}</view>
+              </view>
+              <view class="tm-badge {{member.badgeClass}}">{{member.badge}}</view>
+            </view>
+            <view class="tm-rule row">
+              <text class="tm-sub">登记时间</text><text class="num">{{member.hired}}</text>
+            </view>
+            <view class="tm-line row gap-sm">
+              <text class="tm-sub">手机号</text>
+              <view class="flex-1 tm-end num">{{phone || (member.phoneTail?'尾号 '+member.phoneTail:'未登记')}}</view>
+              <block wx:if="{{member.phoneTail}}">
+                <text class="tm-link" bindtap="onContact">{{phone?'收起':'查看'}}</text><text class="tm-link" bindtap="onContact" data-key="call">拨打</text>
+              </block>
+            </view>
+            <view wx:if="{{member.repairs}}" class="row tm-line">
+              <text class="tm-sub">负责的在修单</text><text>{{member.repairs}} 张</text>
+            </view>
+          </view>
+          <view class="tm-card">
+            <view class="row gap-sm"><text class="tm-title flex-1">员工登录</text><text class="tm-sub">{{member.activeSessions}} 个有效会话</text></view>
+            <view class="tm-line row"><text class="tm-sub">微信绑定</text><text>{{member.bindingTail?'编号末六位 '+member.bindingTail:'未绑定'}}</text></view>
+            <view class="tm-line row"><text class="tm-sub">上次登录</text><text class="num">{{member.last || '暂无员工登录记录'}}</text></view>
+            <view class="tm-text tm-scope" wx:if="{{!member.wechatBound && member.active}}">请员工从员工登录页复制绑定编号，核对本人后再绑定。</view>
+            <view class="tm-text tm-scope" wx:elif="{{!member.active}}">当前已停用。恢复在职并绑定微信后才能登录。</view>
+            <view class="tm-sub mt-sm" wx:else>会话数统计尚未过期的员工登录，同一人可能有多个会话。</view>
+            <view wx:for="{{member.management}}" wx:key="key" class="row tm-rule" bindtap="onAction" data-key="{{item.key}}">
+              <text class="{{item.danger?'tm-minus':''}}">{{item.label}}</text>
+              <image class="dir-next" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+            </view>
+          </view>
+          <template is="staff-grants" data="{{model:member,canOpen:true}}"/>
+          <block wx:if="{{member.buttons.length}}">
+            <view class="footer-space"/>
+            <view class="footer-bar">
+              <button wx:for="{{member.buttons}}" wx:key="key" class="btn {{item.primary?'btn-primary':'btn-soft'}}" bindtap="onAction" data-key="{{item.key}}">{{item.label}}</button>
+            </view>
+          </block>
+        </block>
+      </block>
+      <block wx:else>
+        <view class="dir-find">
+          <view class="dir-search row-start">
+            <image class="tm-icon" src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
+            <input class="flex-1" placeholder="姓名、岗位、工号或手机号尾号" placeholder-class="muted" maxlength="64" bindinput="onKeyword" bindconfirm="onSearch" value="{{search}}" confirm-type="search"/>
+            <view wx:if="{{search}}" class="tm-touch" bindtap="onClear" aria-label="清除搜索"><image class="tm-icon" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+          </view>
+        </view>
+        <view class="dir-top">
+          <view class="dir-hero row" bindtap="onRoles" hover-class="tm-hover">
+            <view class="flex-1">
+              <view class="tm-name">角色与权限</view>
+              <view class="dir-caption">{{canEdit?'调整岗位权限和敏感字段':'查看各岗位权限和敏感字段'}}</view>
+              <view class="dir-more row-start">查看岗位<image src="/assets/icons/ui-chevron-ink.svg"/></view>
+            </view>
+            <image class="dir-art" src="./badges.svg" mode="aspectFit"/>
+          </view>
+          <view class="tm-metrics">
+            <view data-key="active" bindtap="onFilter"><view class="num">{{counts?counts.active:'—'}}</view>在职员工</view>
+            <view data-key="bound" bindtap="onFilter"><view class="num">{{counts?counts.bound:'—'}}</view>已绑定</view>
+            <view data-key="unbound" bindtap="onFilter"><view class="num {{counts.unbound?'attention':''}}">{{counts?counts.unbound:'—'}}</view>待绑定</view>
+          </view>
+        </view>
+        <view class="tm-segment">
+          <view wx:for="{{filters}}" wx:key="key" class="{{bucket===item.key || (bucket==='bound' && item.key==='active')?'on':''}}" data-key="{{item.key}}" bindtap="onFilter">{{item.label}}<text wx:if="{{item.key==='disabled' && counts.disabled}}"> {{counts.disabled}}</text></view>
+        </view>
+        <view class="row dir-controls">
+          <view class="tm-sub flex-1" wx:if="{{bucket!=='bound'}}">{{total===null?'员工名册':'共 '+total+' 人'}}</view>
+          <view class="tm-link flex-1" wx:else data-key="active" bindtap="onFilter">已绑定 · 查看全部在职</view>
+          <picker range="{{roleOptions}}" range-key="label" value="{{filterIndex}}" bindchange="onJob">
+            <view class="row-start {{filterIndex?'tm-link':''}}">{{roleOptions[filterIndex].label}}<image class="dir-drop" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+          </picker>
+        </view>
+        <view class="tm-error" bindtap="refresh" wx:if="{{error}}">{{error}}，点此重试</view>
+        <view class="dir-list" wx:if="{{list.length && !finding}}">
+          <view wx:for="{{list}}" wx:key="id" class="dir-person row gap-sm" bindtap="onOpen" data-id="{{item.id}}" hover-class="tm-hover">
+            <view class="dir-head {{item.tone}} {{item.active?'':'muted-head'}}">{{item.monogram}}</view>
+            <view class="flex-1">
+              <view class="row gap-sm">
+                <view class="flex-1 ellipsis tm-title">{{item.name}}<text class="tm-link" wx:if="{{item.isSelf}}"> · 我</text></view>
+                <view class="tm-badge {{item.badgeClass}}">{{item.badge}}</view>
+              </view>
+              <view class="tm-sub dir-meta ellipsis">{{item.roleLabel}} · {{item.phoneTail?'手机尾号 '+item.phoneTail:'工号 '+item.suffix}}</view>
+            </view>
+            <image class="dir-next" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+          </view>
+        </view>
+        <view class="tm-foot" wx:if="{{loading || finding}}">正在查找员工…</view>
+        <view class="tm-card dir-empty" wx:elif="{{!error && !list.length}}">
+          <view class="tm-title">{{bucket==='unbound'?'没有等待绑定的员工':'没有符合条件的员工'}}</view>
+          <view class="tm-link mt" bindtap="onReset">查看全部在职员工</view>
+        </view>
+        <view class="tm-foot" wx:elif="{{!error}}" bindtap="onReachBottom">{{more?'加载更多':'已显示全部 '+list.length+' 人'}}</view>
+        <view class="footer-space"/>
+        <view class="footer-bar">
+          <view wx:if="{{canAudit}}" class="tm-back" bindtap="onAudit">操作日志</view>
+          <button class="btn btn-primary" disabled="{{!jobs.length || loading || finding}}" bindtap="onCreate">新增员工</button>
+        </view>
+      </block>
+    </block>
   </view>
-
-  <view wx:if="{{editor}}" class="card">
-    <view class="row mb"><text class="h2">{{editor.mode === 'create' ? '新增员工' : '编辑员工'}}</text><text class="small muted" bindtap="onCloseEditor">取消</text></view>
-    <view class="field" id="field-name"><view class="field-label required">姓名</view><input class="input" maxlength="50" value="{{editor.name}}" data-field="name" bindinput="onEditorInput" disabled="{{saving}}" /><view wx:if="{{errors.name}}" class="field-error">{{errors.name}}</view></view>
-    <view class="field" id="field-phone"><view class="field-label">联系电话（选填）</view><input class="input" type="number" maxlength="11" value="{{editor.phone}}" data-field="phone" bindinput="onEditorInput" disabled="{{saving || editor.mode === 'edit'}}" /><view wx:if="{{errors.phone}}" class="field-error">{{errors.phone}}</view></view>
-    <view class="field"><view class="field-label required">角色</view><picker range="{{roles}}" range-key="label" value="{{editor.roleIndex}}" bindchange="onRole" disabled="{{saving}}"><view class="picker">{{roles[editor.roleIndex].label}}</view></picker></view>
-    <view wx:if="{{editor.mode === 'create'}}" class="tiny muted mb">保存后，用员工本人提供的编号绑定微信。</view>
-    <button class="btn btn-primary btn-block" bindtap="onSaveEditor" loading="{{saving}}" disabled="{{saving}}">保存</button>
-  </view>
-
-  <view class="row gap-sm mb"><input class="search-bar flex-1" placeholder="姓名 / 手机号" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" /></view>
-  <view class="chips mb"><view wx:for="{{filters}}" wx:key="value" class="chip {{status === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilter">{{item.label}}</view></view>
-  <view wx:if="{{error}}" class="notice error">{{error}}</view>
-
-  <view wx:for="{{list}}" wx:key="id" class="card">
-    <view class="row">
-      <view class="row-start gap-sm flex-1"><text class="h3 ellipsis">{{item.name}}</text><status-pill text="{{item.roleLabel}}" tone="gold" /></view>
-      <status-pill text="{{item.status === 'active' ? '在职' : '已停用'}}" tone="{{item.status === 'active' ? 'green' : 'gray'}}" />
-    </view>
-    <view class="small muted mt-sm">{{item.phone ? item.phone + ' · ' : ''}}{{item.wechatBound ? '微信已绑定' : '未绑定微信'}}{{item.loginText ? ' · 最近登录 ' + item.loginText : ''}}</view>
-    <view wx:if="{{item.isSelf}}" class="tiny muted mt">这是你自己的账号，不能停用、解绑或更改角色</view>
-    <view wx:elif="{{item.roleKey !== 'boss' || isBoss}}" class="row-start gap-sm mt">
-      <button class="btn btn-line btn-sm" data-id="{{item.id}}" bindtap="onEdit" disabled="{{saving}}">编辑</button>
-      <button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="onToggle" disabled="{{saving}}">{{item.status === 'active' ? '停用' : '恢复'}}</button>
-      <button wx:if="{{item.wechatBound}}" class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="onUnbind" disabled="{{saving}}">解绑微信</button>
-      <button wx:elif="{{item.status === 'active'}}" class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="onBind" disabled="{{saving}}">绑定微信</button>
-    </view>
-  </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无员工" />
-</view>
 </theme-shell>

@@ -83,7 +83,7 @@ miniprogram/
     track.js                     UV/PV/事件批量上报
     permission.js                isStaff / isAgent / can / canSeeField
     confirm.js                   敏感操作二次确认（以弹窗标题记原因）
-    sales-pending.js / inbound-pending.js / purchase-pending.js / stocktake-pending.js / loan-pending.js / repair-pending.js  开单、退款、入库、采购、验收、盘点、借还与维修先写核对编号。无回执只能核对原提交，禁止自动重发
+    sales-pending.js / inbound-pending.js / purchase-pending.js / stocktake-pending.js / loan-pending.js / repair-pending.js / staff-pending.js  开单、退款、入库、采购、验收、盘点、借还、维修与员工管理先写核对编号。无回执只能核对原提交，禁止自动重发
     format.js / filters.wxs      JS 与 WXML 两套格式化（金额、遮挡、百分比、IMEI 脱敏、状态 label/tone）
     theme.js                     主题管理（浅色 / 深色 / 零售绿），由 theme-shell 组件应用
     validate.js / scan.js / router.js / events.js
@@ -160,7 +160,7 @@ miniprogram/
 - [x] 销售顾客联（`staff/sales/ticket`）：成交与退款快照，58 / 80 毫米 PDF 导出，导出前核实退款版本并记录审计。
 - [ ] 收款码和蓝牙直打仍需门店收款配置及真实打印机验收（发票首期不做，已定案）。
 - [x] 经营统计：趋势图、维度拆分、库龄预警、代理收益对账（`staff/stats`）。报表的“销售与退款”内可展开按北京时间统计的逐台成交、退款与净收，趋势日期也可在同页打开对应明细。时段对照与曲线由服务端按北京时间生成，按实际区间去重 UV。动销率和期初可售库存与毛利同权限。导出时按确定的起止日期创建快照，只有本人在 15 分钟内可重新取用，每次重新校验权限。销售总表的“按销售单”按成交日归集后续退款，“按收退款”按收款和退款实际发生日统计，与经营报表净收一致。工作台点击净实收、成交单数分别进入对应视图。库存“已售设备”和“已归档”按单台最近一次成交筛选。老板可编辑已售设备的机况资料、归档和恢复，保留销售快照与审计。
-- [x] 员工与权限：新增员工、角色权限点勾选、字段可见性、审计筛选（`staff/staff/*`、`staff/audit`）
+- [x] 员工与权限：入职与绑定、退出员工会话、停用与在修交接、岗位权限对照、变更影响核对与审计筛选（`staff/staff/*`、`staff/audit`）
 - [x] 顾客端：首页 16 个入口左右滑动（品牌入口限定手机分类，另有其他手机、平板、配件、耳机耳麦、其他设备）、搜索页（历史、成色/价格/电池/新旧筛选）、分类按型号精确筛选、详情检测报告与相似在售、咨询预约（`pages/*`、`packages/shop/*`）。工作台“首页海报”可设置一组文字或图片轮播（`staff/shop-home`）。
 
 ### 阶段 B：业务扩展

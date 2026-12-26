@@ -1,22 +1,83 @@
+<import src="./widgets.wxml"/>
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view class="notice">{{canEdit ? '勾选该角色可用的功能和能看到的敏感字段；保存后对该角色所有员工立即生效。' : '只有老板可以修改角色权限，你可以查看当前配置。'}}</view>
-  <scroll-view scroll-x class="mb"><view class="chips nowrap"><view wx:for="{{roles}}" wx:key="key" class="chip {{active === item.key ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onRole">{{item.label}} {{item.staffCount}}</view></view></scroll-view>
-  <view wx:if="{{error}}" class="notice error">{{error}}</view>
-
-  <block wx:if="{{draft}}">
-    <view wx:if="{{!activeEditable}}" class="card"><view class="h3">老板角色固定拥有全部权限与字段</view><view class="small muted mt-sm">防止误操作导致无人能管理后台。</view></view>
-    <section-card title="可见的敏感字段" subtitle="看不到的字段服务端直接不返回">
-      <view class="toggles"><view wx:for="{{fields}}" wx:key="key" class="toggle {{draft.fields[item.key] ? 'on' : ''}}" data-key="{{item.key}}" bindtap="onToggleField"><view class="check {{draft.fields[item.key] ? 'on' : ''}}">{{draft.fields[item.key] ? '✓' : ''}}</view><text>{{item.label}}</text></view></view>
-    </section-card>
-    <section-card wx:for="{{groups}}" wx:for-item="group" wx:key="label" title="{{group.label}}">
-      <view class="toggles"><view wx:for="{{group.items}}" wx:key="key" class="toggle {{draft.perms[item.key] ? 'on' : ''}}" data-key="{{item.key}}" bindtap="onTogglePerm"><view class="check {{draft.perms[item.key] ? 'on' : ''}}">{{draft.perms[item.key] ? '✓' : ''}}</view><text>{{item.label}}</text></view></view>
-    </section-card>
-  </block>
-  <view wx:if="{{draft.dirty}}" class="footer-space"></view>
-</view>
-<view wx:if="{{draft.dirty}}" class="footer-bar">
-  <button class="btn btn-soft" bindtap="onReset" disabled="{{saving}}">还原</button>
-  <button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{saving}}">保存</button>
-</view>
+  <view class="tm-page inset">
+    <template is="staff-pending" data="{{pending,pendingIssue,saving}}"/>
+    <block wx:if="{{!pending && !pendingIssue}}">
+      <template is="staff-impact" wx:if="{{review}}" data="{{review,busy,saving}}"/>
+      <block wx:else>
+        <view wx:if="{{error}}" class="tm-error" bindtap="refresh">{{error}}，点此读取最新岗位</view>
+        <view wx:if="{{info}}" class="tm-note">{{info}}</view>
+        <view class="tm-foot" wx:if="{{!role && loading}}">正在读取角色…</view>
+        <block wx:if="{{role}}">
+          <scroll-view class="rl-tabs" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" scroll-into-view="{{activeTab}}">
+            <view wx:for="{{roles}}" wx:key="key" id="role-{{item.key}}" class="rl-pick {{active===item.key?'on':''}}" bindtap="onRole" data-key="{{item.key}}">{{item.label}}<text>{{item.staffCount}}</text></view>
+          </scroll-view>
+          <view class="tm-card rl-head">
+            <view class="row gap-sm">
+              <view class="tm-name flex-1">{{role.label}}</view>
+              <view wx:if="{{canAudit}}" class="tm-link" bindtap="onAudit">变更记录</view>
+            </view>
+            <view class="tm-metrics">
+              <view bindtap="onMembers">
+                <view class="num row-start">{{role.staffCount}}<image class="rl-arrow" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>在职员工
+              </view>
+              <view data-key="operations" bindtap="onTab"><view class="num">{{draft.permissions.length}}</view>可用操作</view>
+              <view data-key="fields" bindtap="onTab"><view class="num">{{draft.visibleFields.length}}</view>可见字段</view>
+            </view>
+            <view wx:if="{{!role.editable}}" class="tm-sub tm-rule">{{role.key==='boss'?'老板固定拥有全部权限，不能修改。':'仅老板可调整权限。当前可查看和对照。'}}</view>
+          </view>
+          <view class="rl-control">
+            <view class="tm-segment">
+              <view wx:for="{{tabs}}" wx:key="key" data-key="{{item.key}}" bindtap="onTab" class="{{tab===item.key?'on':''}}">{{item.label}}</view>
+            </view>
+            <view class="row-start rl-search">
+              <image class="tm-icon" src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
+              <input class="flex-1" bindinput="onFind" maxlength="36" value="{{keyword}}" placeholder="{{tab==='fields'?'查找敏感字段':tab==='compare'?'在差异中查找':'查找操作或业务分组'}}" placeholder-class="muted" confirm-type="search"/>
+              <view class="tm-touch" wx:if="{{keyword}}" bindtap="onClear" aria-label="清除搜索"><image class="tm-icon" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+            </view>
+          </view>
+          <view class="tm-card" wx:if="{{tab==='compare'}}">
+            <view class="row gap-sm">
+              <text class="tm-title">对照对象</text>
+              <picker range="{{references}}" range-key="label" value="{{compareIndex}}" bindchange="onCompare">
+                <view class="row-start tm-link">{{references[compareIndex].label}}<image class="rl-drop" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+              </picker>
+            </view>
+            <view class="tm-text mt-sm">共 {{differences}} 项差异。{{role.editable?'点击开关仅修改当前岗位「'+role.label+'」。':'当前查看「'+role.label+'」与对照岗位的不同之处。'}}</view>
+          </view>
+          <view wx:if="{{tab==='fields'}}" class="tm-note">字段可见范围只在有权打开的业务中生效。移除后，接口不再返回对应的敏感字段。</view>
+          <view class="tm-card rl-group" wx:for="{{visible}}" wx:for-item="group" wx:key="label">
+            <view class="row gap-sm rl-group-title">
+              <text class="tm-title">{{group.label}}</text>
+              <text class="tm-sub">{{tab==='compare'?group.list.length+' 项差异':group.count+' / '+group.total+' 项已开'}}</text>
+            </view>
+            <view wx:for="{{group.list}}" wx:key="key" class="row gap-sm rl-setting">
+              <view class="flex-1" data-key="{{item.key}}" data-field="{{item.field}}" bindtap="onToggle">
+                <view class="row-start gap-sm">
+                  <text class="tm-bold">{{item.label}}</text>
+                  <text wx:if="{{item.dirty}}" class="rl-changed {{item.value?'tm-plus':'tm-minus'}}">{{item.value?'新增':'移除'}}</text>
+                </view>
+                <view class="tm-sub rl-hint" wx:if="{{item.hint}}">{{item.hint}}</view>
+                <view class="rl-other" wx:if="{{tab==='compare'}}">{{references[compareIndex].label}} · {{item.other?'已开':'关闭'}}</view>
+              </view>
+              <theme-switch wx:if="{{role.editable}}" label="{{item.label}}" checked="{{item.value}}" data-key="{{item.key}}" data-field="{{item.field}}" bindchange="onToggle" disabled="{{busy || saving || stale}}"/>
+              <text wx:else class="{{item.value?'tm-link':'tm-sub'}}">{{item.value?'已开':'关闭'}}</text>
+            </view>
+          </view>
+          <view class="tm-card rl-empty" wx:if="{{!visible.length}}">
+            <view class="tm-title">{{keyword?'没有匹配项':'两边的权限和字段相同'}}</view>
+            <view class="tm-link mt" wx:if="{{keyword}}" bindtap="onClear">清空搜索</view>
+          </view>
+          <block wx:if="{{role.editable && (changed || stale)}}">
+            <view class="footer-space"/>
+            <view class="footer-bar">
+              <view class="tm-back" wx:if="{{changed}}" bindtap="onReset">撤销</view>
+              <button class="btn btn-primary" wx:if="{{stale}}" bindtap="refresh" disabled="{{busy}}">合并最新配置</button>
+              <button class="btn btn-primary" wx:else loading="{{busy}}" disabled="{{busy || saving}}" bindtap="onPreview">核对 {{changed}} 项改动</button>
+            </view>
+          </block>
+        </block>
+      </block>
+    </block>
+  </view>
 </theme-shell>

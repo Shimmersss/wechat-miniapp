@@ -1,0 +1,68 @@
+<import src="./grants.wxml"/>
+<template name="staff-editor">
+  <view class="tm-heading">{{titles[editor.mode]}}</view>
+  <view wx:if="{{error}}" class="tm-error">{{error}}</view>
+  <view class="tm-alert" wx:if="{{stale}}">请返回档案，重新读取最新资料。</view>
+  <view class="{{busy || saving?'tm-readonly':''}}">
+    <view class="tm-card" wx:if="{{editor.mode==='create' || editor.mode==='edit'}}">
+      <view class="tm-title">员工姓名</view>
+      <input class="dir-input" data-key="name" value="{{editor.name}}" maxlength="50" placeholder="请输入姓名" placeholder-class="muted" bindinput="onEditField"/>
+      <view class="row tm-rule gap-sm">
+        <text class="tm-bold">岗位</text>
+        <picker wx:if="{{editor.canChangeRole}}" range="{{jobs}}" range-key="label" value="{{roleIndex}}" bindchange="onSelectRole">
+          <view class="row-start tm-link">{{selectedRole.label}}<image class="dir-drop" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+        </picker>
+        <text class="tm-sub" wx:else>{{selectedRole.label}} · 本人岗位不可改</text>
+      </view>
+      <view class="row tm-rule">
+        <text class="tm-bold">联系手机<text class="tm-sub"> · 选填</text></text>
+        <view wx:if="{{editor.mode==='edit'}}" class="row-start gap-sm">
+          <block wx:if="{{editor.phoneMode==='keep'}}">
+            <view class="tm-link" data-key="set" bindtap="onPhoneMode">{{member.phoneTail?'更换':'补充'}}</view>
+            <view class="tm-link tm-minus" wx:if="{{member.phoneTail}}" data-key="remove" bindtap="onPhoneMode">移除</view>
+          </block>
+          <view class="tm-link" wx:else data-key="keep" bindtap="onPhoneMode">撤销</view>
+        </view>
+      </view>
+      <input wx:if="{{editor.phoneMode==='set'}}" class="dir-input num" type="number" data-key="phone" value="{{editor.phone}}" maxlength="11" placeholder="11 位手机号，仅用于联系" placeholder-class="muted" bindinput="onEditField"/>
+      <view class="tm-sub mt-sm" wx:elif="{{editor.phoneMode==='keep'}}">{{member.phoneTail?'保留尾号 '+member.phoneTail+' 的号码':'尚未登记'}}</view>
+      <view class="tm-minus mt-sm" wx:else>将移除尾号 {{member.phoneTail}} 的号码</view>
+    </view>
+    <view class="tm-card" wx:else>
+      <view class="tm-name">{{member.name}}</view>
+      <view class="tm-sub mt-sm">{{member.roleLabel}} · 工号 {{member.suffix}}</view>
+    </view>
+    <view class="tm-card" wx:if="{{editor.mode==='create' || editor.mode==='bind'}}">
+      <view class="row gap-sm">
+        <view class="tm-title">{{editor.mode==='create'?'同时绑定微信':'微信绑定编号'}}</view>
+        <theme-switch wx:if="{{editor.mode==='create'}}" label="同时绑定微信" checked="{{editor.withBinding}}" bindchange="onBinding" disabled="{{busy || saving}}"/>
+        <view class="tm-link" wx:else bindtap="onPaste">粘贴编号</view>
+      </view>
+      <block wx:if="{{editor.withBinding}}">
+        <view class="tm-text mt-sm">请员工本人在员工登录页验证微信，复制并提供绑定编号。</view>
+        <textarea class="dir-id" value="{{editor.userId}}" bindinput="onEditField" data-key="userId" placeholder="粘贴完整的 36 位编号" placeholder-class="muted" maxlength="72" cursor-spacing="96"/>
+        <view wx:if="{{editor.mode==='create'}}" class="tm-link mt-sm" bindtap="onPaste">从剪贴板粘贴</view>
+      </block>
+      <view class="tm-sub" wx:else>可以先建档，稍后在员工档案里绑定。</view>
+    </view>
+    <view class="tm-card" wx:if="{{assigned}}">
+      <view class="tm-title">在修工单 · {{member.repairs}} 张</view>
+      <block wx:if="{{member.canTransfer}}">
+        <view class="tm-text mt-sm">选定接手人后，工单和员工资料会一起变更。</view>
+        <picker range="{{assignments}}" range-key="label" value="{{assignmentIndex}}" bindchange="onHandoff">
+          <view class="row tm-rule gap-sm"><view class="tm-link flex-1">{{assignments[assignmentIndex].label}}</view>
+            <image class="dir-drop" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+          </view>
+        </picker>
+      </block>
+      <view class="tm-sub mt-sm" wx:else>需由有分派权限的同事另行交接。</view>
+    </view>
+    <template wx:if="{{editor.mode==='create' || editor.mode==='edit' || editor.mode==='bind'}}" is="staff-grants" data="{{model:selectedRole,canOpen:false}}"/>
+  </view>
+  <view class="footer-space"/>
+  <view class="footer-bar">
+    <view class="tm-back" bindtap="onCloseEditor">返回</view>
+    <button wx:if="{{stale}}" class="btn btn-soft" bindtap="onCloseEditor">读取最新档案</button>
+    <button wx:else class="btn btn-primary" bindtap="onPreview" disabled="{{busy || saving}}" loading="{{busy}}">核对变更</button>
+  </view>
+</template>

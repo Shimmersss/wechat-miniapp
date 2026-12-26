@@ -2,6 +2,7 @@ const drafts = require("./inbound-draft-key");
 const inbound = require("./inbound-pending");
 const purchase = require("./purchase-pending");
 const stocktake = require("./stocktake-pending");
+const staff = require("./staff-pending");
 const repair = require("./repair-pending");
 const loan = require("./loan-pending");
 const submissions = require("./sales-pending");
@@ -45,6 +46,13 @@ function withDrafts(todos, user) {
     const request = repair.read(user);
     if (request) local.push({
       key: "pendingRepair", text: "核对" + request.label + "结果", count: 1, urgent: true, url: ROUTES.REPAIR_BOARD,
+    });
+  } catch (_) {}
+  try {
+    const request = staff.read(user);
+    if (request) local.push({
+      key: "pendingStaff", text: "核对" + request.label + "结果", count: 1, urgent: true,
+      url: request.operation === "role" ? ROUTES.STAFF_ROLES : ROUTES.STAFF,
     });
   } catch (_) {}
   let pending;

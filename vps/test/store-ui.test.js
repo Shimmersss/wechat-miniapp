@@ -54,7 +54,7 @@ test("三个主题的正文、辅助文字、价格、标签和按钮均有清�
       ["ink", "bg"], ["muted", "surface"], ["muted", "bg"], ["price", "surface"],
       ["action-ink", "action"], ["on-selected", "selected"], ["on-ink", "ink"],
       ["accent", "accent-soft"], ["green", "green-soft"], ["orange", "orange-soft"],
-      ["red", "red-soft"], ["blue", "blue-soft"], ["tab-idle", "surface"]
+      ["red", "red-soft"], ["on-ink", "red"], ["blue", "blue-soft"], ["tab-idle", "surface"]
     ]) {
       const levels = [luminance(tokens[fg]), luminance(tokens[bg])];
       const contrast = (Math.max(...levels) + .05) / (Math.min(...levels) + .05);
