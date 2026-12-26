@@ -1,0 +1,77 @@
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<template name="loan-select">
+  <view wx:if="{{phase==='choose'}}">
+    <view class="ln-card">
+      <view class="ln-title">核对本次归还的设备</view>
+      <view class="ln-hint mt-sm">只匹配本单的未还设备，也可以在下方勾选。</view>
+      <view class="ln-with-scan row mt">
+        <input class="flex-1" value="{{code}}" placeholder="输入完整串码或编号" placeholder-class="muted" maxlength="60" bindinput="onCode" confirm-type="search" bindconfirm="onMatch"/>
+        <view class="ln-link" wx:if="{{code}}" bindtap="onMatch">核对</view>
+        <view class="ln-touch" bindtap="onScan" aria-label="扫设备标签或串码"><image class="ln-icon" src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view>
+      </view>
+    </view>
+    <view class="row ln-caption">
+      <view class="ln-bold">未还 {{choices.length}} 台</view>
+      <view class="ln-link" bindtap="onAll">{{selected.length===choices.length?'全部取消':'选择全部'}}</view>
+    </view>
+    <view class="ln-card">
+      <view class="ln-device" wx:for="{{choices}}" wx:key="unitId" bindtap="onToggleReturn" data-id="{{item.unitId}}">
+        <view class="ln-pick {{item.picked?'on':''}}">
+          <image wx:if="{{item.picked}}" src="/assets/icons/ui-check{{dark?'-ink':'-white'}}.svg"/>
+        </view>
+        <view class="flex-1">
+          <view class="ln-bold">{{item.name}}</view>
+          <view class="ln-sub" wx:if="{{item.specs}}">{{item.specs}}</view>
+          <view class="ln-meta">{{f.code(item)||'设备编号尾号 '+item.tail}}</view>
+        </view>
+        <view wx:if="{{item.checked}}" class="ln-flag">已检查</view>
+      </view>
+    </view>
+  </view>
+  <block wx:elif="{{phase==='inspect'}}">
+    <view class="ln-card">
+      <view class="row gap-sm">
+        <view class="ln-bold">检查第 {{cursor+1}} 台</view><view class="ln-sub">{{cursor+1}} / {{selected.length}}</view>
+      </view>
+      <view class="loan-meter"><view style="width:{{progress}}%"></view></view>
+      <view class="ln-title">{{target.name}}</view>
+      <view class="ln-sub" wx:if="{{target.specs}}">{{target.specs}}</view>
+      <view class="ln-meta">{{f.code(target)||'设备编号尾号 '+target.tail}}</view>
+      <view class="ln-hint mt-sm" wx:if="{{target.description}}">原交接说明 · {{target.description}}</view>
+    </view>
+    <view class="ln-card">
+      <view class="ln-bold">外观与功能结论<text class="ln-star"> *</text></view>
+      <view class="ln-presets">
+        <view wx:for="{{conclusions}}" wx:key="*this" class="{{receipt.condition===item?'chosen':''}}" data-key="condition" data-value="{{item}}" bindtap="onReturnValue">{{item}}</view>
+      </view>
+      <textarea class="ln-text mt" value="{{receipt.condition}}" maxlength="2000" placeholder="选择结论或手动填写实测情况" placeholder-class="muted" bindinput="onReturnValue" data-key="condition" cursor-spacing="86"/>
+      <view class="ln-label mt">损坏情况</view>
+      <textarea class="ln-text" value="{{receipt.damage}}" maxlength="2000" placeholder="有损坏时记录部位、现象和程度" placeholder-class="muted" bindinput="onReturnValue" data-key="damage" cursor-spacing="86"/>
+    </view>
+  </block>
+  <block wx:elif="{{phase==='review'}}">
+    <view class="ln-card">
+      <view class="ln-title">本次归还 {{summary.length}} 台</view>
+      <view class="ln-hint mt-sm">{{damaged?'其中 '+damaged+' 台有损坏记录。':''}}{{detail.outgoing?'归还后须逐台复检。':'归还后冲销对应借入库存。'}}还有 {{detail.openCount-summary.length}} 台未还。</view>
+      <view class="ln-field">
+        <view class="ln-label">交接方式或说明<text class="ln-star"> *</text></view>
+        <view class="ln-presets">
+          <view wx:for="{{methods}}" wx:key="*this" bindtap="onMethod" data-value="{{item}}" class="{{handover===item?'chosen':''}}">{{item}}</view>
+        </view>
+        <input class="ln-input mt" value="{{handover}}" placeholder="选用上方方式或手填" placeholder-class="muted" bindinput="onMethod" maxlength="500"/>
+      </view>
+    </view>
+    <view class="ln-card">
+      <view class="ln-device" wx:for="{{summary}}" wx:key="unitId" data-index="{{index}}" bindtap="onInspect">
+        <view class="ln-count">{{index+1}}</view>
+        <view class="flex-1">
+          <view class="ln-bold">{{item.name}}</view>
+          <view class="ln-sub">{{f.code(item)||'设备编号尾号 '+item.tail}} · 凭证 {{item.photoCount}} 张</view>
+          <view class="ln-meta">{{item.conditionText}}</view>
+          <view class="ln-meta ln-damage" wx:if="{{item.damageText}}">{{item.damageText}}</view>
+        </view>
+        <view class="ln-link">修改</view>
+      </view>
+    </view>
+  </block>
+</template>

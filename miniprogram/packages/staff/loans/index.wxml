@@ -1,29 +1,73 @@
-<wxs module="f" src="../../../utils/filters.wxs" />
+<import src="./widgets.wxml"/>
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view class="grid-2 mb">
-    <button class="btn btn-primary" data-type="loan_out" bindtap="onCreate">出借给同行</button>
-    <button class="btn btn-line" data-type="borrow_in" bindtap="onCreate">从同行借入</button>
-  </view>
-  <view class="row gap-sm mb"><input class="search-bar flex-1" placeholder="单号 / 对方 / 完整 IMEI" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" /><button class="btn btn-line btn-sm" bindtap="onScan">扫码</button></view>
-  <scroll-view scroll-x class="mb"><view class="chips nowrap"><view wx:for="{{statuses}}" wx:key="value" class="chip {{status === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onStatus">{{item.label}}</view></view></scroll-view>
-  <view class="row-start gap-sm mb"><view wx:for="{{types}}" wx:key="value" class="type {{type === item.value ? 'on' : ''}}" data-value="{{item.value}}" bindtap="onType">{{item.label}}</view><text class="small muted total">共 {{total}} 单</text></view>
-  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm mt-sm" bindtap="onSearch">重试</button></view>
-
-  <view wx:for="{{list}}" wx:key="id" class="card loan {{item.overdue ? 'overdue' : ''}}" bindtap="onItemTap" data-id="{{item.id}}">
-    <view class="row">
-      <view class="row-start gap-sm flex-1"><status-pill text="{{f.label(typeMap, item.type)}}" tone="{{item.type === 'loan_out' ? 'gold' : 'blue'}}" /><text class="h3 ellipsis flex-1">{{item.counterparty}}</text></view>
-      <status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" />
+  <view class="ln-page">
+    <view class="board-search row">
+      <view class="board-find flex-1 row-start">
+        <image class="ln-icon" src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
+        <input class="flex-1" value="{{search}}" placeholder="姓名、单号、电话尾号或设备" placeholder-class="muted" maxlength="100" bindinput="onInput" bindconfirm="onSearch" confirm-type="search" />
+        <view class="ln-touch" wx:if="{{search}}" bindtap="onClear" aria-label="清除搜索"><image class="ln-icon" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+      </view>
+      <view class="board-scan ln-touch" bindtap="onScan" aria-label="扫设备标签查找借还单"><image src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view>
     </view>
-    <view class="small mt-sm ellipsis">{{item.items.length}} 台 · {{item.names}}</view>
-    <view class="row mt-sm">
-      <text class="tiny muted">{{item.no}}</text>
-      <text class="small {{item.overdue ? 'price' : 'muted'}}">{{item.overdue ? '已逾期 · ' : ''}}应还 {{item.dueAt}}</text>
+    <template is="loan-receipt" data="{{pending,pendingIssue,saving}}"/>
+    <view class="board-overview">
+      <view class="board-hero">
+        <view class="row">
+          <view class="board-name">{{keyword?'查询结果':'待归还'}}<text> · 台</text></view>
+          <view class="board-switch row">
+            <view wx:for="{{types}}" wx:key="key" class="{{type===item.key?'active':''}}" bindtap="onType" data-key="{{item.key}}">{{item.label}}</view>
+          </view>
+        </view>
+        <view class="board-nums">
+          <view bindtap="onFilter" data-key="active" data-type="loan_out" wx:if="{{type!=='borrow_in'}}"><view class="num">{{counts?counts.outgoing:'—'}}</view>出借未收</view>
+          <view bindtap="onFilter" data-key="active" data-type="borrow_in" wx:if="{{type!=='loan_out'}}"><view class="num">{{counts?counts.incoming:'—'}}</view>借入未还</view>
+          <view bindtap="onFilter" data-key="overdue"><view class="num {{counts.late?'highlight':''}}">{{counts?counts.late:'—'}}</view>已逾期</view>
+          <view bindtap="onFilter" data-key="returned_recheck" wx:if="{{type!=='borrow_in'}}"><view class="num">{{counts?counts.inspection:'—'}}</view>复检跟进</view>
+        </view>
+      </view>
+      <view class="board-plan">
+        <view class="row board-next">
+          <text>七日到期安排</text>
+          <text wx:if="{{dueAt}}" class="board-clear" bindtap="onDay">{{dayName}} · 清除日期</text>
+          <text wx:else class="tiny muted">按未还台数</text>
+        </view>
+        <view class="board-week" wx:if="{{week.length}}">
+          <view wx:for="{{week}}" wx:key="day" class="board-day {{item.day===today?'now':''}} {{item.day===dueAt?'picked':''}}" data-day="{{item.day}}" bindtap="onDay" aria-label="{{item.day}} 到期 {{item.orders}} 单 {{item.qty}} 台">
+            <view>{{item.label}}</view>
+            <view class="board-date">{{item.date}}</view>
+            <view class="board-qty {{item.qty?'filled':''}}">{{item.qty?item.amount:''}}</view>
+          </view>
+        </view>
+        <view wx:else class="board-loading ln-foot">{{loading?'正在读取到期安排…':'暂时无法读取'}}</view>
+      </view>
     </view>
-    <view wx:if="{{item.open && item.open < item.items.length}}" class="tiny muted mt-sm">已归还 {{item.items.length - item.open}} 台，待归还 {{item.open}} 台</view>
+    <scroll-view scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" scroll-into-view="{{activeTab}}" class="ln-tabs" wx:if="{{!dueAt}}">
+      <view wx:for="{{tabs}}" wx:key="key" id="ln-{{item.key}}" class="ln-tab {{state===item.key?'on':''}}" data-key="{{item.key}}" bindtap="onFilter">{{item.label}}<text wx:if="{{item.count}}">{{item.count}}</text></view>
+    </scroll-view>
+    <view wx:else class="row board-selected"><view>{{dayName}}到期<text class="ln-sub" wx:if="{{total!==null}}"> · {{total}} 单</text></view><view class="ln-link" bindtap="onDay">查看全部日期</view></view>
+    <view class="board-list">
+      <view class="ln-issue" wx:if="{{error}}" bindtap="onRetry">{{error}}，点此重试</view>
+      <view class="ln-card" wx:for="{{list}}" wx:key="id" bindtap="onOpen" data-id="{{item.id}}" hover-class="ln-touched">
+        <template is="loan-identity" data="{{row:item}}"/>
+        <view class="board-model ellipsis">{{item.modelsText}}</view>
+        <view class="board-line row">
+          <view class="row-start gap-sm flex-1 board-status">
+            <text wx:if="{{item.openCount}}" class="board-open">未还 {{item.openCount}} 台</text>
+            <text wx:if="{{item.inspectCount}}" class="board-check">待复检 {{item.inspectCount}} 台</text>
+            <text wx:if="{{item.readyCount}}" class="board-check">可完结 {{item.readyCount}} 台</text>
+            <text wx:if="{{!item.openCount&&!item.recheckCount}}">已还清</text>
+          </view>
+          <text>{{item.dueAt}}</text><image class="ln-chevron" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/>
+        </view>
+      </view>
+      <view class="ln-foot" wx:if="{{loading || finding}}">正在查找借还单…</view>
+      <empty-state wx:elif="{{!list.length && !error}}" text="{{dueAt?'当天没有待归还的设备':(state==='all'&&!type&&!keyword?'还没有借还单':'没有符合条件的借还单')}}" action-text="{{dueAt||type||state!=='all'||keyword?'清除筛选':''}}" bind:action="onReset"/>
+      <view class="ln-foot" wx:elif="{{list.length && !error}}">{{more?'上拉加载更多':'共 '+total+' 单'}}</view>
+    </view>
+    <view class="footer-space"></view>
+    <view class="footer-bar ln-footer" wx:if="{{!pending&&!pendingIssue}}">
+      <button class="btn btn-soft" bindtap="onCreate" data-type="borrow_in">登记借入</button>
+      <button class="btn btn-primary" bindtap="onCreate" data-type="loan_out" wx:if="{{canSend}}">出借设备</button>
+    </view>
   </view>
-
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无借还单" />
-  <view wx:if="{{loading}}" class="small muted">加载中…</view>
-</view>
 </theme-shell>

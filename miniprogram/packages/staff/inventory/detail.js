@@ -64,6 +64,7 @@ createPage({
   onLoad(query = {}) {
     this.epoch = 0;
     this.nextHistory = 0;
+    this.startRecheck = query.recheck === '1';
     this.setData({ id: query.id || '', dark: theme.get() === 'dark',
       tab: TABS.some(t => t.key === query.tab) ? query.tab : 'details' });
     return this.readRecord();
@@ -117,6 +118,10 @@ createPage({
         loading: false, ...EMPTY_HISTORY
       });
       await this.readHistory(true);
+      if (this.active(epoch) && this.startRecheck) {
+        this.startRecheck = false;
+        if (this.ready() && this.data.actions.canRecheck) return this.openEditor('recheck');
+      }
     } catch (error) {
       if (this.active(epoch)) this.setData({
         detail: null, info: {}, actions: {}, ...EMPTY_HISTORY, error: error.message || '设备档案读取失败', loading: false

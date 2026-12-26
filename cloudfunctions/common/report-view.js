@@ -169,7 +169,7 @@ function view(a, r, u, d) {
       ],
       [
         "loanRecheck",
-        "出借归还待复检（台）",
+        "归还复检跟进（台）",
         "/packages/staff/loans/index?status=returned_recheck",
         ["loan:manage"],
       ],

@@ -1,0 +1,23 @@
+<template name="loan-receipt">
+  <view class="ln-alert" wx:if="{{pending || pendingIssue}}">
+    <view class="row gap-sm" wx:if="{{pending}}">
+      <view class="flex-1">
+        <view class="ln-bold">{{pending.label}}结果待核对</view>
+        <view class="tiny">{{pending.time}} 提交，仅查询原操作。</view>
+      </view>
+      <button class="btn btn-sm btn-line" bindtap="onResolve" disabled="{{saving}}" loading="{{saving}}">核对结果</button>
+    </view>
+    <view wx:if="{{pendingIssue}}" class="tiny">{{pendingIssue}}</view>
+  </view>
+</template>
+
+<template name="loan-identity">
+  <view class="ln-id row gap-sm">
+    <image class="ln-direction" mode="aspectFit" src="{{row.outgoing?'./out.svg':'./in.svg'}}"/>
+    <view class="flex-1">
+      <view class="ln-title ellipsis">{{row.counterparty}}</view>
+      <view class="ln-sub ellipsis">{{row.direction}} {{row.count}} 台 · 电话尾号 {{row.phoneTail}}</view>
+    </view>
+    <view class="ln-flag {{row.tone}}">{{row.stage}}</view>
+  </view>
+</template>
