@@ -48,6 +48,7 @@ module.exports = {
   SALES_LIST: '/packages/staff/sales/list',
   SALES_UNITS: '/packages/staff/sales/units',
   SALES_DETAIL: '/packages/staff/sales/detail',
+  SALES_TICKET: '/packages/staff/sales/ticket',
   REPAIR_BOARD: '/packages/staff/repair/board',
   REPAIR_DETAIL: '/packages/staff/repair/detail',
   REPAIR_PARTS: '/packages/staff/repair/parts',

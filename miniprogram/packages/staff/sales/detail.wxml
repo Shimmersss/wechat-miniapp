@@ -1,20 +1,88 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
+<import src="./pending.wxml" />
 <theme-shell>
-<view class="container">
- <view wx:if="{{error}}" class="notice">{{error}}</view>
- <block wx:if="{{detail}}">
-  <view class="card"><view class="h3">{{detail.no}}</view><status-pill text="{{f.label(statusMap,detail.status)}}" tone="{{f.tone(statusMap,detail.status)}}" /><view class="small muted mt-sm">{{detail.seller}} · {{f.time(detail.createdAt)}} · {{detail.payMethod}}</view></view>
-  <section-card title="成交快照"><view class="list-item"><text>原成交额</text><text>¥{{f.maskMoney(detail.amount,privacy)}}</text></view><view class="list-item"><text>累计退款</text><text>¥{{f.maskMoney(detail.refundAmount,privacy)}}</text></view><view class="list-item"><text>净实收</text><text>¥{{f.maskMoney(detail.netAmount,privacy)}}</text></view><view class="list-item"><text>净毛利</text><text>{{detail.profit !== undefined ? '¥'+f.maskMoney(detail.profit,privacy) : '无权限查看'}}</text></view><view class="small mt">顾客 {{detail.customer || '未填写'}} {{detail.phone}}</view><view class="small muted mt-sm">{{detail.remark}}</view></section-card>
-  <section-card wx:if="{{detail.agentSources.length}}" title="代理来源"><view wx:for="{{detail.agentSources}}" wx:key="orderId" class="mb"><view class="small">来自代理 {{item.agentName || '已注销代理'}} 的分享链接</view><view class="tiny muted mt-sm">分享价 ¥{{f.maskMoney(item.sharePrice,privacy)}}{{item.markup !== undefined ? ' · 代理加价 ¥' + f.maskMoney(item.markup,privacy) : ''}}</view><view wx:for="{{item.earnings}}" wx:for-item="e" wx:key="kind" class="tiny mt-sm">{{e.kind === 'reversal' ? '退货冲回' : '成交收益'}} ¥{{f.maskMoney(e.amount,privacy)}} · {{f.label(settlementMap,e.status)}}</view></view></section-card>
-  <section-card title="销售设备"><view wx:for="{{detail.items}}" wx:key="id" class="mb" data-id="{{item.unitId}}" bindtap="onUnit"><view class="h3">{{item.name}}</view><view class="small muted">{{item.spec}}</view><view class="small mt-sm">成交 ¥{{f.maskMoney(item.price,privacy)}} · 已退 ¥{{f.maskMoney(item.refunded,privacy)}} · {{item.returnable ? '未退货' : '已退货'}}</view><view class="tiny muted">成交成本 {{item.cost !== undefined ? '¥'+f.maskMoney(item.cost,privacy) : '无权限查看'}} · 库存档案 ›</view></view></section-card>
-  <section-card title="收款凭证" subtitle="{{detail.receipts.length ? detail.receipts.length + ' 张' : ''}}"><view class="receipts"><image lazy-load="{{true}}" wx:for="{{detail.receipts}}" wx:key="fileId" src="{{item.url}}" data-id="{{item.fileId}}" bindtap="onPreviewReceipt" mode="aspectFill" /></view><view wx:if="{{!detail.receipts.length}}" class="muted small">未上传收款凭证</view><button wx:if="{{canReceipt}}" class="btn btn-line btn-block mt" bindtap="onAddReceipts" loading="{{uploading}}" disabled="{{uploading || saving}}">补传收款截图 / 小票照片</button></section-card>
-  <section-card title="退款记录"><view wx:for="{{detail.refunds}}" wx:key="id" class="mb"><view class="small">{{item.kind === 'return' ? '退货退款' : '金额调整'}} ¥{{f.maskMoney(item.amount,privacy)}}</view><view class="tiny muted">{{f.time(item.time)}} · {{item.reason}}</view></view><view wx:if="{{!detail.refunds.length}}" class="muted small">暂无退款</view></section-card>
-  <button wx:if="{{canRefund && !editor && detail.status !== 'refunded'}}" class="btn btn-primary btn-block mb" bindtap="onRefund" disabled="{{saving || loading}}">登记退款 / 退货</button>
-  <view wx:if="{{editor}}" class="card"><view class="h2 mb">逐台退款</view><view class="chips mb"><view class="chip {{editor.kind === 'return' ? 'active' : ''}}" data-value="return" bindtap="onKind">退货入复检</view><view class="chip {{editor.kind === 'adjustment' ? 'active' : ''}}" data-value="adjustment" bindtap="onKind">仅退差价</view></view>
-   <view wx:for="{{editor.items}}" wx:key="id" class="mb"><view class="row"><text class="small">{{item.name}}</text><switch checked="{{item.selected}}" data-id="{{item.id}}" bindchange="onItem" disabled="{{saving || pending}}" /></view><input class="input mt-sm" type="digit" value="{{item.amount}}" data-id="{{item.id}}" bindinput="onAmount" placeholder="{{editor.kind === 'return' ? '留空退本台剩余可退金额' : '填写本台差价退款金额'}}" disabled="{{saving || pending}}" /></view>
-   <view class="row gap-sm mt"><button class="btn btn-line" bindtap="onClose" disabled="{{saving || pending}}">取消</button><button class="btn btn-primary" bindtap="onSubmitRefund" disabled="{{saving || pending}}" loading="{{saving}}">填写原因并保存</button></view>
+  <view class="container">
+    <view wx:if="{{error}}" class="sales-error">{{error}}<button wx:if="{{!editor && !pending}}" class="btn btn-line btn-sm mt" bindtap="load">重新加载</button></view>
+    <view wx:if="{{note}}" class="notice">{{note}}</view>
+    <template wx:if="{{pending && id === pending.orderId}}" is="pending-submission" data="{{pending: pending, saving: saving}}" />
+    <view wx:elif="{{pending}}" class="notice">另一张销售单的退款结果待核对。<button class="btn btn-soft btn-sm" bindtap="onReconcile">前往核对</button></view>
+    <view wx:if="{{!detail && loading}}" class="small muted">正在读取销售单…</view>
+    <block wx:if="{{detail && (!pending || pending.orderId !== id)}}">
+      <view class="summary">
+        <view class="row">
+          <text class="status">{{f.label(statusMap,detail.status)}}</text>
+          <view class="eye" role="button" bindtap="togglePrivacy">{{privacy ? '显示金额' : '隐藏金额'}}</view>
+        </view>
+        <view class="small">净实收（元）</view>
+        <view class="net num">{{f.maskMoney(detail.netAmount,privacy,2)}}</view>
+        <view class="grid-3 breakdown">
+          <view><view class="tiny">原成交额</view><view class="amount num">{{f.maskMoney(detail.amount,privacy)}}</view></view>
+          <view><view class="tiny">累计退款</view><view class="amount num">{{f.maskMoney(detail.refundAmount,privacy)}}</view></view>
+          <view><view class="tiny">净毛利</view><view class="amount num">{{detail.profit !== undefined ? f.maskMoney(detail.profit,privacy) : '无权限查看'}}</view></view>
+        </view>
+      </view>
+      <view wx:if="{{!pending && !editor && canReceipt}}" class="row actions">
+        <button class="btn btn-primary flex-1" bindtap="onTicket" disabled="{{saving || loading || uploading}}">销售小票</button>
+        <button wx:if="{{canRefund && detail.status !== 'refunded'}}" class="btn btn-line flex-1" bindtap="onRefund" disabled="{{saving || loading || uploading}}">登记退款</button>
+      </view>
+      <view wx:if="{{editor}}" id="refund-editor" class="card">
+        <view class="h2 mb">逐台退款</view>
+        <view wx:if="{{privacy}}" class="notice">金额已遮挡，请先显示金额再确认退款。</view>
+        <block wx:else>
+          <view class="chips mb">
+            <view class="chip {{editor.kind === 'return' ? 'active' : ''}}" data-value="return" bindtap="onKind">退货入复检</view>
+            <view class="chip {{editor.kind === 'adjustment' ? 'active' : ''}}" data-value="adjustment" bindtap="onKind">仅退差价</view>
+          </view>
+          <view wx:for="{{editor.items}}" wx:key="id" class="mb">
+            <view class="row gap-sm">
+              <view class="flex-1"><view class="h3">{{item.name}}</view><view class="sub">{{item.spec}}</view><view class="small mt-sm">可退 ¥{{f.money(item.remaining,2)}}</view></view>
+              <switch checked="{{item.selected}}" data-id="{{item.id}}" bindchange="onItem" disabled="{{saving}}" />
+            </view>
+            <input wx:if="{{item.selected}}" class="input mt-sm" type="digit" value="{{item.amount}}" data-id="{{item.id}}" bindinput="onAmount" placeholder="{{editor.kind === 'return' ? '留空退本台剩余可退金额' : '填写本台差价退款金额'}}" disabled="{{saving}}" />
+          </view>
+        </block>
+        <view class="row gap-sm mt">
+          <button class="btn btn-soft" bindtap="onClose" disabled="{{saving}}">取消</button>
+          <button class="btn btn-primary flex-1" bindtap="onSubmitRefund" disabled="{{saving || privacy}}" loading="{{saving}}">核对退款</button>
+        </view>
+      </view>
+      <section-card title="销售设备" subtitle="{{detail.items.length}} 台">
+        <view wx:for="{{detail.items}}" wx:key="id" class="unit" data-id="{{item.unitId}}" bindtap="onUnit">
+          <view class="row gap-sm"><view class="h3 flex-1">{{item.name}}</view><text class="h3 num">¥{{f.maskMoney(item.price,privacy)}}</text></view>
+          <view class="sub">{{item.spec}}</view>
+          <view class="small mt-sm">{{item.returnable ? '未退货' : '已退货'}} · 已退 ¥{{f.maskMoney(item.refunded,privacy)}}</view>
+          <view class="row sub mt-sm">
+            <text>成交成本 {{item.cost !== undefined ? '¥'+f.maskMoney(item.cost,privacy) : '无权限查看'}}</text>
+            <text wx:if="{{canInventory}}" class="link">库存档案</text>
+          </view>
+        </view>
+      </section-card>
+      <section-card title="单据信息">
+        <view class="row gap-sm copy" bindtap="onCopy"><text class="slip-no flex-1">{{detail.no}}</text><text class="link">复制</text></view>
+        <view class="sub">{{detail.seller}} · {{f.time(detail.createdAt)}} · {{detail.payMethod}}</view>
+        <view class="small mt">顾客 {{detail.customer || '未填写'}} {{detail.phone}}</view>
+        <view wx:if="{{detail.remark}}" class="sub mt-sm">{{detail.remark}}</view>
+      </section-card>
+      <section-card wx:if="{{detail.agentSources.length}}" title="代理来源">
+        <view wx:for="{{detail.agentSources}}" wx:key="orderId" class="unit">
+          <view class="small">来自代理 {{item.agentName || '已注销代理'}} 的分享</view>
+          <view class="sub mt-sm">分享价 ¥{{f.maskMoney(item.sharePrice,privacy)}}{{item.markup !== undefined ? ' · 加价 ¥' + f.maskMoney(item.markup,privacy) : ''}}</view>
+          <view wx:for="{{item.earnings}}" wx:for-item="earning" wx:key="kind" class="small mt-sm">{{earning.kind === 'reversal' ? '退货冲回' : '成交收益'}} ¥{{f.maskMoney(earning.amount,privacy)}} · {{f.label(settlementMap,earning.status)}}</view>
+        </view>
+      </section-card>
+      <section-card wx:if="{{detail.refunds.length}}" title="退款记录" subtitle="{{detail.refunds.length}} 笔">
+        <view wx:for="{{detail.refunds}}" wx:key="id" class="unit">
+          <view class="row h3"><text>{{item.kind === 'return' ? '退货退款' : '差价退款'}}</text><text>¥{{f.maskMoney(item.amount,privacy)}}</text></view>
+          <view class="sub mt-sm">{{f.time(item.time)}} · {{item.reason}}</view>
+        </view>
+      </section-card>
+      <section-card title="收款凭证" subtitle="{{detail.receipts.length ? detail.receipts.length + ' 张' : ''}}">
+        <view wx:if="{{detail.receipts.length && !privacy}}" class="receipts">
+          <image lazy-load="{{true}}" wx:for="{{detail.receipts}}" wx:key="fileId" src="{{item.url}}" data-id="{{item.fileId}}" bindtap="onPreviewReceipt" mode="aspectFill" />
+        </view>
+        <view wx:else class="sub">{{detail.receipts.length ? '金额遮挡时不展示凭证' : '未上传收款凭证'}}</view>
+        <button wx:if="{{canReceipt}}" class="btn btn-soft btn-block mt" bindtap="onAddReceipts" loading="{{uploading}}" disabled="{{uploading || saving || pending || editor || loading}}">补传收款截图或小票照片</button>
+      </section-card>
+    </block>
   </view>
-  <view wx:if="{{pending}}" class="notice">提交结果未知，保持原内容重试可防止重复退款记录。<button class="btn btn-primary btn-block mt" bindtap="onRetry" loading="{{saving}}" disabled="{{saving}}">原样重试</button></view>
- </block>
-</view>
 </theme-shell>

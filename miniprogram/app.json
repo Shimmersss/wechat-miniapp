@@ -54,6 +54,7 @@
         "sales/list",
         "sales/units",
         "sales/detail",
+        "sales/ticket",
         "repair/board",
         "repair/detail",
         "repair/edit",

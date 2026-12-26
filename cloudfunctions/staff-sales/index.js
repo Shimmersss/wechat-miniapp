@@ -35,21 +35,49 @@ async function listUnits(ctx) {
 }
 const definitions = [
   ['GET', '/sales/lookup', 'sales.lookup', [PERM.SALES_CREATE]],
+  ['POST', '/sales/candidates', 'sales.candidates', [PERM.SALES_CREATE]],
   ['POST', '/sales/quote', 'sales.quote', [PERM.SALES_CREATE]],
+  ['POST', '/sales/reconcile', 'sales.reconcile', [PERM.SALES_CREATE, PERM.REFUND]],
   ['POST', '/sales-orders', 'sales.create', [PERM.SALES_CREATE]],
   ['GET', '/sales-orders', 'sales.list', read],
   ['GET', '/sales-orders/sellers', 'sales.sellers', read],
   ['GET', '/sales-orders/:id', 'sales.get', read],
+  ['GET', '/sales-orders/:id/ticket', 'sales.ticketPreview', [PERM.SALES_CREATE, PERM.REFUND]],
+  ['POST', '/sales-orders/:id/ticket', 'sales.ticket', [PERM.SALES_CREATE, PERM.REFUND]],
   ['POST', '/sales-orders/:id/refund', 'sales.refund', [PERM.REFUND]],
   ['POST', '/sales-orders/:id/receipts', 'sales.receipts', [PERM.SALES_CREATE, PERM.REFUND]],
 ];
 const handler = createHandler([['GET', '/sales/units', listUnits], ...definitions.map(([method,path,action,permissions]) => [method,path,async ctx => {
   const user = await requireUser(ctx);
   if (!user.staffNo || !permissions.some(p => user.permissions.includes(p))) fail(403, '无权限执行该操作');
+  if (action === 'sales.candidates') {
+    const ids = ctx.data.unitIds;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 ||
+      ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)))
+      fail(400, '请选择 1 至 100 台有效设备');
+    return rpc('api_sales_candidates', {p_ids:ids,p_user:user});
+  }
   const {d,p} = prepare(action, ctx.data, ctx.params, user);
+  if (action === 'sales.ticketPreview') {
+    const raw = await rpc('api_sales', {p_action:'sales.get',p_params:p,p_data:{},p_user:user,p_request_id:ctx.requestId});
+    // 预览只使用与顾客联相同的成交字段，不为内部凭证生成签名链接。
+    const sale = view('sales.create', raw, p, user);
+    const soldAt = new Date(Date.parse(sale.createdAt) + 8 * 3600000).toISOString().slice(0,16).replace('T',' ');
+    return {
+      no:sale.no, soldAt, payMethod:sale.payMethod, refundCount:sale.refunds.length,
+      amount:sale.amount, refundAmount:sale.refundAmount, netAmount:sale.netAmount,
+      items:sale.items.map(({name,spec,price,refunded,returnable}) => ({name,spec,price,refunded,returned:!returnable}))
+    };
+  }
+  if (action === 'sales.ticket')
+    return rpc('api_sales_ticket', {p_id:p.id,p_data:d,p_user:user,p_request_id:ctx.requestId});
+  const submission = ['sales.create', 'sales.refund', 'sales.reconcile'].includes(action);
+  if (action === 'sales.reconcile' && !user.permissions.includes(d.kind === 'refund' ? PERM.REFUND : PERM.SALES_CREATE))
+    fail(403, '无权限核对该操作');
   const result = action === 'sales.receipts'
     ? await rpc('api_sales_receipts', {p_id:p.id,p_data:d,p_user:user,p_request_id:ctx.requestId})
-    : await rpc('api_sales', {p_action:action,p_params:p,p_data:d,p_user:user,p_request_id:ctx.requestId});
+    : await rpc(submission ? 'api_sales_submission' : 'api_sales', {p_action:action,p_params:p,p_data:d,p_user:user,p_request_id:ctx.requestId});
+  if (action === 'sales.reconcile') return result;
   await resolveFiles(result,user);
   return view(action,result,p,user);
 }])]);

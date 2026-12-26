@@ -38,7 +38,10 @@ const TODO_TOOL = {
   loanRecheck: 'loans',
   repairOverdue: 'repair',
   repairActive: 'repair',
-  inboundDraft: 'inbound'
+  inboundDraft: 'inbound',
+  inboundBatchDraft: 'inbound',
+  pendingRefund: 'scan',
+  pendingSale: 'scan'
 };
 
 /** 默认常用区两行：工具不超过 8 个全部放下，否则放 7 个，留一格给“更多” */

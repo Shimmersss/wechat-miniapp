@@ -373,6 +373,17 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     await reprice(998, unit.priceVersion, 409);
     assert.notEqual(await stamp(), firstPage.stamp);
     assert.equal((await card()).price, 1088);
+    const candidates = (unitIds, token = sales.token, expected) =>
+      call("POST", "/sales/candidates", { unitIds }, token, expected);
+    const picked = await candidates([id, randomUUID()]);
+    assert.equal(picked.total, 1);
+    assert.equal(picked.list[0].retail, 1088);
+    assert.equal(picked.list[0].wholesale, 900);
+    assert.equal(picked.list[0].cost, undefined);
+    assert.ok(picked.list[0].imeiMasked && !JSON.stringify(picked).includes(imei));
+    await candidates([id], warehouse.token, 403);
+    await candidates([id, id], boss.token, 400);
+    await candidates([], boss.token, 400);
     assert.equal(Number((await readFeed(initial.tag)).live.find(row => row.id === id).price), 1088);
     const repriced = await reprice(1000, raised.priceVersion);
     assert.equal((await card()).price, 1000);
@@ -390,19 +401,81 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       reason: "库存出借验证", requestKey: randomUUID(), unitIds: [id],
     }, boss.token);
     assert.equal((await stock("GET", `/units/${id}`, {})).status, "loaned_out");
+    assert.deepEqual((await candidates([id])).list, []);
     assert.equal(await card(), undefined);
     await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, warehouse.token, 403);
     assert.equal((await call("DELETE", `/loans/${loan.id}`, { reason: "借还作废验证" }, boss.token)).deleted, true);
     assert.equal((await stock("GET", `/units/${id}`, {})).status, "in_stock");
 
-    const sell = (priceVersion) => call("POST", "/sales-orders", {
+    const saleBody = (priceVersion) => ({
       requestKey: randomUUID(), items: [{ unitId: id, channel: "retail", priceVersion }],
       payMethod: "现金", paymentConfirmed: true,
-    }, sales.token);
+    });
+    const sell = (priceVersion) => call("POST", "/sales-orders", saleBody(priceVersion), sales.token);
     const refundItem = (sale, expected) => call("POST", `/sales-orders/${sale.id}/refund`, {
       requestKey: randomUUID(), reason: "销售退款验证", items: [{ itemId: sale.items[0].id }],
     }, boss.token, expected);
-    const sale = await sell(repriced.priceVersion);
+    const reconcile = (kind, requestKey, token, orderId, expected) =>
+      call("POST", "/sales/reconcile", { kind, requestKey, orderId, reason: "核对结果" }, token, expected);
+    const cancelled = saleBody(repriced.priceVersion);
+    await reconcile("sale", cancelled.requestKey, warehouse.token, undefined, 403);
+    assert.deepEqual(await reconcile("sale", cancelled.requestKey, sales.token), { state: "closed" });
+    assert.deepEqual(await reconcile("sale", cancelled.requestKey, sales.token), { state: "closed" });
+    await call("POST", "/sales-orders", cancelled, sales.token, 409);
+    const create = { ...saleBody(repriced.priceVersion), customer: "核对顾客", phone: fixturePhone, remark: "仅内部可见" };
+    // 先持有同一把事务锁，让两个提交及一次核对真正排进等待队列，排除顺序执行造成的假通过。
+    const gate = await owner.connect();
+    const jobs = [];
+    try {
+      await gate.query("BEGIN");
+      const lock = await gate.query("SELECT pg_backend_pid() pid, pg_advisory_xact_lock(hashtextextended($1, 0))",
+        ["sales-submission:sale:" + create.requestKey]);
+      for (let i = 1; i <= 3; i++) {
+        const result = i === 3 ? reconcile("sale", create.requestKey, sales.token) :
+          call("POST", "/sales-orders", create, sales.token);
+        jobs.push(result);
+        result.catch(() => {}); // 下面统一断言所有任务，即便有请求提前失败也先释放数据库锁。
+        const deadline = Date.now() + 3000;
+        for (;;) {
+          const { rows } = await gate.query(`
+            SELECT count(*)::integer AS n FROM pg_locks waiting JOIN pg_locks holding
+              USING (locktype, database, classid, objid, objsubid)
+            WHERE holding.pid=$1 AND holding.locktype='advisory' AND holding.granted AND NOT waiting.granted
+          `, [lock.rows[0].pid]);
+          if (rows[0].n >= i) break;
+          assert.ok(Date.now() < deadline, "销售与核对未进入同一个事务等待队列");
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+      }
+    } finally {
+      await gate.query("ROLLBACK");
+      gate.release();
+    }
+    const [sale, replay, concurrent] = await Promise.all(jobs);
+    assert.equal(replay.id, sale.id);
+    assert.equal(concurrent.orderId, sale.id);
+    await call("POST", "/sales-orders", create, boss.token, 409);
+    await call("POST", "/sales-orders", { ...create, payMethod: "微信" }, sales.token, 409);
+    const settled = await reconcile("sale", create.requestKey, sales.token);
+    assert.equal(settled.state, "committed");
+    assert.equal(settled.orderId, sale.id);
+    assert.equal(settled.quantity, 1);
+    await reconcile("sale", create.requestKey, boss.token, undefined, 409);
+    const ticket = (order, token, refundCount, expected, extra) => call("POST", "/sales-orders/" + order.id + "/ticket",
+      { width: 58, reason: "导出销售小票", refundCount, ...extra }, token, expected);
+    await ticket(sale, customer.token, 0, 403);
+    await ticket(sale, warehouse.token, 0, 403);
+    await ticket(sale, sales.token, 0, 400, { amount: 1 });
+    await ticket(sale, sales.token, 0, 400, { reason: "" });
+    await ticket(sale, sales.token, 0, 400, { width: 55 });
+    const slip = await ticket(sale, sales.token, 0);
+    assert.deepEqual(await call("GET", "/sales-orders/" + sale.id + "/ticket", {}, boss.token), { ...slip, refundCount: 0 });
+    await call("GET", "/sales-orders/" + sale.id + "/ticket", {}, customer.token, 403);
+    assert.equal(slip.no, sale.no);
+    assert.equal(slip.netAmount, 1000);
+    assert.equal(slip.items[0].price, 1000);
+    for (const sensitive of [imei, fixturePhone, "核对顾客", "仅内部可见", "unitId", "cost", "profit", "seller", "agent", "channel", "phone"])
+      assert.ok(!JSON.stringify(slip).includes(sensitive));
     assert.equal(sale.amount, 1000);
     assert.notEqual(await stamp(), firstPage.stamp);
     assert.equal(await card(), undefined);
@@ -490,7 +563,22 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     const currentCycle = (await stock("GET", `/units/${id}`, {})).soldArchiveToken;
     await archive(true, boss.token, 200, currentCycle);
     await refundItem(sale, 409);
-    assert.equal((await refundItem(secondSale)).status, "refunded");
+    const refundBody = { requestKey: randomUUID(), reason: "确认已办理退货退款", items: [{ itemId: secondSale.items[0].id }] };
+    const sendRefund = (body, expected) => call("POST", "/sales-orders/" + secondSale.id + "/refund", body, boss.token, expected);
+    await reconcile("refund", refundBody.requestKey, sales.token, secondSale.id, 403);
+    const newKey = randomUUID();
+    assert.equal((await reconcile("refund", newKey, boss.token, secondSale.id)).state, "closed");
+    await sendRefund({ ...refundBody, requestKey: newKey }, 409);
+    assert.equal((await sendRefund(refundBody)).status, "refunded");
+    assert.equal((await sendRefund(refundBody)).refunds.length, 1);
+    assert.equal((await reconcile("refund", refundBody.requestKey, boss.token, secondSale.id)).orderId, secondSale.id);
+    await reconcile("refund", refundBody.requestKey, boss.token, sale.id, 409);
+    await ticket(secondSale, boss.token, 0, 409);
+    const refundedSlip = await ticket(secondSale, boss.token, 1, 200, { width: 80 });
+    assert.equal(refundedSlip.items[0].returned, true);
+    assert.equal(refundedSlip.refundAmount, 1000);
+    assert.equal(refundedSlip.netAmount, 0);
+    assert.equal((await pool.query("SELECT count(*)::int n FROM audit_logs WHERE action='导出销售小票' AND object_id = $1", [secondSale.id])).rows[0].n, 1);
     const recheck = await stock("GET", `/units/${id}`, {});
     assert.equal(recheck.status, "recheck");
     assert.equal(recheck.soldArchived, undefined);

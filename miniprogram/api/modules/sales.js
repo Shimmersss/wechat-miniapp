@@ -5,10 +5,18 @@ module.exports = {
   /** 通过 IMEI / 标签码查可售设备 */
   /** 代理订单锁定的设备须带 customerRequestId 才能查到 */
   lookup: (code, customerRequestId) => http.get('/sales/lookup', { code, ...(customerRequestId ? { customerRequestId } : {}) }),
+  /** 库存多选 {unitIds} → 按选择顺序返回当前仍可售的设备、脱敏串码及报价版本，最多 100 台 */
+  candidates: unitIds => http.post('/sales/candidates', { unitIds }),
   /** {items:[{unitId,priceVersion,channel?,price?}]} → {total,items}；服务端校验状态、版本及成交改价权限 */
   quote: data => http.post('/sales/quote', data),
   /** 开单 {requestKey,items,payMethod,paymentConfirmed:true,customer?,phone?,remark?,priceReason?,customerRequestId?} → 订单快照；改价需权限和原因 */
   create: (data) => http.post('/sales-orders', data, { loading: true }),
+  /** 核对本账号未收到回执的操作 {kind,requestKey,orderId?,reason} → 已入账及销售单编号，或封存未入账的提交编号 */
+  reconcile: data => http.post('/sales/reconcile', data, { showError: false }),
+  /** 销售单编号 → 小票预览，含退款笔数，不含顾客及员工资料 */
+  ticketPreview: id => http.get(`/sales-orders/${id}/ticket`, {}, { showError: false }),
+  /** 导出单张销售小票 {width:58|80,refundCount,reason} → 只含成交快照、退款与净实收的顾客联 */
+  ticket: (id, data) => http.post(`/sales-orders/${id}/ticket`, data, { showError: false }),
   /** {page,pageSize,status?,sellerId?,keyword?,from?,to?} → 分页销售单及全部匹配订单的台次、成交、退款和净收 */
   list: (params) => http.get('/sales-orders', params),
   /** {mode: day|sold|archived, day?, from?, to?, keyword?, page, pageSize} → 逐台成交快照及全部匹配设备汇总 */

@@ -26,6 +26,7 @@
 
   /* 文字四级灰 */
   --c-ink: #111215;
+  --c-accent: #006B62;
   --c-ink-2: #4B4F57;
   --c-muted: #9599A1;
   --c-ink-4: #BFC2C8;
@@ -181,6 +182,7 @@
   --c-well-deep: #282C33;
 
   --c-ink: #F5F6F8;
+  --c-accent: #67DCCA;
   --c-ink-2: #C2C6CE;
   --c-muted: #828792;
   --c-ink-4: #5B606A;
@@ -333,6 +335,7 @@ page {
   --c-well-deep: #EDEFED;
 
   --c-ink: #1C2B20;           /* 深绿充当墨色 */
+  --c-accent: #20693B;
   --c-ink-2: #44514A;
   --c-muted: #8A948E;
   --c-ink-4: #B9C0BB;

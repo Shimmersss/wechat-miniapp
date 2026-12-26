@@ -1,0 +1,4 @@
+.pending-card { border: 2rpx solid var(--c-orange); }
+.pending-kicker { color: var(--c-orange); font-size: 26rpx; font-weight: 600; margin-bottom: 12rpx; }
+.pending-copy { color: var(--c-ink-2); font-size: 28rpx; margin: 12rpx 0 28rpx; }
+.sales-error { padding: 22rpx 28rpx; margin-bottom: var(--gap); color: var(--c-red); background: var(--c-red-soft); border-radius: var(--radius); font-size: 27rpx; word-break: break-all; }

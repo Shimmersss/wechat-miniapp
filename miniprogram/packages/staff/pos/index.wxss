@@ -1,9 +1,44 @@
-.scan-box { background: var(--c-well); color: var(--c-ink-2); border-radius: var(--radius-lg); padding: 48rpx 0;
-  display: flex; flex-direction: column; align-items: center; gap: 10rpx; margin-bottom: var(--gap);
-  box-shadow: inset 0 2rpx 6rpx var(--c-hair); border: 2rpx dashed var(--c-ink-4); }
-.scan-icon { font-size: 80rpx; color: var(--c-muted); }
-.remove { width: 48rpx; text-align: center; color: var(--c-muted); font-size: 36rpx; margin-left: 12rpx; }
-.checkout { display: flex; align-items: center; justify-content: space-between; background: var(--c-surface); border-radius: var(--radius-lg); padding: 24rpx 28rpx; box-shadow: var(--shadow); }
+@import "../sales/pending.wxss";
+.pos-head { margin-bottom: 20rpx; }
+.history, .text-action, .line-action { font-size: 26rpx; font-weight: 600; min-height: 80rpx; display: flex; align-items: center; justify-content: center; color: var(--c-ink-2); }
+.history { padding: 0 24rpx; border-radius: var(--radius-pill); background: var(--c-surface); box-shadow: var(--e1); color: var(--c-ink); }
+.sub { font-size: 25rpx; color: var(--c-ink-2); line-height: 1.55; overflow-wrap: anywhere; }
+.first-unit { padding: 20rpx 20rpx 8rpx; }
+.scan-surface { background: var(--hero-bg); color: var(--hero-ink); border-radius: var(--radius); padding: 56rpx 16rpx 62rpx; display: flex; flex-direction: column; align-items: center; }
+.scan-art { width: 148rpx; height: 148rpx; margin-bottom: 32rpx; }
+.scan-hint { margin-top: 10rpx; font-size: 26rpx; color: var(--hero-ink-2); }
+.manual-link { margin-top: 10rpx; min-height: 92rpx; }
+.press { opacity: 0.9; }
+.add-bar { display: flex; gap: 12rpx; margin-bottom: var(--gap); }
+.add-bar button.btn { flex: 1; padding: 0 8rpx; font-size: 27rpx; background: var(--c-surface); box-shadow: var(--e1); }
+.cart { padding: 10rpx 30rpx 12rpx; }
+.cart-line { border-top: 1rpx solid var(--c-line); padding: 26rpx 0 20rpx; }
+.unit-title { overflow-wrap: anywhere; margin-bottom: 4rpx; }
+.line-price { max-width: 48%; overflow-wrap: anywhere; text-align: right; font-size: 32rpx; font-weight: 750; }
+.line-footer { margin-top: 10rpx; }
+.line-action { min-width: 100rpx; padding: 0 16rpx; color: var(--c-ink); }
+.secondary { font-weight: 500; color: var(--c-ink-2); padding-right: 0; }
+.line-options { display: flex; flex-direction: column; gap: 12rpx; padding: 24rpx; margin-top: 12rpx; }
+.line-options .input { background: var(--c-surface); }
+.payment { padding: 28rpx 28rpx 8rpx; }
+.pay-options { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8rpx; margin: 20rpx 0 28rpx; }
+.pay-option { background: var(--c-well); border-radius: var(--radius-sm); text-align: center; font-size: 26rpx; line-height: 84rpx; color: var(--c-ink-2); font-weight: 600; }
+.pay-option.selected { color: var(--c-on-selected); background: var(--c-selected); }
+.extra-header { padding: 16rpx 0; border-top: 1rpx solid var(--c-line); }
+.extra-fields { padding: 10rpx 0 24rpx; }
+.extra-fields .field-label { color: var(--c-ink-2); }
 .receipts { display: flex; flex-wrap: wrap; gap: 16rpx; }
-.receipt { display: flex; flex-direction: column; align-items: center; gap: 8rpx; }
+.receipt { display: flex; flex-direction: column; align-items: center; }
 .receipt image { width: 160rpx; height: 160rpx; border-radius: var(--radius-sm); }
+.checkout-space { height: 152rpx; }
+.checkout { position: fixed; z-index: 48; left: var(--gutter); right: var(--gutter); bottom: calc(158rpx + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 16rpx; background: var(--c-surface); border-radius: var(--radius-lg); padding: 18rpx 20rpx 18rpx 32rpx; box-shadow: var(--e3); }
+.checkout-amount { font-size: 42rpx; line-height: 1.25; font-weight: 800; letter-spacing: -0.5rpx; }
+.checkout button.btn { min-width: 280rpx; }
+.checkout.wide { flex-wrap: wrap; }
+.checkout.wide .total-info { flex-basis: 100%; }
+.checkout.wide button.btn { flex: 1; }
+.finish { text-align: center; padding: 44rpx 32rpx 32rpx; }
+.finish-icon { width: 108rpx; height: 108rpx; margin-bottom: 20rpx; }
+.finish-total { font-size: 54rpx; font-weight: 800; margin-top: 16rpx; overflow-wrap: anywhere; }
+.order-no { margin: 24rpx 0 40rpx; color: var(--c-ink-2); font-size: 24rpx; word-break: break-all; }
+.finish button.btn { padding: 0 16rpx; }

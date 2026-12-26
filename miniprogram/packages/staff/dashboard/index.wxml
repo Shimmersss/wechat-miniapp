@@ -45,7 +45,7 @@
       </view>
     </section-card>
 
-    <section-card wx:if="{{stats}}" title="待处理" subtitle="{{todoKinds ? todoKinds + ' 类' : ''}}">
+    <section-card wx:if="{{stats || todos.length}}" title="待处理" subtitle="{{todoKinds ? todoKinds + ' 类' : ''}}">
       <view wx:for="{{todos}}" wx:key="key" class="todo" hover-class="todo-press" bindtap="onNavigate" data-url="{{item.url}}">
         <image lazy-load="{{true}}" class="todo-icon" src="/packages/staff/dashboard/tools/{{item.tool}}.svg" />
         <text class="todo-text">{{item.text}}</text>

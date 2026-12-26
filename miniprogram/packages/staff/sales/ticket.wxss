@@ -1,0 +1,18 @@
+@import "./pending.wxss";
+.ticket-head { margin: 0 0 32rpx; }
+.paper-switch { display: flex; padding: 6rpx; background: var(--c-well-deep); border-radius: var(--radius-pill); }
+.paper { color: var(--c-ink-2); padding: 0 30rpx; font-size: 26rpx; font-weight: 600; line-height: 74rpx; border-radius: var(--radius-pill); }
+.paper.active { background: var(--c-selected); color: var(--c-on-selected); }
+.slip { position: relative; border-radius: var(--radius-sm); padding: 42rpx 36rpx; font-size: 27rpx; word-break: break-word; }
+.slip.narrow { margin-left: 40rpx; margin-right: 40rpx; }
+.slip-title, .slip-label { text-align: center; font-weight: 700; }
+.slip-title { font-size: 40rpx; }
+.slip-label { margin: 6rpx auto 0; letter-spacing: 6rpx; }
+.rule { border-top: 2rpx dashed var(--c-ink-4); margin: 24rpx 0; }
+.slip-no { font-size: 24rpx; font-variant-numeric: tabular-nums; word-break: break-all; }
+.slip-line { margin-top: 24rpx; border-top: 1rpx solid var(--c-line); padding-top: 24rpx; }
+.sub, .ticket-note { color: var(--c-ink-2); font-size: 25rpx; }
+.ticket-note { padding: 0 40rpx; text-align: center; }
+.slip .row { flex-wrap: wrap; margin-top: 12rpx; }
+.slip .num { margin-left: auto; }
+.net { font-size: 34rpx; font-weight: 800; }

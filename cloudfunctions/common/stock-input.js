@@ -150,7 +150,26 @@ function prepare(action, input, params, user) {
   if(action==='sales.quote'||action==='sales.create') {
     rows(d.items,'销售设备');const seen=new Set();
     d.items=d.items.map(x=>{const unitId=text(x.unitId,'设备编号',36);if(seen.has(unitId))fail(400,'销售设备重复');seen.add(unitId);const channel=x.channel||'retail';choice(channel,['retail','wholesale','agent'],'销售渠道');if(x.price!==undefined)money(x.price);return {unitId,channel,priceVersion:x.priceVersion,...(x.price!==undefined?{price:x.price}:{})};}).sort((a,b)=>a.unitId.localeCompare(b.unitId));
-    if(action==='sales.create'){choice(d.payMethod,['微信','支付宝','现金','银行卡','分期'],'付款方式');if(d.paymentConfirmed!==true)fail(400,'请确认实际收款并选择付款方式');}
+    if(action==='sales.create'){
+      text(d.requestKey,'提交标识',80);
+      choice(d.payMethod,['微信','支付宝','现金','银行卡','分期'],'付款方式');
+      if(d.paymentConfirmed!==true)fail(400,'请确认实际收款并选择付款方式');
+    }
+  }
+  if (action === 'sales.reconcile') {
+    choice(d.kind, ['sale', 'refund'], '核对类型');
+    d.requestKey = text(d.requestKey, '提交标识', 80);
+    d.reason = text(d.reason, '核对原因', 100);
+    if (d.kind === 'refund' && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(d.orderId || ''))
+      fail(400, '销售单编号无效');
+    if ((d.kind === 'sale' && d.orderId !== undefined) ||
+      Object.keys(d).some(k => !['kind','requestKey','orderId','reason'].includes(k))) fail(400, '核对参数无效');
+  }
+  if (action === 'sales.ticket') {
+    choice(d.width, [58, 80], '小票纸宽');
+    d.refundCount = integer(d.refundCount, '退款笔数', 0, 1000000);
+    d.reason = text(d.reason, '导出原因', 100);
+    if (Object.keys(d).some(k => !['width','refundCount','reason'].includes(k))) fail(400, '小票参数无效');
   }
   if(action==='sales.list') {
     if(d.status)choice(d.status,['paid','partially_refunded','refunded'],'销售状态');

@@ -1,45 +1,65 @@
-/**
- * 员工端底部导航（原生 tabBar 只能给顾客端用，员工端用此组件 + redirectTo）。
- * 使用：<staff-tabbar active="dashboard" />，页面容器加 class="has-staff-tabbar" 留出底部空间。
- */
+/** 员工导航。只展示本账号有权进入的页面，待办角标在本机核对记录变化时立即更新。 */
 const auth = require('../../utils/auth');
 const api = require('../../api/index');
 const events = require('../../utils/events');
 const todoState = require('../../utils/dashboard-todos');
-const { can } = require('../../utils/permission');
+const { can, isStaff } = require('../../utils/permission');
 const { PERM } = require('../../constants/roles');
+const ROUTES = require('../../constants/routes');
 const TABS = [
-  { key: 'dashboard', text: '工作台', icon: 'dashboard', url: '/packages/staff/dashboard/index' },
-  { key: 'inventory', text: '库存', icon: 'box', url: '/packages/staff/inventory/list' },
-  { key: 'pos', text: '开单', icon: 'plus', url: '/packages/staff/pos/index' },
-  { key: 'stats', text: '报表', icon: 'chart', url: '/packages/staff/stats/index' },
-  { key: 'profile', text: '我的', icon: 'user', url: '/packages/staff/profile/index' }
+  { key: 'dashboard', text: '工作台', icon: 'dashboard', url: ROUTES.DASHBOARD, perm: PERM.DASHBOARD_VIEW },
+  { key: 'inventory', text: '库存', icon: 'box', url: ROUTES.INVENTORY, perm: PERM.INVENTORY_VIEW },
+  { key: 'pos', text: '开单', icon: 'plus', url: ROUTES.POS, perm: PERM.SALES_CREATE },
+  { key: 'stats', text: '报表', icon: 'chart', url: ROUTES.STATS, perm: [PERM.STATS_VIEW, PERM.DASHBOARD_VIEW] },
+  { key: 'profile', text: '我的', icon: 'user', url: ROUTES.STAFF_PROFILE }
 ];
 
 Component({
-  properties: {
-    active: { type: String, value: 'dashboard' }
-  },
-  data: { tabs: TABS, todoCount: 0 },
+  properties: { active: { type: String, value: 'dashboard' } },
+  data: { tabs: [], todoCount: 0 },
   lifetimes: {
-    attached() { this.offTodos = events.on('dashboard:todos', value => { if(value.userId === auth.getCachedUser()?.id)this.setData({todoCount:value.total}); }); },
-    detached() { this.detached=true; if(this.offTodos)this.offTodos(); }
+    attached() {
+      this.syncUser();
+      this.unsub = [
+        events.on('auth:changed', () => this.syncUser()),
+        events.on('sales:pending', id => this.updateBadge(id)),
+        events.on('dashboard:todos', value => this.updateBadge(value.userId, value.todos))
+      ];
+    },
+    detached() {
+      this.detached = true;
+      this.unsub?.forEach(off => off());
+    }
   },
   pageLifetimes: { show() { this.refreshTodos(); } },
   methods: {
+    syncUser() {
+      const user = auth.getCachedUser();
+      this.todos = [];
+      this.setData({ tabs: isStaff(user) ? TABS.filter(t => can(user, t.perm)) : [], todoCount: 0 });
+      if (user) this.updateBadge(user.id);
+    },
+    updateBadge(id, remote) {
+      const user = auth.getCachedUser();
+      if (this.detached || !id || id !== user?.id || !can(user, PERM.DASHBOARD_VIEW)) return;
+      if (remote) this.todos = remote;
+      const todoCount = todoState.total(todoState.withDrafts(this.todos, user));
+      if (todoCount !== this.data.todoCount) this.setData({ todoCount });
+    },
     async refreshTodos() {
       const user = auth.getCachedUser();
-      this.setData({todoCount:0});
-      if(this.data.active === 'dashboard' || !can(user,PERM.DASHBOARD_VIEW))return;
+      if (this.data.active === 'dashboard' || !can(user, PERM.DASHBOARD_VIEW)) return;
+      this.updateBadge(user.id);
       try {
-        const stats=await api.dashboard.overview();
-        if(!this.detached && auth.getCachedUser()?.id===user.id)this.setData({todoCount:todoState.total(todoState.withDrafts(stats.todos,user))});
-      } catch(e) { console.warn('[dashboard badge]',e.message); }
+        const stats = await api.dashboard.overview();
+        this.updateBadge(user.id, stats.todos || []);
+      } catch (_) { this.updateBadge(user.id, []); }
     },
     onTap(e) {
-      const { key, url } = e.currentTarget.dataset;
-      if (key === this.data.active) return;
-      wx.redirectTo({ url });
+      const { key } = e.currentTarget.dataset;
+      const tab = this.data.tabs.find(t => t.key === key);
+      if (!tab || key === this.data.active || !can(auth.getCachedUser(), tab.perm)) return;
+      wx.redirectTo({ url: tab.url });
     }
   }
 });

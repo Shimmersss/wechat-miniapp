@@ -1,0 +1,38 @@
+<wxs module="f" src="../../../utils/filters.wxs" />
+<theme-shell>
+  <view class="container">
+    <view wx:if="{{loading}}" class="small muted">读取成交快照…</view>
+    <view wx:if="{{error}}" class="sales-error">{{error}}<button class="btn btn-soft btn-sm mt" bindtap="load">重新加载</button></view>
+    <block wx:if="{{ticket}}">
+      <view class="row ticket-head">
+        <view class="h2">顾客联</view>
+        <view class="paper-switch">
+          <view wx:for="{{widths}}" wx:key="*this" class="paper {{item === width ? 'active' : ''}}" role="button" data-width="{{item}}" bindtap="onWidth">{{item}} mm</view>
+        </view>
+      </view>
+      <view class="card slip {{width === 58 ? 'narrow' : ''}}">
+        <view class="slip-title">{{brand.name}}</view>
+        <view class="slip-label">销售小票</view>
+        <view class="rule"></view>
+        <view class="slip-no">{{ticket.no}}</view>
+        <view class="row sub"><text>{{ticket.soldAt}}</text><text>{{ticket.payMethod}}</text></view>
+        <view wx:for="{{ticket.items}}" wx:key="line" class="slip-line">
+          <view class="h3">{{item.line}}. {{item.name}}</view>
+          <view class="sub">{{item.spec}}</view>
+          <view class="row"><text>成交价</text><text class="num">¥{{f.maskMoney(item.price, privacy, 2)}}</text></view>
+          <view wx:if="{{item.returned || item.refunded}}" class="row sub"><text>{{item.returned ? '退货退款' : '退差价'}}</text><text class="num">¥{{f.maskMoney(item.refunded, privacy, 2)}}</text></view>
+        </view>
+        <view class="rule"></view>
+        <view class="row"><text>成交 {{ticket.items.length}} 台</text><text class="num">¥{{f.maskMoney(ticket.amount, privacy, 2)}}</text></view>
+        <view class="row"><text>累计退款</text><text class="num">¥{{f.maskMoney(ticket.refundAmount, privacy, 2)}}</text></view>
+        <view class="row net"><text>净实收</text><text class="num">¥{{f.maskMoney(ticket.netAmount, privacy, 2)}}</text></view>
+      </view>
+      <view class="ticket-note">仅含成交快照与退款金额。可在 PDF 预览中转发，打印时按实际尺寸选择纸宽。</view>
+      <view class="footer-space"></view>
+    </block>
+  </view>
+  <view wx:if="{{ticket}}" class="footer-bar">
+    <button wx:if="{{privacy}}" class="btn btn-primary" bindtap="togglePrivacy">显示金额后开具小票</button>
+    <button wx:else class="btn btn-primary" disabled="{{exporting}}" loading="{{exporting}}" bindtap="onPrint">导出 {{width}} mm 小票 PDF</button>
+  </view>
+</theme-shell>

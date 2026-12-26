@@ -1,3 +1,4 @@
+const { imagePdf } = require('../print-pdf');
 const patterns = require('./vendor/jsbarcode-code128');
 const { encodeDeviceLabel } = require('../../../utils/device-label-code');
 const { money } = require('../../../utils/format');
@@ -237,60 +238,20 @@ function renderLabelPreview(label, config, brandName) {
   return canvas.toDataURL('image/png');
 }
 
-function ascii(text) {
-  const bytes = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code > 127) throw new Error('PDF 内容编码无效');
-    bytes[i] = code;
-  }
-  return bytes;
-}
-
 /** items: [{ jpeg: Uint8Array, barcode }] → 每张标签一页的二进制 PDF；JPEG 原样嵌入，条形码为矢量。 */
 function makePdf(items) {
   if (!items.length) throw new Error('请先选择设备');
   const pt = mm => (mm * 72 / 25.4).toFixed(3);
-  const objects = [
-    ascii('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>'),
-    ascii(`<< /Type /Pages /Kids [${items.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${items.length} >>`)
-  ];
-  items.forEach(({ jpeg, barcode }, i) => {
-    if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error('标签图像导出失败');
-    let content = `q ${pt(W)} 0 0 ${pt(H)} 0 0 cm /L Do Q\n`;
+  return imagePdf(items.map(({ jpeg, barcode }) => {
+    let overlay = '';
     if (barcode) {
       const module = barcode.dots * DOT;
       const bottom = H - barcode.y - barcode.h;
-      content += '0 g\n' + barcode.bars.map(([x, w]) =>
+      overlay = '0 g\n' + barcode.bars.map(([x, w]) =>
         `${pt(barcode.x + x * module)} ${pt(bottom)} ${pt(w * module)} ${pt(barcode.h)} re`).join('\n') + '\nf\n';
     }
-    const id = 3 + i * 3;
-    objects.push(ascii(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pt(W)} ${pt(H)}] /Resources << /XObject << /L ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`));
-    objects.push(ascii(`<< /Length ${content.length} >>\nstream\n${content}endstream`));
-    objects.push([
-      ascii(`<< /Type /XObject /Subtype /Image /Width ${WIDTH} /Height ${HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`),
-      jpeg,
-      ascii('\nendstream')
-    ]);
-  });
-  const parts = [ascii('%PDF-1.4\n'), new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a])];
-  let size = parts[0].length + parts[1].length;
-  const push = part => { parts.push(part); size += part.length; };
-  const offsets = [];
-  objects.forEach((body, index) => {
-    offsets.push(size);
-    push(ascii(`${index + 1} 0 obj\n`));
-    (Array.isArray(body) ? body : [body]).forEach(push);
-    push(ascii('\nendobj\n'));
-  });
-  const startxref = size;
-  let tail = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (const offset of offsets) tail += `${String(offset).padStart(10, '0')} 00000 n \n`;
-  push(ascii(tail + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${startxref}\n%%EOF\n`));
-  const pdf = new Uint8Array(size);
-  let at = 0;
-  for (const part of parts) { pdf.set(part, at); at += part.length; }
-  return pdf;
+    return { jpeg, width: W, height: H, pixels: { width: WIDTH, height: HEIGHT }, overlay };
+  }));
 }
 
 /** 按全店标签样式把多台设备合成一个 PDF；onProgress(done, total) 用于显示进度。 */

@@ -51,16 +51,28 @@ createPage({
     this.load(true).finally(() => wx.stopPullDownRefresh());
   },
 
-  load(refresh = false) {
+  onUnload() { this.requestId = null; },
+  updateTodos(stats) {
+    const todos = tools.pendingTodos(todoState.withDrafts(stats?.todos, this.data.user));
+    events.emit('dashboard:todos', { userId: this.data.user.id, todos: stats?.todos || [] });
+    this.setData({ stats, todos, todoKinds: todos.length, badges: tools.toolBadges(todos) });
+  },
+  async load(refresh = false) {
+    const id = this.requestId = (this.requestId || 0) + 1;
+    const actor = this.data.user;
     this.setData({ loading: true, error: '' });
-    return api.dashboard.overview({ refresh })
-      .then((stats) => {
-        const todos = tools.pendingTodos(todoState.withDrafts(stats.todos, this.data.user));
-        events.emit('dashboard:todos', { userId: this.data.user.id, total: todoState.total(todos) });
-        this.setData({ stats, todos, todoKinds: todos.length, badges: tools.toolBadges(stats.todos) });
-      })
-      .catch((e) => this.setData({ error: e.message }))
-      .finally(() => this.setData({ loading: false }));
+    this.updateTodos(this.data.stats);
+    try {
+      const stats = await api.dashboard.overview({ refresh: refresh === true });
+      if (id === this.requestId && actor.id === this.data.user?.id) this.updateTodos(stats);
+    } catch (e) {
+      if (id === this.requestId && actor.id === this.data.user?.id) {
+        this.setData({ error: e.message || '经营数据加载失败' });
+        this.updateTodos(null);
+      }
+    } finally {
+      if (id === this.requestId) this.setData({ loading: false });
+    }
   },
 
   /** 布局按账号存在本机，换手机后回到默认布局 */

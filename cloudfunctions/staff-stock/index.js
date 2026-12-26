@@ -92,7 +92,8 @@ function add(method,path,action,permissions) {
     if(action==='pricing.suggest') {
       return require('./shared/pricing-suggest').suggest(d, process.env.WHOLESALE_DISCOUNT || '0');
     }
-    const result=await rpc('api_stock',{p_action:action,p_params:p,p_data:d,p_user:user,p_request_id:ctx.requestId});
+    const result=await rpc(action === 'sales.create' ? 'api_sales_submission' : 'api_stock',
+      {p_action:action,p_params:p,p_data:d,p_user:user,p_request_id:ctx.requestId});
     await resolveFiles(result,user);
     return view(action,result,p,user);
   }]);

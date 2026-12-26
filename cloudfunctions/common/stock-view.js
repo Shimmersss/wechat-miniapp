@@ -55,6 +55,9 @@ function sale(row,u,detail=false) {
   if(canSee(u,'profit')&&u.permissions.includes(PERM.PROFIT_VIEW))r.profit=(Math.round(Number(row.amount)*100)-refundCents-Math.round(Number(row.cost_total)*100)+reverseCents)/100;
   if(row.attribution){const a=row.attribution;Object.assign(r,{customerRequestId:a.customer_request_id,source:a.source});if(u.permissions.includes(PERM.CONSULT_MANAGE))Object.assign(r,{shareId:a.share_id,shareOwnerId:a.share_owner_id});}
   if(detail){
+    r.items.forEach(i => {
+      i.remaining = i.returnable ? (Math.round(i.price * 100) - Math.round(i.refunded * 100)) / 100 : 0;
+    });
     const finance=u.permissions.includes(PERM.AGENT_REVIEW)||u.permissions.includes(PERM.AGENT_SETTLE);
     r.agentSources=(row.agentSources||[]).map(x=>({orderId:x.orderId,unitId:x.unitId,agentName:x.agentName,sharePrice:Number(x.sharePrice),...(finance?{markup:Number(x.markup),earnings:x.earnings.map(e=>({...e,amount:Number(e.amount)}))}:{})}));
     r.receipts=(row.attached||[]).map(f=>{if(!f.resolved_url)fail(503,'收款凭证链接获取失败');return {fileId:f.id,scope:f.scope,mime:f.mime,mediaType:f.mime.startsWith('video/')?'video':'image',url:f.resolved_url,addedAt:f.addedAt,addedBy:f.addedBy};});

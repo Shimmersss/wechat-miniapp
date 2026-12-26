@@ -1,1 +1,17 @@
-.receipts { display: flex; flex-wrap: wrap; gap: 16rpx; } .receipts image { width: 160rpx; height: 160rpx; border-radius: var(--radius-sm); }
+@import "./pending.wxss";
+.summary { background: var(--hero-bg); color: var(--hero-ink); box-shadow: var(--e2); border-radius: var(--radius-lg); padding: 20rpx 32rpx 32rpx; margin-bottom: var(--gap); }
+.status { font-size: 25rpx; font-weight: 600; border-radius: var(--radius-pill); padding: 6rpx 20rpx; background: var(--hero-chip); }
+.eye { font-size: 25rpx; line-height: 84rpx; }
+.summary .tiny, .summary .small { color: var(--hero-ink-2); }
+.net { font-size: 60rpx; font-weight: 800; letter-spacing: -1rpx; overflow-wrap: anywhere; }
+.breakdown { margin-top: 28rpx; padding-top: 20rpx; border-top: 1rpx solid var(--hero-chip); gap: 14rpx; }
+.amount { font-size: 29rpx; font-weight: 650; margin-top: 6rpx; overflow-wrap: anywhere; }
+.actions { gap: 20rpx; margin-bottom: 32rpx; }
+.actions button.btn { padding: 0 12rpx; }
+.unit + .unit { border-top: 1rpx solid var(--c-line); margin-top: 24rpx; padding-top: 24rpx; }
+.sub { color: var(--c-ink-2); font-size: 25rpx; line-height: 1.6; overflow-wrap: anywhere; }
+.link { color: var(--c-accent); font-weight: 650; font-size: 26rpx; }
+.copy { min-height: 76rpx; }
+.slip-no { font-size: 25rpx; word-break: break-all; }
+.receipts { display: flex; flex-wrap: wrap; gap: 16rpx; }
+.receipts image { width: 160rpx; height: 160rpx; border-radius: var(--radius-sm); }

@@ -1,14 +1,27 @@
 const drafts = require("./inbound-draft-key");
+const submissions = require("./sales-pending");
 const { ROUTES } = require("./router");
 function withDrafts(todos, user) {
   const local = [];
+  for (const kind of ["sale", "refund"]) {
+    try {
+      const pending = submissions.read(user, kind);
+      if (!pending) continue;
+      local.push({
+        key: kind === "sale" ? "pendingSale" : "pendingRefund",
+        text: kind === "sale" ? "核对开单结果" : "核对退款结果",
+        count: 1, urgent: true,
+        url: kind === "sale" ? ROUTES.POS : ROUTES.SALES_DETAIL + "?id=" + pending.orderId,
+      });
+    } catch (_) {}
+  }
   for (const batch of [false, true]) {
     const key = drafts.keyFor(user, batch);
     if (!key) continue;
     try {
       if (wx.getStorageSync(key)?.savedAt)
         local.push({
-          key: "inboundDraft",
+          key: batch ? "inboundBatchDraft" : "inboundDraft",
           text: "有未提交的入库草稿" + (batch ? "（批量）" : "（单台）"),
           count: 1,
           url: (batch ? ROUTES.INBOUND_BATCH : ROUTES.INBOUND) + "?restore=1",
