@@ -133,7 +133,8 @@ module.exports = async function purchaseFlow(t,context) {
     assert.equal(page.list[0].shipment.trackingNo,second.trackingNo);
     assert.equal(page.list[0].remaining,7);
     assert.equal(page.list[0].signedCount,1);
-    assert.doesNotMatch(JSON.stringify(page),new RegExp(source.name+'|'+draft.remark+'|1930.35|15982.27'));
+    for (const privateValue of [source.name,draft.remark,'1930.35','15982.27'])
+      assert.equal(JSON.stringify(page).includes(privateValue),false);
     const before=await list({keyword:source.name+' iphone 空空'});
     assert.equal(before.total,0);
     const arrived=await post('/shipments/'+order.shipment.id+'/receive',input,warehouse);

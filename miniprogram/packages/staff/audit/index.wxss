@@ -1,3 +1,44 @@
-.filters { display: flex; flex-direction: column; gap: 16rpx; }
-.detail { margin-top: 20rpx; padding-top: 20rpx; border-top: 1rpx solid var(--c-line); }
-.code { display: block; white-space: pre-wrap; word-break: break-all; font-family: Menlo, monospace; font-size: 22rpx; color: var(--c-ink-2); background: var(--c-surface-soft); border-radius: var(--radius-sm); padding: 16rpx; margin-top: 8rpx; }
+@import "./base.wxss";
+.log-head { position: sticky; z-index: 3; top: 0; padding: 16rpx var(--gutter) 18rpx; background: var(--c-bg); margin: 0 calc(0rpx - var(--gutter)); }
+.search-bar,.tool { height: 80rpx; padding: 0 20rpx; background: var(--c-surface); border-radius: var(--radius); font-size: 27rpx; gap: 12rpx; }
+.search-bar input { font-size: 28rpx; height: 78rpx; min-height: 0; line-height: 78rpx; }
+.clean { display: flex; align-items: center; justify-content: center; padding: 12rpx; margin-right: -10rpx; }
+.tool { color: var(--c-ink-2); font-weight: 600; }
+.tool.selected { background: var(--c-accent-soft); color: var(--c-accent); }
+.areas { display: block; margin-top: 18rpx; white-space: nowrap; width: 100%; }
+.group { display: inline-flex; align-items: center; height: 62rpx; margin-right: 12rpx; padding: 0 27rpx; background: var(--c-surface); color: var(--c-ink-2); border-radius: var(--radius-pill); font-weight: 560; font-size: 26rpx; }
+.group.on { color: var(--c-on-selected); background: var(--c-selected); font-weight: 650; }
+.summary { min-height: 52rpx; padding: 0 8rpx; }
+.tags { display: flex; flex-wrap: wrap; gap: 12rpx; padding-top: 12rpx; }
+.flag { max-width: 100%; display: inline-flex; align-items: center; gap: 8rpx; background: var(--c-accent-soft); color: var(--c-accent); border-radius: var(--radius-sm); padding: 10rpx 16rpx; font-size: 25rpx; }
+.flag .j-icon { width: 28rpx; height: 28rpx; }
+.day-title { padding: 24rpx 8rpx 14rpx; }
+.log-cell { position: relative; background: var(--c-surface); padding: 24rpx; align-items: flex-start; gap: 20rpx; }
+.log-cell.first { border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg); }
+.log-cell.last { border-bottom-left-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
+.log-cell:not(.last)::after { position: absolute; content: ''; bottom: 0; left: 113rpx; right: 24rpx; height: 1rpx; background: var(--c-hair); }
+.log-cell:active,.tool:active,.option:active { background: var(--c-well); }
+.log-icon { margin-top: 2rpx; width: 68rpx; height: 68rpx; flex-shrink: 0; }
+.log-cell .j-medium { font-size: 30rpx; line-height: 1.35; }
+.operator { color: var(--c-ink-2); font-size: 26rpx; margin: 7rpx 0 2rpx; }
+.related { color: var(--c-accent); font-size: 23rpx; padding: 3rpx 12rpx; border-radius: var(--radius-pill); background: var(--c-accent-soft); }
+.vacant { margin-top: 24rpx; text-align: center; }
+.j-mask { position: fixed; inset: 0; background: var(--c-mask); z-index: 20; }
+.j-sheet { position: fixed; z-index: 21; bottom: 0; left: 0; right: 0; display: flex; flex-direction: column; background: var(--c-sheet-bg); border-radius: var(--radius-xl) var(--radius-xl) 0 0; max-height: 91vh; color: var(--c-ink); padding-bottom: env(safe-area-inset-bottom); }
+.sheet-head { padding: 24rpx 32rpx 16rpx; flex-shrink: 0; }
+.sheet-body { padding: 0 32rpx 24rpx; font-size: 28rpx; }
+.filter-error { margin: 0 32rpx 18rpx; }
+.choice-bar { background: var(--c-well); margin: 0 32rpx 18rpx; flex-shrink: 0; }
+.choice-box { height: 59vh; min-height: 0; }
+.draft-box { max-height: 59vh; min-height: 0; }
+.option { padding: 24rpx 0; min-height: 88rpx; border-top: 1rpx solid var(--c-hair); }
+.option.picked { color: var(--c-accent); }
+.date-title { padding: 16rpx 0; }
+.options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12rpx; }
+.range,.date { background: var(--c-well); color: var(--c-ink-2); padding: 17rpx 8rpx; text-align: center; font-size: 26rpx; border-radius: var(--radius-sm); }
+.range.picked { background: var(--c-accent-soft); color: var(--c-accent); font-weight: 650; }
+.date { border: 1rpx solid var(--c-line); color: var(--c-ink); background: var(--c-surface); }
+.date-row { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 18rpx; margin: 20rpx 0 26rpx; }
+.right { color: var(--c-ink-2); text-align: right; overflow-wrap: anywhere; }
+.sheet-actions { border-top: 1rpx solid var(--c-hair); padding: 20rpx 32rpx; flex-shrink: 0; }
+.clear-filter { font-weight: 600; padding: 18rpx 28rpx 18rpx 12rpx; font-size: 27rpx; }

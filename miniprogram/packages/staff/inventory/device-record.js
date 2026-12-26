@@ -43,10 +43,13 @@ function movement(row, user) {
   const changes = (row.changes || []).filter(x => PRICES[x.key] || FLAGS[x.key]).map(change => ({
     ...change, isPrice: !!PRICES[change.key], label: PRICES[change.key] || FLAGS[change.key]
   }));
+  const log = row.docType === 'audit' && can(user, PERM.AUDIT_VIEW) && /^a-[1-9][0-9]*$/.test(row.key);
+  const link = log ? { label:'操作明细', suffix:'', route:ROUTES.AUDIT_DETAIL, query:{id:row.key.slice(2)} }
+    : documentLink(row.document, user);
   return {
     key: row.key || 's-' + row.id, title: movementName(row), audit: row.docType === 'audit',
     at: storeTime(row.time), operator: row.operator, from, to, status: row.to,
-    reason: row.reason, changes, link: documentLink(row.document, user)
+    reason: row.reason, changes, link
   };
 }
 

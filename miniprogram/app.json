@@ -74,6 +74,7 @@
         "staff/index",
         "staff/roles",
         "audit/index",
+        "audit/detail",
         "profile/index",
         "inventory/stocktake",
         "inventory/stocktake-run",

@@ -21,6 +21,7 @@ const definitions = [
   ["GET", "/staff/dashboard", "dashboard"],
   ["GET", "/audit-logs/filters", "audit.filters"],
   ["GET", "/audit-logs", "audit.list"],
+  ["GET", "/audit-logs/:id", "audit.detail"],
   ["POST", "/stats/export", "export.create"],
   ["GET", "/stats/exports", "export.list"],
   ["GET", "/stats/exports/:id", "export.get"],
@@ -46,6 +47,7 @@ exports.main = require("./shared/startup-timing")(
                   : !has("stats:view", "dashboard:view")
         )
           fail(403, "无权限执行该操作");
+        if (a.startsWith("audit.")) return require("./journal")(a, ctx, u);
         if (a === "ageing" && !has("inventory:view"))
           fail(403, "无库存查看权限");
         if (

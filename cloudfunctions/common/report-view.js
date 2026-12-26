@@ -1,6 +1,5 @@
 const { canSee, unit } = require("./stock-view");
 const { view: repairView } = require("./repair-view");
-const audit = require("./audit-view");
 const definition =
   "按收款/退款发生时间统计净收入；退货冲回原成本，差价退款仅减收入；动销率分母为起日0点可售库存。";
 const visitsDefinition =
@@ -103,8 +102,6 @@ function view(a, r, u, d) {
       page: d.page,
       pageSize: d.pageSize,
     };
-  if (a === "audit.list") return audit.list(r, u, d);
-  if (a === "audit.filters") return { actions: r.actions, actors: r.actors };
   if (a === "dashboard") {
     const inventory = Object.fromEntries(
       [

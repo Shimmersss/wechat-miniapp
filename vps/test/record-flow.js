@@ -74,6 +74,8 @@ module.exports = async function recordFlow(t, { app, call, boss, sales, warehous
     assert.equal(one.page.data.editor, null);
     assert.equal(one.page.data.detail.retail, Number(desired));
     assert.equal(one.page.data.ledger[0].changes[0].before, original.retail);
+    one.page.onDocument(tap({index:0}));
+    assert.match(one.navigation.at(-1),/staff\/audit\/detail\?id=[0-9]+$/);
     const stale = two.page.onSave();
     two.confirm();
     await stale;

@@ -108,7 +108,8 @@ module.exports=async function receiving(t,context) {
     assert.deepEqual(page.list.map(x=>x.position),[1,2,3]);
     assert.ok(page.list.every(x=>x.partialReason==='分两箱到货'));
     assert.equal(page.list[1].reason,items[1].remark);
-    assert.doesNotMatch(JSON.stringify(page),/12.01|收货记录供应商|fileId|receiptImages|templateVersion/);
+    // 小数点必须按字面匹配，随机编号中的 12-01 并不是金额。
+    assert.doesNotMatch(JSON.stringify(page),/12\.01|收货记录供应商|fileId|receiptImages|templateVersion|unitCost|"cost"/);
     const row=await get('/units/'+result.unitIds[0]);
     assert.equal(row.cost,12.01);
     assert.equal(row.supplier,supplier.name);

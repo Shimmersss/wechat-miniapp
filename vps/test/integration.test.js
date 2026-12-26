@@ -1169,4 +1169,5 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   await require("./loan-flow")(t, { app, call, owner, session, boss, warehouse, sales, customer, upload, today, fixturePhone });
   await require("./repair-flow")(t, { app, call, owner, session, boss, warehouse, sales, customer, upload, today, fixturePhone });
   await require("./staff-flow")(t, { app, call, owner, rpc, session, boss, warehouse, sales, customer, fixturePhone });
+  await require("./audit-flow")(t, { app, call, owner, session, boss, warehouse, sales, customer, fixturePhone });
 });

@@ -1,0 +1,103 @@
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<theme-shell wx:if="{{!accessBlocked}}">
+  <view class="journal entry-page">
+    <view wx:if="{{error}}" class="j-error" bindtap="load">{{error}}，点此重试</view>
+    <view wx:elif="{{loading && !record}}" class="j-foot">正在读取操作明细…</view>
+    <block wx:elif="{{record}}">
+      <view class="j-panel">
+        <view class="row">
+          <view class="row-start gap-sm">
+            <image class="entry-mark" src="../dashboard/tools/{{record.icon}}.svg"/>
+            <text class="j-caption">{{record.areaText}} · 日志 {{record.id}}</text>
+          </view>
+          <view class="privacy-switch row-start" bindtap="togglePrivacy">
+            <image class="j-icon" src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/>
+            <text>{{privacy?'已遮挡':'金额'}}</text>
+          </view>
+        </view>
+        <view class="j-h1">{{record.title}}</view>
+        <view class="j-caption num">{{record.day}}  {{record.time}} · 北京时间</view>
+        <view class="j-row row gap-sm" data-key="actorId" bindtap="onRecords">
+          <view class="flex-1">
+            <view class="j-medium">{{record.actor}}</view>
+            <view class="j-caption" wx:if="{{record.source}}">{{record.source}}</view>
+          </view>
+          <text class="j-link" wx:if="{{record.actorId}}">此人操作</text>
+        </view>
+        <view class="reason" wx:if="{{record.reason}}">
+          <text class="j-caption">操作原因</text>
+          <view>{{privacy?'已遮挡':record.reason}}</view>
+        </view>
+      </view>
+
+      <view class="j-panel" wx:if="{{record.document}}" bindtap="onDocument">
+        <view class="row gap-sm">
+          <view class="j-caption">{{record.document.label}}</view>
+          <view class="flex-1 entry-subject">{{record.document.text}}</view>
+          <image class="j-icon" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+        </view>
+      </view>
+      <view class="j-panel" wx:if="{{changes.length}}">
+        <view class="row gap-sm">
+          <text class="j-title">变更对照</text>
+          <text class="j-caption">{{changes.length}} 项</text>
+        </view>
+        <view class="change j-row" wx:for="{{changes}}" wx:key="key">
+          <view class="j-medium">{{item.label}}</view>
+          <view class="pair">
+            <view class="old">
+              <view class="j-caption">原值</view>
+              <text class="num">{{item.cash?f.currency(item.prev,privacy):item.privateValue && privacy?'已遮挡':item.prev}}</text>
+            </view>
+            <view class="new">
+              <view class="j-caption">改为</view>
+              <text class="num">{{item.cash?f.currency(item.next,privacy):item.privateValue && privacy?'已遮挡':item.next}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view class="j-panel" wx:if="{{policy.length}}">
+        <view class="j-title">权限变化</view>
+        <view class="j-row" wx:for="{{policy}}" wx:key="key">
+          <view class="j-medium {{item.added?'j-link':'j-minus'}}">{{item.label}}</view>
+          <view class="policy-list">{{item.text}}</view>
+        </view>
+      </view>
+      <view class="j-panel" wx:if="{{facts.length}}">
+        <view class="j-title">记录内容</view>
+        <view class="row j-row gap-sm" wx:for="{{facts}}" wx:key="key">
+          <view class="j-caption">{{item.label}}</view>
+          <view class="flex-1 value num">{{item.cash?f.currency(item.value,privacy):item.privateValue && privacy?'已遮挡':item.value}}</view>
+        </view>
+      </view>
+      <view class="j-caption redacted" wx:if="{{record.restricted}}">部分原始字段不在日志中展示，查看范围受当前权限限制。</view>
+      <view class="j-panel">
+        <view class="j-title">追溯信息</view>
+        <view class="j-row" wx:if="{{record.objectId}}">
+          <view class="row">
+            <text class="j-caption">对象编号</text>
+            <text class="j-link" data-key="objectId" bindtap="onRecords">相关记录</text>
+          </view>
+          <view class="ref row gap-sm" data-key="objectId" bindtap="onCopy">
+            <text class="flex-1 num">{{record.objectId}}</text>
+            <image class="j-icon" src="/assets/icons/ui-copy{{dark?'-light':''}}.svg"/>
+          </view>
+        </view>
+        <view class="j-row" wx:if="{{record.requestId}}">
+          <view class="row">
+            <text class="j-caption">请求编号</text>
+            <text wx:if="{{record.related>1}}" class="j-link" data-key="requestId" bindtap="onRecords">同次操作 {{record.related}} 条</text>
+          </view>
+          <view class="ref row gap-sm" data-key="requestId" bindtap="onCopy">
+            <text class="flex-1 num">{{record.requestId}}</text>
+            <image class="j-icon" src="/assets/icons/ui-copy{{dark?'-light':''}}.svg"/>
+          </view>
+        </view>
+        <view class="j-row row gap-sm" wx:if="{{record.ip}}">
+          <text class="j-caption">来源 IP</text>
+          <text class="flex-1 value num">{{privacy?'已遮挡':record.ip}}</text>
+        </view>
+      </view>
+    </block>
+  </view>
+</theme-shell>
