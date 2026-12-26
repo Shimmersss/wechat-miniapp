@@ -1,0 +1,12 @@
+<view wx:if="{{error}}" class="row ct-error">
+  <text class="flex-1">{{error}}</text>
+  <view wx:if="{{!forbidden}}" class="ct-link" bindtap="onRetry">重试</view>
+</view>
+<view wx:elif="{{loading || finding}}" class="ct-foot">{{list.length?'正在加载…':'正在核对清单…'}}</view>
+<view wx:elif="{{!list.length && !pending && !pendingIssue}}" class="ct-blank">
+  <view class="ct-blank-ico"><image src="/assets/icons/ui-{{keyword?'search':'rows'}}{{dark?'-light':''}}.svg" class="ct-ico"/></view>
+  <text class="ct-h">{{keyword?'没有匹配的记录':emptyText}}</text>
+  <view wx:if="{{keyword}}" class="ct-link" bindtap="onClearSearch">清除搜索</view>
+  <text wx:elif="{{emptyHint}}" class="ct-caption">{{emptyHint}}</text>
+</view>
+<view wx:elif="{{list.length && !more}}" class="ct-foot">共 {{total}} 条</view>

@@ -3,6 +3,7 @@ const { createHandler, rpc, fail } = require('./shared/gateway');
 const { requireUser } = require('./shared/identity');
 const { PERM } = require('./shared/roles');
 const { prepare, money, text } = require('./input');
+const stocktake = require('./stocktake');
 const { view, canSee } = require('./view');
 const { resolveFiles, resolveThumbnails } = require('./files');
 const { normalizeLabelTemplate, normalizeLegacyLabelTemplate } = require('./shared/label-template');
@@ -24,6 +25,7 @@ function add(method,path,action,permissions) {
       if(!user.permissions.includes(PERM.SUPPLIER_VIEW)||!canSee(user,'supplier'))fail(403,'无权限查看供应商');
     }
     const {d,p}=prepare(action,ctx.data,ctx.params,user);
+    if (stocktake.handles(action,d)) return stocktake.run(action,p,d,user,ctx.requestId);
     if (action === 'suppliers.delete') {
       if (user.role !== 'boss') fail(403, '仅老板可以删除供应商');
       d.reason = text(d.reason, '删除原因', 200);
@@ -243,12 +245,20 @@ add('POST','/units/:id/recheck','units.recheck',[PERM.ACCEPTANCE,...inv]);
 add('POST','/units/:id/restock','units.restock',[PERM.INBOUND,...inv]);
 add('GET','/stocktakes','records.list',count);
 add('GET','/stocktakes/:id','records.get',count);
+add('GET','/stocktakes/:id/items','records.items',count);
+add('GET','/stocktakes/:id/extra','records.extra',count);
+add('GET','/stocktakes/:id/resolutions','records.history',count);
 add('POST','/stocktakes/:id/resolutions','records.resolve',count);
 add('GET','/stocktake-sessions','sessions.list',count);
 add('POST','/stocktake-sessions','sessions.create',count);
+add('POST','/stocktake-sessions/preview','sessions.preview',count);
+add('POST','/stocktake-sessions/reconcile','sessions.check',count);
 add('GET','/stocktake-sessions/:id','sessions.get',count);
 add('GET','/stocktake-sessions/:id/units','sessions.units',count);
+add('GET','/stocktake-sessions/:id/extra','sessions.extra',count);
 add('POST','/stocktake-sessions/:id/scans','sessions.scan',count);
+add('POST','/stocktake-sessions/:id/undo','sessions.undo',count);
+add('GET','/stocktake-sessions/:id/review','sessions.review',count);
 add('POST','/stocktake-sessions/:id/close','sessions.close',count);
 add('POST','/stocktake-sessions/:id/cancel','sessions.cancel',count);
 add('GET','/sales/lookup','sales.lookup',[PERM.SALES_CREATE]);

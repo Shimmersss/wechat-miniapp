@@ -1,0 +1,6 @@
+<view class="ct-block" wx:if="{{pending || pendingIssue}}">
+  <view class="ct-h">{{pending ? pending.label + '待核对' : '未能读取本机记录'}}</view>
+  <view class="ct-caption" wx:if="{{pending}}">{{pending.time}} 提交 · 核对只查询结果，不会重复操作。</view>
+  <view class="ct-error" wx:if="{{pendingIssue}}">{{pendingIssue}}</view>
+  <button wx:if="{{pending}}" class="btn btn-primary btn-block mt" loading="{{saving}}" disabled="{{saving}}" bindtap="onCheckOriginal">核对原操作</button>
+</view>

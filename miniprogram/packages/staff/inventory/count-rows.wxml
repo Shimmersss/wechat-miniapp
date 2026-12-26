@@ -1,0 +1,47 @@
+<view id="count-controls"></view>
+<include src="./count-tools.wxml"/>
+<view class="ct-note" wx:if="{{emptyHint && list.length}}">{{emptyHint}}</view>
+<view class="row ct-pager" wx:if="{{pages>1}}">
+  <view class="ct-caption">共 {{total}} 条</view>
+  <view class="row-start ct-paging">
+    <view class="ct-link {{page===1?'ct-muted':''}}" data-step="-1" bindtap="onSeek">上页</view>
+    <input class="ct-seek" type="number" maxlength="7" bindinput="onPageInput" bindconfirm="onSeek" value="{{pageInput}}" select-all="{{true}}" confirm-type="go" aria-label="输入页码后确认跳转" disabled="{{loading || saving}}"/>
+    <text>/ {{pages}}</text>
+    <view class="ct-link {{page===pages?'ct-muted':''}}" data-step="1" bindtap="onSeek">下页</view>
+  </view>
+</view>
+<view wx:if="{{list.length}}" class="ct-block ct-rows">
+  <view class="ct-item" wx:for="{{list}}" wx:key="rowKey" bindtap="onItem" data-key="{{item.rowKey}}">
+    <view class="row gap-sm">
+      <text class="ct-item-title flex-1 ellipsis">{{item.name}}</text>
+      <status-pill text="{{item.label}}" tone="{{item.tone}}"/>
+    </view>
+    <view class="ct-spec" wx:if="{{item.spec}}">{{item.spec}}</view>
+    <view class="row gap-sm ct-row-end">
+      <view class="ct-ref flex-1">
+        <view wx:if="{{privacy}}">编号已遮挡</view>
+        <view wx:elif="{{item.type==='extra'||item.type==='undone'}}">{{item.code}}</view>
+        <view wx:else>{{f.code(item) || '设备 '+item.suffix}}</view>
+        <view class="ct-caption" wx:if="{{item.scanText}}">{{item.scanText}}</view>
+      </view>
+      <view wx:if="{{item.canDecide}}" class="ct-link">{{item.latest?'查看处理':'处理差异'}}<image class="ct-forward" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+      <view wx:elif="{{item.canUndo && !report}}" class="ct-link" catchtap="onUndo" data-id="{{item.scanId}}">撤销扫码</view>
+      <image wx:elif="{{item.mayOpen}}" class="ct-forward" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+    </view>
+    <view class="row gap-sm" wx:if="{{item.reason||(!report && item.type==='extra' && canReadCode && !privacy)}}">
+      <text class="ct-caption flex-1">{{item.reason}}</text>
+      <view wx:if="{{!report && item.type==='extra' && canReadCode && !privacy}}" class="ct-link" catchtap="onOriginalCode" data-key="{{item.rowKey}}">查看完整编号</view>
+    </view>
+    <view class="ct-caption" wx:if="{{item.corrected}}">{{item.correctedBy}} · {{item.corrected}} 撤销</view>
+    <view class="ct-sub" wx:if="{{item.latest}}">
+      <view class="ct-caption">{{item.latest.operator}} · {{item.decisionTime}}</view>
+      <view wx:if="{{item.latest.note}}">{{item.latest.note}}</view>
+    </view>
+  </view>
+</view>
+<view wx:if="{{pages>1}}" class="row ct-bottom-pages">
+  <view class="ct-link {{page===1?'ct-muted':''}}" data-step="-1" bindtap="onSeek">上一页</view>
+  <text>{{page}} / {{pages}}</text>
+  <view class="ct-link {{page===pages?'ct-muted':''}}" data-step="1" bindtap="onSeek">下一页</view>
+</view>
+<include src="./count-tail.wxml"/>

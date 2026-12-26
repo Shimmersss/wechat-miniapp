@@ -1,5 +1,13 @@
-.stats { display: flex; }
-.stat { flex: 1; text-align: center; }
-.stat-value { font-size: 40rpx; font-weight: 700; }
-.red { color: var(--c-red); }
-.actions { display: flex; align-items: center; gap: 12rpx; margin-left: 16rpx; flex-shrink: 0; }
+@import "./count-list.wxss";
+.ct-outcome { padding-bottom: 24rpx; }
+.ct-figures { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); margin: 28rpx 0; text-align: center; color: var(--hero-ink-2); font-size: 24rpx; }
+.ct-em { color: var(--hero-ink); font-size: 38rpx; font-weight: 660; line-height: 54rpx; font-variant-numeric: tabular-nums; }
+.ct-status { border-top: 2rpx solid var(--hero-chip); padding-top: 20rpx; color: var(--hero-ink-2); font-size: 25rpx; gap: 16rpx; }
+.ct-status text:first-child { font-weight: 620; color: var(--c-lime); }
+.ct-decision { height: 1130rpx; }
+.ct-decision .ct-pill { flex: 1; text-align: center; font-size: 28rpx; font-weight: 600; line-height: 84rpx; padding: 0 6rpx; }
+.ct-note-input { height: 142rpx; margin-top: 18rpx; }
+.ct-history { padding: 14rpx 0 20rpx; }
+.ct-history+.ct-history { border-top: 1rpx solid var(--c-line); }
+.ct-history .ct-caption { margin-top: 0; font-size: 24rpx; }
+.ct-decision-title { font-size: 28rpx; font-weight: 620; flex: none; }

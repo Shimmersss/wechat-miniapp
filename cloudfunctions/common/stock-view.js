@@ -9,7 +9,12 @@ function maskSerial(v) {
   if (v.length < 4) return '****';
   return v.length <= 5 ? '****' + v.slice(-2) : v.slice(0, 2) + '****' + v.slice(-3);
 }
-const maskCode=(u,v)=>!canSee(u,'fullImei')&&/^\d{15}$/.test(v)?mask(v):v;
+const maskCode=(u,v)=>canSee(u,'fullImei')?v:/^\d{15}$/.test(v)?mask(v):maskSerial(v);
+function visibleSession(row, user) {
+  if (canSee(user, 'internalNote')) return row;
+  const { note, cancelReason, ...result } = row;
+  return result;
+}
 // 列表只签名首张公开图片，包含完整串码、内部凭证或备注的档案必须在详情页单独取。
 function inventoryCard(row, user) {
   const a = row.attributes || {};
@@ -40,7 +45,7 @@ function unit(row,u) {
   const visible=f=>f.scope==='public'||(u.staffNo&&(f.owner_id===u.id||['boss','manager','purchaser'].includes(u.role)));
   const publicFiles=attached.filter(f=>f.field_key==='publicImages' && f.scope==='public');
   const receipt=[...new Map(attached.filter(f=>f.scope==='internal'&&visible(f)).map(f=>[f.id,f])).values()];
-  const r={id:row.id,modelId:row.model_id,name:row.name,brand:row.brand,category:row.category_id,status:row.status,ownership:row.ownership,condition:row.condition_type,imeiMasked:mask(row.imei1),serialMasked:maskSerial(row.serial_no),noSerialReason:row.no_serial_reason||null,identifierMode:row.identifier_mode||'imei',lotId:row.lot_id||null,storage:a.storage,ram:a.ram,color:a.color,grade:a.grade,battery:a.battery,version:a.version,retail:Number(row.retail),flags:row.share_flags,peerDesc:row.peer_desc,customerDesc:row.customer_desc,createdAt:row.created_at,ageDays:Math.max(0,Math.floor((Date.now()-new Date(row.created_at).getTime())/86400000)),images:publicFiles.filter(f=>f.mime.startsWith('image/')).map(f=>fileView(f).url),publicImages:publicFiles.map(fileView),priceVersion:row.price_version};
+  const r={id:row.id,modelId:row.model_id,name:row.name,brand:row.brand,category:row.category_id,status:row.status,ownership:row.ownership,condition:row.condition_type,imeiMasked:mask(row.imei1),serialMasked:maskSerial(row.serial_no),noSerialReason:canSee(u,'internalNote')?row.no_serial_reason||null:null,identifierMode:row.identifier_mode||'imei',lotId:row.lot_id||null,storage:a.storage,ram:a.ram,color:a.color,grade:a.grade,battery:a.battery,version:a.version,retail:Number(row.retail),flags:row.share_flags,peerDesc:row.peer_desc,customerDesc:row.customer_desc,createdAt:row.created_at,ageDays:Math.max(0,Math.floor((Date.now()-new Date(row.created_at).getTime())/86400000)),images:publicFiles.filter(f=>f.mime.startsWith('image/')).map(f=>fileView(f).url),publicImages:publicFiles.map(fileView),priceVersion:row.price_version};
   if(canSee(u,'fullImei')){r.imei1=row.imei1;r.imei2=row.imei2;r.serialNo=row.serial_no;}
   if(canSee(u,'cost'))r.cost=Number(row.cost);
   if(canSee(u,'supplier')){r.supplier=row.supplier_name||'';r.supplierId=row.supplier_id;}
@@ -92,9 +97,9 @@ function purchase(row,u) {
 function record(row,u,detail=true) {
   const r=row.result, resolutions=new Map();
   const labels={pending:'待查',found:'已找到',lost:'确认丢失',handled:'已处理'};
-  for(const x of row.resolutions)resolutions.set(`${x.target_type}:${x.target}`,{resolution:x.resolution,label:labels[x.resolution],note:x.note,operator:x.operator||'',time:x.created_at});
+  for(const x of row.resolutions)resolutions.set(`${x.target_type}:${x.target}`,{resolution:x.resolution,label:labels[x.resolution],...(canSee(u,'internalNote')?{note:x.note}:{}),operator:x.operator||'',time:x.created_at});
   const settled=k=>resolutions.has(k)&&resolutions.get(k).resolution!=='pending';
-  const result={id:row.id,time:row.created_at,operator:row.operator||'',scope:row.scope,sessionId:row.session_id||null,expectedCount:r.expectedCount,scannedCount:r.scannedCount,matched:r.matched,missingCount:r.missingIds.length,extraCount:r.extra.length,changedCount:(r.changed||[]).length,openCount:r.missingIds.filter(id=>!settled('unit:'+id)).length+r.extra.filter((_,i)=>!settled('extra:'+i)).length};
+  const result={id:row.id,time:row.created_at,operator:row.operator||'',scope:visibleSession(row.scope,u),sessionId:row.session_id||null,expectedCount:r.expectedCount,scannedCount:r.scannedCount,matched:r.matched,missingCount:r.missingIds.length,extraCount:r.extra.length,changedCount:(r.changed||[]).length,openCount:r.missingIds.filter(id=>!settled('unit:'+id)).length+r.extra.filter((_,i)=>!settled('extra:'+i)).length};
   if(detail)Object.assign(result,{missingIds:r.missingIds,matchedIds:r.matchedIds||[],missing:row.missing.map(x=>({...unit(x,u),resolution:resolutions.get('unit:'+x.id)||null})),changed:(r.changed||[]).map(c=>{const x=row.changedUnits.find(x=>x.id===c.unitId);return {id:x.id,name:x.name,imeiMasked:mask(x.imei1),serialMasked:maskSerial(x.serial_no),from:c.from,to:c.to};}),extra:r.extra.map((e,i)=>({key:String(i),code:maskCode(u,e.code),unitId:e.unitId||null,reason:e.reason,resolution:resolutions.get('extra:'+i)||null}))});
   return result;
 }
@@ -152,6 +157,8 @@ function view(action,r,p,u) {
   if(['purchase.create','purchase.update','purchase.get'].includes(action))return purchase(r,u);
   if(action==='purchase.acceptance'){const x=purchase(r,u);return {poId:x.id,no:x.no,status:x.status,version:x.version,lines:x.lines,exceptions:x.exceptions,items:[],expectedTotal:x.qty,remaining:x.lines.reduce((n,l)=>n+l.remaining,0),canAccept:x.lines.some(l=>l.remaining>0)&&['arrived','accepting','exception'].includes(x.status)};}
   if(action==='pricing.presets')return canSee(u,'cost')?r:[];
+  if(action==='sessions.list') return paged(r.rows.map(x=>visibleSession(x,u)));
+  if(['sessions.create','sessions.get','sessions.cancel'].includes(action)) return visibleSession(r,u);
   if(action==='sessions.units')return paged(r.rows.map(x=>x.model_id?unit(x,u):{...x,code:maskCode(u,x.code)}));
   if(action==='sessions.scan')return {...r,code:maskCode(u,r.code),unit:r.unit?unit(r.unit,u):null};
   if(action==='records.list')return paged(r.rows.map(x=>record(x,u,false)));

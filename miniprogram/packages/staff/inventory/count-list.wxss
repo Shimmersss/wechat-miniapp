@@ -1,0 +1,34 @@
+@import "./count-base.wxss";
+.ct-heading { font-size: 34rpx; font-weight: 670; }
+.ct-top-note { color: var(--hero-ink-2); font-size: 24rpx; margin-top: 6rpx; }
+.ct-options,.ct-final { padding: 0 22rpx; line-height: 70rpx; border-radius: var(--radius-pill); font-size: 26rpx; font-weight: 600; flex: none; }
+.ct-options { background: var(--hero-chip); color: var(--hero-ink); }
+.ct-final { color: var(--c-on-lime); background: var(--c-lime); }
+.ct-note { color: var(--c-muted); font-size: 24rpx; line-height: 36rpx; margin-top: 14rpx; }
+.ct-rows { padding-top: 0; padding-bottom: 0; }
+.ct-item { padding: 21rpx 0; }
+.ct-item+.ct-item { border-top: 1rpx solid var(--c-line); }
+.ct-item-title { color: var(--c-ink); font-size: 30rpx; font-weight: 640; }
+.ct-spec { font-size: 26rpx; line-height: 38rpx; margin-top: 6rpx; color: var(--c-ink-2); }
+.ct-row-end { min-height: 52rpx; margin-top: 5rpx; }
+.ct-ref { font-size: 26rpx; color: var(--c-ink-2); font-variant-numeric: tabular-nums; }
+.ct-ref .ct-caption,.ct-item .ct-caption { font-size: 24rpx; margin-top: 4rpx; }
+.ct-sub { background: var(--c-well); color: var(--c-ink-2); font-size: 26rpx; border-radius: var(--radius-sm); padding: 18rpx 20rpx; margin-top: 12rpx; }
+.ct-sub .ct-caption { margin-top: 0; }
+.ct-sub .ct-caption+view { margin-top: 6rpx; }
+.ct-pager,.ct-bottom-pages { margin-top: 8rpx; color: var(--c-muted); font-size: 25rpx; }
+.ct-pager .ct-caption { margin: 0; }
+.ct-paging { gap: 12rpx; }
+.ct-paging .ct-link { min-width: 76rpx; min-height: 70rpx; }
+.ct-seek { background: var(--c-surface); color: var(--c-ink); font-size: 26rpx; font-weight: 620; width: 88rpx; text-align: center; height: 60rpx; line-height: 60rpx; border-radius: var(--radius-sm); }
+.ct-pager+.ct-block { margin-top: 8rpx; }
+.ct-bottom-pages { padding: 20rpx 20rpx 0; }
+.ct-muted { color: var(--c-muted); font-weight: 400; }
+.ct-danger { color: var(--c-red); }
+.ct-info { height: 760rpx; }
+.ct-info .ct-meta { font-size: 26rpx; padding: 20rpx 0; border-bottom: 1rpx solid var(--c-line); }
+.ct-meta .ct-caption { margin: 0; flex: none; }
+.ct-assigned { font-size: 27rpx; padding: 14rpx 0; }
+.ct-info .ct-sheet-end .ct-link { flex: 1; }
+.ct-track { background: var(--hero-chip); }
+.ct-track view { background: var(--c-lime); }

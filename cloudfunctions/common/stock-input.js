@@ -24,7 +24,7 @@ function prepare(action, input, params, user) {
   const d={...object(input,'参数')}, p={...params};
   // 动态参数在函数层拦截无效 UUID；分类、模板、型号使用原来的字符串 ID。
   if (p.id && !/^(categories|models|templates)\./.test(action) && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id)) fail(400,'记录标识格式无效');
-  if (/\.list$|\.versions$|\.ledger$|sessions.units/.test(action)) {
+  if (/\.list$|\.versions$|\.ledger$|sessions\.units|records\.(items|history)/.test(action)) {
     p.page=integer(d.page||1,'页码',1,1000000); p.pageSize=integer(d.pageSize||20,'每页数量',1,1000); p.limit=p.pageSize; p.offset=(p.page-1)*p.pageSize;
   }
   if (action==='templates.publish') {
@@ -302,14 +302,14 @@ function prepare(action, input, params, user) {
     d.reason=text(d.reason,'重新入库原因',500);
     if(typeof d.restockToken!=='string'||!/^\d{0,20}$/.test(d.restockToken)) fail(400,'设备流水标识无效');
   }
-  if(action==='sessions.create') {
+  if(action==='sessions.create'||action==='sessions.preview') {
     const statuses=d.statuses===undefined?STOCKTAKE_DEFAULT_SCOPE:d.statuses;
     if(!Array.isArray(statuses)||!statuses.length||statuses.some(s=>!STOCKTAKE_SCOPE.includes(s)))fail(400,'盘点范围只能选择在店内的库存状态');
     d.statuses=[...new Set(statuses)].sort(); d.modelId=d.modelId?text(d.modelId,'型号',60):null; d.category=d.category?text(d.category,'分类',60):null;
     if(d.modelId&&d.category)fail(400,'型号和分类只能选一种范围');d.note=text(d.note,'盘点说明',200,true);
   }
   if(action==='sessions.list'&&d.status)choice(d.status,['open','closed','cancelled'],'盘点单状态');
-  if(action==='sessions.units'&&d.state)choice(d.state,['pending','scanned','extra'],'清单类型');
+  if(action==='sessions.units'&&d.view!=='work'&&d.state)choice(d.state,['pending','scanned','extra'],'清单类型');
   if(action==='records.resolve') {choice(d.type,['unit','extra'],'差异类型');choice(d.resolution,d.type==='unit'?['pending','found','lost']:['pending','handled'],'处理结果');text(d.note,'处理说明',200);}
   if(action==='sales.quote'||action==='sales.create') {
     rows(d.items,'销售设备');const seen=new Set();

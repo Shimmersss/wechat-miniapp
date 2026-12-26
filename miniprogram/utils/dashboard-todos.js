@@ -1,6 +1,7 @@
 const drafts = require("./inbound-draft-key");
 const inbound = require("./inbound-pending");
 const purchase = require("./purchase-pending");
+const stocktake = require("./stocktake-pending");
 const submissions = require("./sales-pending");
 const { ROUTES } = require("./router");
 function withDrafts(todos, user) {
@@ -26,6 +27,12 @@ function withDrafts(todos, user) {
       });
     } catch (_) {}
   }
+  try {
+    const count = stocktake.read(user);
+    if (count) local.push({
+      key: "pendingStocktake", text: "核对" + count.label + "结果", count: 1, urgent: true, url: ROUTES.STOCKTAKE,
+    });
+  } catch (_) {}
   let pending;
   try { pending = inbound.read(user); } catch (_) {}
   if (pending) local.push({

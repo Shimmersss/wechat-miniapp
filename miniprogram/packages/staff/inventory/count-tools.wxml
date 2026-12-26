@@ -1,0 +1,21 @@
+<view class="ct-sticky">
+  <view class="ct-search-line row">
+    <view class="ct-search flex-1 row-start">
+      <image src="/assets/icons/ui-search{{dark?'-light':''}}.svg" class="ct-ico"/>
+      <input class="flex-1" value="{{search}}" placeholder="{{searchHint}}" placeholder-class="ct-placeholder"
+        bindinput="onSearchInput" bindconfirm="onSearch" confirm-type="search" maxlength="80" disabled="{{saving || scanning || panel}}"/>
+      <view wx:if="{{search}}" class="ct-touch" bindtap="onClearSearch" aria-role="button" aria-label="清除搜索">
+        <image src="/assets/icons/ui-close{{dark?'-light':''}}.svg" class="ct-ico"/>
+      </view>
+    </view>
+    <view wx:if="{{board}}" class="ct-mine {{mine?'ct-chosen':''}}" bindtap="onMine" aria-role="button">
+      <text>我发起的</text>
+    </view>
+  </view>
+  <scroll-view class="ct-tabs" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" scroll-into-view="{{activeTab}}">
+    <view class="ct-tab {{state===item.key?'ct-active':''}}" wx:for="{{tabs}}" wx:key="key" id="ct-{{item.key}}" data-key="{{item.key}}" bindtap="onTab">
+      <text>{{item.label}}</text><text class="ct-quantity" wx:if="{{item.n!==undefined}}">{{item.n}}</text>
+    </view>
+  </scroll-view>
+  <view wx:if="{{updated}}" class="ct-refresh" bindtap="onLatest" aria-role="button">盘点有更新 · 查看最新清单</view>
+</view>

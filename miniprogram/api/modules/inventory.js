@@ -57,24 +57,40 @@ module.exports = {
   recheck: (id, data) => http.post(`/units/${id}/recheck`, data, { loading: true }),
   /** { reason, restockToken } → { id, status }；已售自有设备按原流水重新入库 */
   restock: (id, data) => http.post(`/units/${id}/restock`, data, { loading: true }),
+  /** 盘点单或结果编号、异常项编号、是否已结盘 → { code }，单独校验完整串码权限 */
+  stocktakeExtra: (id, target, report) => http.get(report ? `/stocktakes/${id}/extra` : `/stocktake-sessions/${id}/extra`, { target }, { showError: false }),
+  /** 盘点单号或结果编号 → 仅返回当前状态和记录版本，供前台协作时核对进度 */
+  stocktakeStamp: (id, report) => http.get(report ? `/stocktakes/${id}` : `/stocktake-sessions/${id}`, { view: 'stamp' }, { showError: false }),
+  /** { statuses, modelId? | category? } → 各状态实数、应盘台数、清单版本 */
+  previewStocktake: data => http.post('/stocktake-sessions/preview', data, { showError: false }),
+  /** { operation, requestKey } → 当前员工原操作的 committed 回执，未写入则封存编号并返回 closed */
+  checkStocktake: data => http.post('/stocktake-sessions/reconcile', data, { showError: false }),
   /** { status?: 'open'|'closed'|'cancelled', page?, pageSize? } → 盘点单分页（范围、开单人、应盘/已盘/异常数），默认进行中 */
   stocktakeSessions: (params) => http.get('/stocktake-sessions', params),
-  /** { requestKey, statuses?, modelId? | category?, note? } → 盘点单；开单时按范围快照应盘清单，只能选店内状态 */
-  startStocktake: (data) => http.post('/stocktake-sessions', data, { loading: true }),
+  /** { requestKey, statuses, modelId? | category?, note?, view:'work', scopeVersion } → { sessionId, expectedCount }，按最新快照开单 */
+  startStocktake: (data) => http.post('/stocktake-sessions', data, { showError: false }),
   /** sessionId → { id, status, scope, note, operator, createdAt, expectedCount, scannedCount, extraCount, stocktakeId } */
   stocktakeSession: (id) => http.get(`/stocktake-sessions/${id}`),
-  /** sessionId, { state: 'pending'|'scanned'|'extra', page?, pageSize? } → 待盘/已盘设备（员工单机视图 + scannedAt/scanner）或异常编号 */
-  stocktakeUnits: (id, params) => http.get(`/stocktake-sessions/${id}/units`, params),
-  /** sessionId, { code } → { result:'matched'|'duplicate'|'out_of_scope'|'unknown', message, code, unit, expectedCount, scannedCount, extraCount }；重复扫码不重复计数 */
-  scanStocktake: (id, data) => http.post(`/stocktake-sessions/${id}/scans`, data),
-  /** sessionId → 盘点结果详情（同 stocktakeDetail）；重复提交返回同一结果，不改库存 */
-  closeStocktake: (id) => http.post(`/stocktake-sessions/${id}/close`, {}, { loading: true }),
-  /** sessionId, { reason } → 已作废的盘点单 */
-  cancelStocktake: (id, data) => http.post(`/stocktake-sessions/${id}/cancel`, data, { loading: true }),
-  /** { page?, pageSize? } → 已结束盘点分页（范围、时间、操作人、缺失/异常/期间变动数、openCount 未处理差异数） */
-  stocktakes: (params) => http.get('/stocktakes', params),
+  /** sessionId, { view:'work', state, keyword?, version?, page?, pageSize? } → 待盘、已盘、异常、变动、撤销清单与进度 */
+  stocktakeUnits: (id, params) => http.get(`/stocktake-sessions/${id}/units`, params, { showError: false }),
+  /** sessionId, { view:'work', codes, requestKey } → { list, expectedCount, scannedCount, extraCount }；重复扫码不重复计数 */
+  scanStocktake: (id, data) => http.post(`/stocktake-sessions/${id}/scans`, data, { showError: false }),
+  /** sessionId, { scanId, requestKey, reason } → { reversed, scanId }；仅撤销指定的扫码事件 */
+  undoStocktake: (id, data) => http.post(`/stocktake-sessions/${id}/undo`, data, { showError: false }),
+  /** sessionId → 结盘预览 { version, expectedCount, scannedCount, extraCount, changedCount, missingCount } */
+  reviewStocktake: id => http.get(`/stocktake-sessions/${id}/review`, {}, { showError: false }),
+  /** sessionId, { view:'work', requestKey, version } → { sessionId, reportId }；同一提交只结盘一次，不改库存 */
+  closeStocktake: (id, data) => http.post(`/stocktake-sessions/${id}/close`, data, { showError: false }),
+  /** sessionId, { view:'work', reason, revision, requestKey } → { sessionId, cancelled } */
+  cancelStocktake: (id, data) => http.post(`/stocktake-sessions/${id}/cancel`, data, { showError: false }),
+  /** { view:'work', bucket, mine?, keyword?, page?, pageSize? } → 盘点分页与各进度下的数量 */
+  stocktakes: (params) => http.get('/stocktakes', params, { showError: false }),
   /** id → 盘点结果：missing（带 resolution）、changed（盘点期间离店）、extra（带 key 与 resolution）；原计数不随库存变化 */
   stocktakeDetail: (id) => http.get(`/stocktakes/${id}`),
-  /** id, { type:'unit'|'extra', target: unitId|extra.key, resolution: unit→pending/found/lost，extra→pending/handled, note } → 最新盘点结果；只追加处理记录，不改库存 */
-  resolveStocktake: (id, data) => http.post(`/stocktakes/${id}/resolutions`, data, { loading: true })
+  /** reportId, { state, version?, keyword?, page?, pageSize? } → 差异、已盘或状态变动的分页清单与结盘汇总 */
+  stocktakeItems: (id, params) => http.get(`/stocktakes/${id}/items`, params, { showError: false }),
+  /** reportId, { type, target, page?, pageSize? } → 单项处理历史与最新处理编号 */
+  stocktakeHistory: (id, params) => http.get(`/stocktakes/${id}/resolutions`, params, { showError: false }),
+  /** reportId, { view:'work', type, target, resolution, previous, note, requestKey } → 追加结论的编号，不改库存 */
+  resolveStocktake: (id, data) => http.post(`/stocktakes/${id}/resolutions`, data, { showError: false })
 };

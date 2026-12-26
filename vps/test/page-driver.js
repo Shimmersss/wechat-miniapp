@@ -7,8 +7,8 @@ const { setImmediate: nextTurn } = require("node:timers/promises");
 const ROOT = path.resolve(__dirname, "../../miniprogram");
 const tap = (dataset = {}, value) => ({ currentTarget: { dataset }, detail: { value } });
 
-async function openPage(t, { app, call, token, route, query = {}, privacy = false, parents = [] }) {
-  const modules = new Map(), storage = new Map(), pending = new Set();
+async function openPage(t, { app, call, token, route, query = {}, privacy = false, parents = [], storage = new Map() }) {
+  const modules = new Map(), pending = new Set();
   const requests = [], modals = [], navigation = [], toasts = [], previews = [], copied = [];
   const application = { globalData: { privacy }, setPrivacy(value) { this.globalData.privacy = value; } };
   let page, error;
