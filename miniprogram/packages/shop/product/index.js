@@ -16,7 +16,8 @@ createPage({
   data: {
     ...selection.defaults,
     id: '', shareId: '', unit: null, share: null, priceLabel: '', current: 0, pane: 'images',
-    broken: {}, movieTimes: {}, thumbAnchor: '', loading: false, error: '', login: false, canLogin: false, similar: [], sameModel: [], metrics: [], specs: [], photos: []
+    broken: {}, movieTimes: {}, resume: {}, clip: 0, thumbAnchor: '', clipAnchor: '',
+    loading: false, error: '', login: false, canLogin: false, similar: [], sameModel: [], metrics: [], specs: [], photos: []
   },
   onLoad(query) {
     const shareId = channel.open(this, query);
@@ -34,6 +35,8 @@ createPage({
       if ((channel.getHeaderValue() || '') !== (this.data.shareId || '')) {
         this.setData({ shareId: channel.getHeaderValue(), unit: null, share: null, similar: [], sameModel: [] });
       }
+      // 原生大图返回时若已断网，保留本页同身份的实拍；联网后再核对。
+      if (this.data.offline && this.data.unit && !this.data.loading) return;
       return this.load();
     }
   },
@@ -96,6 +99,11 @@ createPage({
       if (!sameModel.length && unit.brand) similar = others((await api.shop.units({ view: 'cards', brand: unit.brand, page: 1, pageSize: 5 })).list);
     } catch (_) { /* 推荐加载失败不遮挡主商品。 */ }
     if (revision === this._revision) this.setData({ sameModel, similar });
+  },
+  onSeeSameModel() {
+    const { unit, shareId, scoped, sameModel } = this.data;
+    if (this._shopHidden || !unit || shareId || scoped || !sameModel.length) return;
+    wx.pageScrollTo({ selector: '#model-choices', duration: 220 });
   },
   onSimilarSelect(e) { this.$go(ROUTES.PRODUCT, { id: e.detail.id }); },
   onConsult() {
