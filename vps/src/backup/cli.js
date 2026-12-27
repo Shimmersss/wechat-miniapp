@@ -5,9 +5,10 @@ async function main() {
   process.umask(0o077);
   const [action, ...args] = process.argv.slice(2);
   if (action === "create" && !args.length) return createBackup();
+  if (action === "upgrade-test" && args.length === 1) return require("./upgrade").rehearse(args[0]);
   if (["verify", "restore-test"].includes(action) && args.length === 1)
     return verifyBackup(args[0], action === "restore-test");
-  throw new SetupError("使用 backup、backup:verify 或 restore:test 命令，核验与恢复需要一个备份目录");
+  throw new SetupError("使用 backup、backup:verify、restore:test 或 upgrade:test 命令，核验与演练需要一个备份目录");
 }
 
 main().then(result => console.log(JSON.stringify(result, null, 2))).catch(error => {

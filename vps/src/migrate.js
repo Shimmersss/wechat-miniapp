@@ -17,7 +17,7 @@ async function checkOwner(client) {
   if (!row?.ok) throw Error("迁移必须使用独立、非管理员的数据库所有者账号");
 }
 
-async function migrate(pool) {
+async function migrate(pool, onApplied = version => console.log(`已应用 ${version}`)) {
   const entries = migrations();
   const client = await pool.connect();
   try {
@@ -40,11 +40,11 @@ async function migrate(pool) {
         await client.query(sql);
         await client.query("INSERT INTO vps_meta.schema_migrations(version, sha256) VALUES ($1, $2)", [version, sha256]);
         await client.query("COMMIT");
-        console.log(`已应用 ${version}`);
       } catch (error) {
         await client.query("ROLLBACK");
         throw new Error(`${version} 执行失败（${error.code || "SQL"}）`, { cause: error });
       }
+      onApplied(version);
     }
     await client.query(`
       INSERT INTO public.roles(role_key, label, permissions, visible_fields)

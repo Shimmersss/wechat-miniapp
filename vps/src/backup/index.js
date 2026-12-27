@@ -146,7 +146,7 @@ async function encryptedDigest(file) {
   return hash.digest("hex");
 }
 
-async function verifyBackup(dir, restore = false, env = process.env) {
+async function verifyBackup(dir, restore = false, env = process.env, afterMatch) {
   const { key, passphrase } = keys(env);
   const target = restore ? connection(env.RESTORE_TEST_DATABASE_URL, true) : null;
   if (!dir || !path.isAbsolute(dir)) throw new SetupError("请提供具体备份目录的绝对路径");
@@ -168,7 +168,9 @@ async function verifyBackup(dir, restore = false, env = process.env) {
       await client.query("COMMIT");
       if (!isDeepStrictEqual(report, record.report))
         throw new SetupError("演练库已恢复，但表内容、所有者、迁移历史或媒体不一致，请保留演练库排查");
-      return { ...summary(record), restored: true, matched: true };
+      const result = { ...summary(record), restored: true, matched: true };
+      // 升级演练只接受刚刚通过全量比对的副本，在同一管理员连接上持有恢复锁。
+      return afterMatch ? afterMatch(client, report, result) : result;
     });
   } finally {
     if (copy) await copy.close();

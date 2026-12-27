@@ -167,4 +167,5 @@ test("完整恢复演练", { timeout: 180000 }, async t => {
     } finally { await app.end(); }
     await assert.rejects(verifyBackup(archive, true, env), /空白演练库/);
   });
+  await require("./upgrade-drill")(t, { env, sql, grants, address, source });
 });

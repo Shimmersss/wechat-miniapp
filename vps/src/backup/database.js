@@ -5,8 +5,7 @@ const { schemaDigest } = require("../schema");
 
 const fingerprint = value => createHash("sha256").update(value).digest("hex");
 
-function connection(value, restore = false) {
-  const name = restore ? "RESTORE_TEST_DATABASE_URL" : "BACKUP_DATABASE_URL";
+function connection(value, restore = false, name = restore ? "RESTORE_TEST_DATABASE_URL" : "BACKUP_DATABASE_URL") {
   const url = databaseUrl(value, name, { NODE_ENV: "production" });
   const database = url.pathname.slice(1);
   if (!/^[a-z][a-z0-9_]{0,62}$/.test(database) || (restore && !/^[a-z][a-z0-9_]*_test$/.test(database)))
@@ -87,13 +86,18 @@ async function validateTarget(client, session, meta) {
 
 // 排序行摘要，避免依赖物理行顺序；分批读取固定长度摘要，不向 Node 传输原始业务数据。
 // 对大文件在 PostgreSQL 内单独取内容摘要，避免把二进制转成双倍大小的 JSON 字符串。
-async function tableDigest(client, schema, name) {
+async function tableDigest(client, schema, name, columns, versions) {
   const table = escapeIdentifier(schema) + "." + escapeIdentifier(name);
+  // 升级比对只投影原版的列。新增列可以回填，原字段的每一行仍须相同。
+  const from = columns
+    ? "(SELECT " + columns.map(escapeIdentifier).join(",") + " FROM " + table +
+      (versions ? " WHERE version=ANY($1::text[])" : "") + ")"
+    : table;
   const expression = table === '"storage"."objects"'
     ? "jsonb_build_array(t.bucket_id,t.name,t.content_type,t.byte_size,encode(sha256(t.content),'hex'))"
     : "to_jsonb(t)";
   await client.query(`DECLARE verify_rows NO SCROLL CURSOR FOR
-    SELECT sha256(convert_to((${expression})::text,'UTF8')) AS digest FROM ${table} t ORDER BY 1`);
+    SELECT sha256(convert_to((${expression})::text,'UTF8')) AS digest FROM ${from} t ORDER BY 1`, versions ? [versions] : []);
   const hash = createHash("sha256");
   let count = 0;
   for (;;) {
@@ -121,4 +125,4 @@ async function inventory(client) {
   return { migrations: schemaDigest(versions.rows), media, tables };
 }
 
-module.exports = { connection, connected, validateBackup, validateTarget, inventory, fingerprint };
+module.exports = { connection, connected, validateBackup, validateTarget, inventory, fingerprint, tableDigest };

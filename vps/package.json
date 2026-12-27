@@ -15,8 +15,9 @@
     "backup": "node --env-file-if-exists=.env.backup src/backup/cli.js create",
     "backup:verify": "node --env-file-if-exists=.env.backup src/backup/cli.js verify",
     "restore:test": "node --env-file-if-exists=.env.restore src/backup/cli.js restore-test",
+    "upgrade:test": "node --env-file-if-exists=.env.restore src/backup/cli.js upgrade-test",
     "maintenance": "node --env-file-if-exists=.env src/maintenance.js",
-    "test:recovery": "node --test test/recovery.js",
+    "test:recovery": "npm run build && node --test test/recovery.js",
     "test": "node --env-file-if-exists=.env --env-file-if-exists=.env.migration --test test/*.test.js",
     "import:tac": "node --env-file-if-exists=.env.migration src/import-tac.js"
   },

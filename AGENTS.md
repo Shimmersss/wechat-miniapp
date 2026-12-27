@@ -42,7 +42,7 @@
 - VPS 不复制业务代码：构建时复用 `cloudfunctions/<名称>/`、`cloudfunctions/common/` 和 `cloudbase/migrations/`，只替换 `gateway.js`、`storage-provider.js` 和登录模块（`vps/src/platform/`）。改了云函数业务后，VPS 版执行 `npm --prefix vps run build`、应用迁移、`npm --prefix vps run doctor` 并重启 API；云函数版照常部署。`vps/.runtime/` 是生成目录。
 - VPS 独有的数据库运维迁移放 `vps/sql/migrations/`，与共享目录的迁移按 14 位版本号合并执行，同一版本号只用一次。已执行文件只能追加后续迁移。迁移状态用 `npm --prefix vps run migrate:status` 核对。
 - 共享代码里与平台相关的存储操作走 `storage-provider.js`（云函数版为 CloudBase 存储签名，VPS 版为本机 PostgreSQL），不要在业务代码里直接拼 CloudBase 存储地址。
-- 应用账号、迁移账号和备份账号分开。整库加密备份与隔离恢复见 `vps/BACKUP.md`，备份和演练凭据分别放在已忽略的 `vps/.env.backup` 和 `vps/.env.restore`。HTTPS 反向代理是公开入口，PostgreSQL 与 Fastify 只监听本机。正式业务数据导入与切换须经过相应验证。
+- 应用账号、迁移账号和备份账号分开。整库加密备份与隔离恢复见 `vps/BACKUP.md`，备份和演练凭据分别放在已忽略的 `vps/.env.backup` 和 `vps/.env.restore`。旧版备份升新版用 `npm --prefix vps run upgrade:test -- "$ARCHIVE_DIR"`，只接受隔离实例的新空白 `_test` 库。HTTPS 反向代理是公开入口，PostgreSQL 与 Fastify 只监听本机。正式业务数据导入与切换须经过相应验证。
 
 ## 旧版 MySQL 后端（`server/`）与测试服务器
 

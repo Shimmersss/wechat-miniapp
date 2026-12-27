@@ -138,7 +138,7 @@ npm --prefix vps run doctor -- --strict
 ## 备份与升级
 
 - 启用 [维护 timer](deploy/erp-maintenance.timer) 和 [对应 unit](deploy/erp-maintenance.service)。每十分钟推进原有增量备份、过期附件清理与代理订单解锁。手动运行 `npm --prefix vps run maintenance`。维护脚本仅由本机执行。
-- 增量副本与业务库在同一实例。按 [整库备份与隔离恢复](BACKUP.md) 配置独立只读账号和 GnuPG，使用 `backup` 生成加密归档、`backup:verify` 核实独立存储副本、`restore:test` 在空白演练库逐表核对。独立工具自检为 `npm --prefix vps run test:recovery`。
+- 增量副本与业务库在同一实例。按 [整库备份与隔离恢复](BACKUP.md) 配置独立只读账号和 GnuPG，使用 `backup` 生成加密归档、`backup:verify` 核实独立存储副本、`restore:test` 在空白演练库逐表核对。发版前也可以直接用 `npm --prefix vps run upgrade:test -- "$ARCHIVE_DIR"` 在隔离空库恢复旧版备份、执行新版迁移、逐表复核原数据和应用权限。演练库包含原会话与私有资料，务必限制访问。独立工具自检为 `npm --prefix vps run test:recovery`。
 - 更新代码后执行 `npm --prefix vps ci --omit=dev`、`npm --prefix vps run build`、`npm --prefix vps run migrate`，再重启 API。发布包必须配置真实 HTTPS 网关。生产库导入已有业务资料以及切换小程序入口需另行安排时间点与恢复验证。
 
 ## 验证
