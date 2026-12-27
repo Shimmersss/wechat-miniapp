@@ -1,62 +1,77 @@
 # 二手数码零售 · 微信小程序 + ERP
 
-二手机零售的「一套真实库存、多套展示价格、全程身份留痕」小程序：顾客端浏览/咨询/预约，同行与代理分享，员工经营端（采购验收 → 入库 → 库存 → 收银退款 → 维修/借还 → 统计）与老板管理后台。
+顾客按预算找现货，比较同型号的价格和机况，再预约到店。员工可以从预约接着开单，按台核对收款、退款与复检。门店使用同一份单机库存，顾客、同行和代理看到的价格与可见信息由服务端决定。
 
-品牌信息不进版本库，用 `node scripts/configure-brand.js <品牌名> [--slogan 口号]` 生成本机配置，未配置时显示中性名称「数码门店」。
+[店员操作手册](docs/STAFF-GUIDE.md)　·　[VPS 部署](vps/README.md)　·　[备份与升级演练](vps/BACKUP.md)　·　[维护与排障](docs/MAINTENANCE.md)
 
-## 界面截图
-
-左边两张是顾客端，右边三张是员工经营端（金额已开启遮挡）。截图来自本机 VPS 版和脱敏数据，商品图为占位图。
+## 从选机到交付
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/shop.jpg" width="180" alt="商城首页"><br>商城首页</td>
-    <td align="center"><img src="docs/screenshots/product.jpg" width="180" alt="单机详情"><br>单机详情</td>
-    <td align="center"><img src="docs/screenshots/dashboard.jpg" width="180" alt="经营工作台"><br>经营工作台</td>
-    <td align="center"><img src="docs/screenshots/inventory.jpg" width="180" alt="单机库存"><br>单机库存</td>
-    <td align="center"><img src="docs/screenshots/stats.jpg" width="180" alt="经营统计"><br>经营统计</td>
+    <td align="center"><img src="docs/screenshots/store/store.png" width="210" alt="商城首页"><br>商城首页</td>
+    <td align="center"><img src="docs/screenshots/store/search.png" width="210" alt="按预算找机"><br>按预算找机</td>
+    <td align="center"><img src="docs/screenshots/store/details.png" width="210" alt="实拍与机况"><br>实拍与机况</td>
+    <td align="center"><img src="docs/screenshots/store/compare.png" width="210" alt="同款对比"><br>同款对比</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/store/today.png" width="210" alt="今日工作台"><br>今日工作台</td>
+    <td align="center"><img src="docs/screenshots/store/changes.png" width="210" alt="多人修改核对"><br>多人修改核对</td>
+    <td align="center"><img src="docs/screenshots/store/checkout.png" width="210" alt="柜台收银"><br>柜台收银</td>
+    <td align="center"><img src="docs/screenshots/store/reports.png" width="210" alt="经营报表"><br>经营报表</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/store/purchases.png" width="210" alt="采购到货"><br>采购到货</td>
+    <td align="center"><img src="docs/screenshots/store/restock.png" width="210" alt="补货缺口"><br>补货缺口</td>
+    <td align="center"><img src="docs/screenshots/store/repairs.png" width="210" alt="维修进度"><br>维修进度</td>
+    <td align="center"><img src="docs/screenshots/store/handbook.png" width="210" alt="岗位操作指南"><br>岗位操作指南</td>
   </tr>
 </table>
 
-## 快速开始
+以上画面由微信编译器输出、实际页面控制器与本机 VPS 的隔离测试数据在浏览器中排版。金额、型号示例和业务记录仅供演示。真机验收另行核对微信登录、摄像头扫码、分享和打印。
 
-微信开发者工具**导入仓库根目录**，不要只选 `miniprogram/`——根目录 `project.config.json` 用 `miniprogramRoot` 指定源码位置。员工通过已绑定的微信登录。
+- **商城**支持按预算、容量、成色和电池健康筛选，收藏跟踪价格变化，一次可对比三台。普通商城与分享渠道分开处理。
+- **收银**支持扫码、多台选机、暂时挂单、逐台退货或退差价，顾客联可导出 58 或 80 毫米 PDF。实际收退款与代理转账在线下办理。
+- **仓库**从采购单、运单签收到逐台验收。盘点只记录差异。设备档案能核对多人修改，按型号设定补货提醒，生成 60 × 40 毫米标签。
+- **店务**按岗位分配工具和可见字段，可查看订单、维修、借还、经营报表和操作记录。员工端“我的 → 操作指南”可搜问题并直接打开有权限的工具。
 
-小程序同一套代码支持两种后端，按本机生成的配置选择（两个脚本互斥，后运行的生效）：
+**提交后未收到回执时，保留原设备上的记录，用原账号从工作台或“我的”核对原单。** 核实前不要再次收款、退款或出入库。详见[断网核对](docs/STAFF-GUIDE.md#当班)。
 
-| 后端 | 生成配置 | 服务端 |
+## 启动小程序
+
+1. 选择后端并按对应说明准备服务。下面两个脚本会相互替换本机配置。只运行目标后端的脚本，切换后重新登录。两套数据库各自独立。
+2. 执行 `./scripts/appid.sh wx…` 将 AppID 写入已忽略的本机配置。版本库内的 `project.config.json` 保留 `touristappid`。微信登录还需要服务端的微信凭据和已绑定的在职员工。
+3. 在微信开发者工具中导入**仓库根目录**。项目配置指向 `miniprogram/`。本机联调、体验版和正式版的域名要求见 [VPS 首次部署](vps/README.md#首次部署)。
+4. 按需运行 `node scripts/configure-brand.js <品牌名> [--slogan 口号]` 生成本机品牌配置。未配置时使用中性名称“数码门店”。服务端品牌配置与微信密钥只保存在服务端私有文件。
+
+| 目标 | 本机配置命令 | 服务端 |
 |---|---|---|
-| 云函数版（CloudBase） | `node scripts/configure-cloud-preview.js <网关域名>` | `cloudfunctions/`，见 [迁移方案](docs/WECHAT-CLOUDBASE-MIGRATION.md) |
-| VPS 版（自建 PostgreSQL） | `node scripts/configure-vps.js <HTTPS 域名>` | `vps/`，见 [VPS 部署](vps/README.md) |
+| VPS | `node scripts/configure-vps.js <HTTPS 域名>` | [Fastify 与自建 PostgreSQL](vps/README.md) |
+| 云函数 | `node scripts/configure-cloud-preview.js <网关域名>` | [CloudBase 云函数与数据库网关](docs/WECHAT-CLOUDBASE-MIGRATION.md) |
 
-本机跑后端（`server/`）：Mac 用 `npm --prefix server run db:start` 和 `npm --prefix server start`；Ubuntu 用 `./scripts/local-dev.sh start`（依赖 systemd，Mac 上不能用）。详见 [`server/README.md`](server/README.md)。
+## 开发与验证
 
-## 目录
-
-| 路径 | 内容 |
+| 路径 | 用途 |
 |---|---|
-| `miniprogram/` | 小程序源码（58 页，主包 + shop/agent/staff 三个分包） |
-| `cloudfunctions/`、`cloudbase/migrations/` | 业务处理器与 PostgreSQL 迁移，云函数版与 VPS 版共用 |
-| `vps/` | VPS 版：Fastify、自建 PostgreSQL、私有附件和 Linux 服务配置 |
-| `server/` | Fastify + MySQL 后端（旧版，仅旧测试服务器使用） |
-| `docs/` | 开发流水账、云开发迁移方案、验收证据；索引见 [文档地图](docs/README.md) |
-| `scripts/` | 本机配置（`appid.sh`、`configure-*.js`）、云函数部署与路由核对、Ubuntu 本机服务管理 |
-| `.local/` | 本机私有配置与持久数据（数据库文件、上传文件、验证证据），**不是缓存，不要删** |
+| `miniprogram/` | 主包和 shop、agent、staff 三个分包，共 67 页 |
+| `cloudfunctions/`、`cloudbase/migrations/` | 两种后端共用的业务处理器和追加式 PostgreSQL 迁移 |
+| `vps/` | API、私有附件、部署、迁移、独立备份与恢复演练 |
+| `scripts/` | 环境配置、手册生成、路由与打包检查 |
+| `docs/` | [文档地图](docs/README.md)、[验收记录](docs/WORKLOG.md) |
+| `server/` | [旧 MySQL 测试服务](server/README.md)，与当前两种后端独立 |
+| `.local/` | 本机私有配置、持久数据与验证证据，请保留 |
 
-## 文档指引
+修改前阅读 [AGENTS.md](AGENTS.md) 和 [业务框架](小程序与ERP整体框架_V0.3.md)。[交互原型](高保真交互原型_V0.3.html) 记录原始流程和文案。
 
-- **需求权威依据**：[`小程序与ERP整体框架_V0.3.md`](小程序与ERP整体框架_V0.3.md)；交互与文案见 [`高保真交互原型_V0.3.html`](高保真交互原型_V0.3.html)
-- **开发约定与功能清单**：[`AGENTS.md`](AGENTS.md)（先读这个）
-- **开发与验收流水账**：[`docs/WORKLOG.md`](docs/WORKLOG.md)
-- **云函数版架构与迁移记录**：[`docs/WECHAT-CLOUDBASE-MIGRATION.md`](docs/WECHAT-CLOUDBASE-MIGRATION.md)
-- **VPS 版部署、TAC 导入、备份恢复**：[`vps/README.md`](vps/README.md)
-- **其余文档与历史记录**：[文档地图](docs/README.md)
+```sh
+node scripts/check-miniprogram.js
+node scripts/staff-guide.js --check
+node scripts/audit-cloud-coverage.js
+node scripts/audit-cloud-coverage.js --backend vps
+```
 
-## 发布与验收
+按 [VPS 验证步骤](vps/README.md#验证) 在独立 PostgreSQL 测试库运行接口和页面测试。涉及分包裁剪时，补跑[微信编译产物检查](vps/README.md#检查小程序打包结果)。改动共享业务代码时同时检查两种后端。
 
-`node scripts/audit-cloud-coverage.js` 和 `node scripts/audit-cloud-coverage.js --backend vps` 分别核对小程序 API 与云函数版、VPS 版的路由映射。发布版从真实后端读取数据，验收结果记入 [WORKLOG](docs/WORKLOG.md)。
-
-微信开发者工具上传后，由管理员在微信公众平台核对合法域名并在「版本管理」提交审核，通过后发布。正式版本以公众平台显示为准。
+发布前按[维护手册](docs/MAINTENANCE.md#四发版检查清单)核对备份、数据库迁移、API 版本和合法域名，先验收体验版。正式版本以微信公众平台审核与发布结果为准。
 
 ## 版权
 

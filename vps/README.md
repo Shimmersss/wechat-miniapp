@@ -1,8 +1,10 @@
 # VPS 部署
 
-小程序同一套代码同时支持云函数版和 VPS 版，由本机生成的配置决定连哪一个（见根目录 README）。本文只讲 VPS 版；切回云函数版运行 `node scripts/configure-cloud-preview.js <网关域名>` 即可，两个配置脚本互斥。
+小程序通过自有 HTTPS 域名请求 Fastify 的 `/api/v1` 接口。VPS 从 `cloudfunctions/` 构建业务代码，复用 `cloudbase/migrations/`，追加 `vps/sql/migrations/` 中的运维迁移。数据库为本机 PostgreSQL，包含媒体、报表和增量副本。整库加密归档另存到独立存储。
 
-VPS 项目复用仓库中的共享业务代码和追加迁移。小程序通过自有 HTTPS 域名请求 Fastify 的 `/api/v1` REST 接口。服务端直连 VPS 自建 PostgreSQL，沿用最新版业务事务。媒体、报表、备份内容和元数据统一存入本机 PostgreSQL。小程序的 64 页、权限与库存事务共用同一业务实现。Git 里的旧 VPS 实现见 `0ef4456`，仍可在 `server/` 查看 Fastify + MySQL 的历史代码。
+主包与三个分包共 67 页。切换后端只切换客户端配置，两边数据不会自动同步。小程序配置见[根目录说明](../README.md#启动小程序)，旧 MySQL 测试服务见 [server/](../server/README.md)。
+
+[店员手册](../docs/STAFF-GUIDE.md)　·　[升级与健康检查](#构建迁移与健康检查)　·　[备份与隔离恢复](BACKUP.md)　·　[测试和编译](#验证)
 
 ## 首次部署
 
@@ -15,7 +17,7 @@ VPS 项目复用仓库中的共享业务代码和追加迁移。小程序通过�
 5. 用 [Caddyfile](deploy/Caddyfile) 配置 HTTPS 反向代理。将域名指向 VPS，开放 80/443，API 和数据库继续监听本机。确认 `curl -fsS https://你的域名/api/v1/health` 返回 `code: 0`。
 6. 在小程序项目目录执行 `node scripts/configure-vps.js https://你的域名`，通过 `./scripts/appid.sh` 设置本机 AppID。在微信公众平台核对 [request、uploadFile 与 downloadFile 合法域名](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)，开发者工具导入仓库根目录。小程序包里的 VPS 配置只包含公开地址。
 7. 需要显示品牌时，执行 `node scripts/configure-brand.js <品牌名> [--slogan 口号]` 生成小程序品牌配置，并在 `vps/.env` 填写 `BRAND_NAME`；不配置则显示中性名称「数码门店」。
-8. 员工登录页先使用微信登录，取得本人绑定编号。管理员执行 `npm --prefix vps run bootstrap -- <本人绑定编号> <姓名>` 初始化首位老板。再次登录即可进入工作台。后续员工走「员工管理」绑定。
+8. 员工登录页先使用微信登录，取得本人绑定编号。管理员执行 `npm --prefix vps run bootstrap -- <本人绑定编号> <姓名>` 初始化首位老板。再次登录即可进入工作台。后续员工走“员工权限”绑定。
 
 小程序的业务请求、品牌图、附件传输与报表下载统一使用 `PUBLIC_ORIGIN`。VPS 生成包由 Fastify、PostgreSQL 和本地存储实现提供服务。员工使用预绑定微信登录，微信身份校验和小程序码由 VPS 调用微信官方接口。腾讯云短信入口已移出 VPS 版。
 
@@ -56,6 +58,25 @@ npm --prefix vps run doctor -- --strict
 ## 图片与视频下载
 
 签名地址仅可在有效期内使用。反代应保留 Range、If-Range 和 If-None-Match，不要开启公共缓存或在访问日志中记录完整签名地址。原件按 512 KiB 分块读取，支持单段、后缀和末尾开放范围。原件 HEAD、304 与无效范围不会读取正文。缩略图使用独立的 ETag，按进程最多同时转换两张，短期缓存上限为 12 MiB 或 256 张。每次读取仍需通过签名并核对数据库对象版本。多进程部署时按进程数预留缩放内存。
+
+## 门店提交与原单核对
+
+下面的路径相对 `/api/v1`。新客户端启用前请先应用本版本的全部迁移，重建并检查服务。各节列出的脚本只用于定位相关功能的起点，不能单独挑选执行。
+
+- `GET /staff/dashboard?view=work` 返回当前岗位的工作台。`view=todos` 用于底栏。权限、日期和业务变化会使本机短时缓存失效。本机未确认记录单独按账号读取。排查待办时核对实际清单、岗位与设备。
+- 在“补货提醒”中，老板可按型号设置最低可售数，设为 0 关闭。查询用 `GET /models/levels`，保存用 `PUT /models/:id/level` 并复核版本。只有具备对应权限时才能看采购余量和继续创建采购单。提醒不会自动下单。
+- 在“采购验收”可按单绑定和签收包裹。批量签收先用 `POST /shipments/preview` 识别 1 至 50 个包裹，再调用 `/shipments/receive-batch`。同运单号跨承运商时须明确选择。签收不增加库存，逐台验收通过才入库。直接入库先通过 `/inbound/verify` 校验，不能据此推断实际入库成功。
+- 新版设备档案和批量展示范围的写入携带 `view: 'work'` 和 `requestKey`。并发修改时回到当前设备核对原值、新值和自己的输入，不能直接重发旧表单覆盖对方。
+
+发生超时后保留原设备上的登录和核对编号。员工在“我的”或工作台打开“去核对”。下列入口用 POST 查询本人原操作，部分入口会封存尚未执行的编号，**不可用于健康检查**。实际结算仍要核实线下流水。
+
+| 业务 | 核对路径 |
+|---|---|
+| 采购、签收、验收 | `/purchase-orders/reconcile` |
+| 入库、库存变更、盘点 | `/inbound/reconcile`、`/units/reconcile`、`/stocktake-sessions/reconcile` |
+| 开单与退款、顾客联、设备标签 | `/sales/reconcile`、`/sales/tickets/reconcile`、`/units/labels/reconcile` |
+| 维修、借还、代理转账登记 | `/repair-orders/reconcile`、`/loans/reconcile`、`/admin/agent-earnings/check` |
+| 员工变更、首页海报、排序、标签样式 | `/staff/changes/reconcile`、`/shop-home/reconcile`、`/shop-sort/reconcile`、`/label-template/reconcile` |
 
 ## 操作日志
 
@@ -115,6 +136,8 @@ npm --prefix vps run doctor -- --strict
 
 加载 `20261227131000_shop_covers.sql` 并重建后，`GET /shop/units?view=cards` 每张卡片只保留一条封面地址，`GET /shop/units/:id?view=contact` 只返回咨询所需的商品摘要与提交快照。原有完整读取方式保留。同屏失效封面由 `GET /shop/covers` 携带最多 24 个设备编号再次校验权限，服务端不接受任意文件路径。签名有效期仍为 5 分钟，代理层不要缓存带身份或分享头的 API 响应。
 
+常用搜索条件保留在本机，检索建议按当前渠道复核。收藏用 `GET /shop/favorites?view=saved`，按本人和渠道分别计算相对首次收藏的价格变化。对比用 `GET /shop/compare?view=board`，可指定参照设备。两者都不能用于分享渠道。普通预约与咨询不会锁库存。顾客实际到店后，符合条件的记录可由有权员工接着开单，顾客只看到与自己原记录相关的进度。
+
 ## 收银与顾客联
 
 更新至 `20261227123000_checkout_review.sql`、`20261227124000_ticket_receipts.sql`，重建 API 后再启用新版收银台。新版用 `POST /api/v1/sales/checkout` 复核逐台成交与整单金额。开单时核验员工、报价和顾客意向状态，保存勾选顺序和基准价。挂单仅暂存本次小程序进程中的设备及出价，取回时重新查询库存。仍按实际线下到账登记。
@@ -139,7 +162,7 @@ npm --prefix vps run doctor -- --strict
 
 - 启用 [维护 timer](deploy/erp-maintenance.timer) 和 [对应 unit](deploy/erp-maintenance.service)。每十分钟推进原有增量备份、过期附件清理与代理订单解锁。手动运行 `npm --prefix vps run maintenance`。维护脚本仅由本机执行。
 - 增量副本与业务库在同一实例。按 [整库备份与隔离恢复](BACKUP.md) 配置独立只读账号和 GnuPG，使用 `backup` 生成加密归档、`backup:verify` 核实独立存储副本、`restore:test` 在空白演练库逐表核对。发版前也可以直接用 `npm --prefix vps run upgrade:test -- "$ARCHIVE_DIR"` 在隔离空库恢复旧版备份、执行新版迁移、逐表复核原数据和应用权限。演练库包含原会话与私有资料，务必限制访问。独立工具自检为 `npm --prefix vps run test:recovery`。
-- 更新代码后执行 `npm --prefix vps ci --omit=dev`、`npm --prefix vps run build`、`npm --prefix vps run migrate`，再重启 API。发布包必须配置真实 HTTPS 网关。生产库导入已有业务资料以及切换小程序入口需另行安排时间点与恢复验证。
+- 更新代码时按[构建、迁移与健康检查](#构建迁移与健康检查)执行。正式导入、切换与回退另行安排维护窗口，核对快照截止时间、在途单据及新增业务的对账方案。
 
 ## 验证
 
