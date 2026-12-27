@@ -11,6 +11,7 @@
 | [README.md](../README.md) | 项目介绍、[界面预览](screenshots/store/)、配置与验证入口 |
 | [STAFF-GUIDE.md](STAFF-GUIDE.md) | 店员操作手册，与员工端“操作指南”共用内容 |
 | [AGENTS.md](../AGENTS.md) | 编码约定、安全底线、功能清单、完成标准（改代码前先读） |
+| [PERFORMANCE.md](PERFORMANCE.md) | VPS 性能对照、微信模拟器结果和升级注意事项 |
 | [WORKLOG.md](WORKLOG.md) | 开发与验收流水账，每次合入或部署后追加一节 |
 | [MAINTENANCE.md](MAINTENANCE.md) | 维护手册：日常运维、发版检查、问题排查、应急预案 |
 | [WECHAT-CLOUDBASE-MIGRATION.md](WECHAT-CLOUDBASE-MIGRATION.md) | 云函数版架构、CloudBase 平台限制与迁移记录 |
