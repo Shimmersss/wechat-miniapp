@@ -6,6 +6,15 @@
 .lg { font-size: 56rpx; letter-spacing: -1.6rpx; }
 .ink { color: var(--c-ink); }
 .gold { color: var(--c-ink); }     /* 历史名：墨色，不再是金色 */
-.white { color: #fff; }
+.white { color: var(--c-inverse); }
 /* 无权限 / 隐藏：降级成小一号的灰字，不能和真数字抢注意力 */
 .none { font-size: 24rpx; color: var(--c-muted); font-weight: 500; }
+
+@media (min-width: 540px) and (orientation: landscape) {
+  .price.sm { font-size: 19rpx; }
+  .price.md { font-size: 24rpx; }
+}
+
+@media (min-width: 420px) and (orientation: landscape) {
+  .price.lg { font-size: min(36rpx,9vh); }
+}

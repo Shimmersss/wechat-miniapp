@@ -1,5 +1,5 @@
 <block wx:if="{{rows.length}}">
-  <view class="space"></view>
+  <view class="space {{placement}}"></view>
   <view class="tray {{placement}}">
     <view class="open" bindtap="onView" aria-role="button" aria-label="查看对比，已选 {{rows.length}} 台">
       <view class="stack">

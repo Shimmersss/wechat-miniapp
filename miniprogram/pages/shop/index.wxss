@@ -1,9 +1,9 @@
 @import "../../styles/shop-list.wxss";
 @import "../../styles/home-poster.wxss";
 /* 自定义标题与搜索固定在同一层，筛选条单独吸顶。 */
-.home { --search-h: 106rpx; padding-top: calc(var(--top-space) + var(--search-h)); }
+.home { padding-top: calc(var(--top-space) + var(--search-h)); }
 .mast { position: fixed; top: 0; left: 0; right: 0; padding: 0 var(--gutter); z-index: 30; background: var(--c-bg); }
-.identity { display: flex; align-items: center; gap: 14rpx; }
+.identity { display: flex; align-items: center; gap: 14rpx; margin-top: var(--bar-top); height: var(--bar-height); padding-right: var(--capsule-right); }
 .store-mark { display: block; width: 50rpx; height: 50rpx; flex: none; }
 .store-name { font-size: 36rpx; font-weight: 800; letter-spacing: .5rpx; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .search-row { height: var(--search-h); display: flex; align-items: center; gap: 16rpx; }
@@ -48,9 +48,20 @@
 .brand-tile.active .brand-name { font-weight: 700; color: var(--c-accent); }
 .brand-dots { display: flex; align-items: center; justify-content: center; gap: 6rpx; height: 34rpx; }
 .brand-dot { width: 20rpx; height: 6rpx; border-radius: var(--radius-pill); background: var(--c-well-deep); transition: width .18s; }
-.brand-dot.on { width: 38rpx; background: var(--c-accent); }
-.filter-sticky { display: block; position: sticky; top: calc(var(--top-space) + var(--search-h)); z-index: 20; }
+.brand-page { width: 76rpx; height: 100%; display: flex; align-items: center; }
+.brand-page:first-child { justify-content: flex-end; }
+.brand-page.on .brand-dot { width: 38rpx; background: var(--c-accent); }
+.filter-sticky { display: block; position: sticky; top: calc(var(--top-space) + var(--search-h)); z-index: 20; background: var(--c-bg); }
 .filter-sticky.raised { z-index: 40; }
+.applied { display: flex; align-items: center; gap: 16rpx; padding: 0 0 10rpx; font-size: 25rpx; color: var(--c-muted); }
+.result-count { flex: none; color: var(--c-ink); font-weight: 660; font-variant-numeric: tabular-nums; }
+.applied-scroll, .applied-sort { flex: 1; min-width: 0; white-space: nowrap; }
+.applied-tag { vertical-align: middle; display: inline-flex; align-items: center; max-width: 84%; gap: 8rpx; margin: 0 10rpx 0 0; padding: 0 15rpx; line-height: 62rpx; color: var(--c-accent); background: var(--c-accent-soft); border-radius: var(--radius-sm); }
+.applied-tag image { width: 26rpx; height: 26rpx; flex: none; }
+.clear-applied { flex: none; font-weight: 650; color: var(--c-accent); line-height: 74rpx; }
+.landscape .applied { font-size: 18rpx; padding-bottom: 6rpx; }
+.landscape .applied-tag { line-height: 42rpx; }
+.landscape .clear-applied { line-height: 50rpx; }
 /* 老板在后台设置的首页文字、图片 */
 .home-posters { margin-bottom: 20rpx; }
 .home-poster-frame { height: 304rpx; overflow: hidden; border-radius: var(--radius-lg); }
@@ -65,16 +76,41 @@
 .home-poster-dot { width: 6rpx; height: 6rpx; border-radius: var(--radius-pill); background: var(--c-muted); }
 .home-poster-dot.on { width: 20rpx; background: var(--c-ink); }
 
-/* 折叠外屏和横向窗口优先显示商品，搜索和品牌仍然可达。 */
-.short { --search-h: 92rpx; }
-.short .shop-search { height: 74rpx; }
+/* 竖屏按状态栏和底部安全区以外的可用高度收紧间距，保留每页 8 个入口。 */
+.home.compact .home-poster-frame, .home.compact .h-banner { height: 224rpx; }
+.home.compact .brand-swiper { height: 204rpx; }
+.home.compact .brand-grid { grid-template-rows: repeat(2,100rpx); row-gap: 4rpx; }
+.home.compact .brand-media { width: 62rpx; height: 62rpx; }
+.home.compact .brand-dots { height: 28rpx; }
+.home.compact .home-posters, .home.slim .home-posters { margin-bottom: 12rpx; }
+.home.compact .h-head, .home.slim .h-head { font-size: 37rpx; line-height: 44rpx; margin-bottom: 6rpx; }
+.home.compact .h-head.compact, .home.slim .h-head.compact { font-size: 32rpx; line-height: 37rpx; }
+.home.compact .h-body, .home.slim .h-body { line-height: 34rpx; font-size: 25rpx; }
+.home.compact .h-body.lead, .home.slim .h-body.lead { line-height: 38rpx; font-size: 29rpx; }
+.home.compact .h-actions, .home.slim .h-actions { margin-top: 10rpx; }
+.home.compact .h-link, .home.compact .h-more, .home.slim .h-link, .home.slim .h-more { height: 50rpx; }
+.home.compact .h-media-row, .home.slim .h-media-row { padding: 8rpx 14rpx 10rpx 20rpx; }
+.home.compact .spotlight, .home.slim .spotlight { margin: 0 0 12rpx; }
+.home.compact .spotlight-track, .home.compact .spotlight-slide { height: 222rpx; }
+.home.compact .spotlight-copy { padding-top: 14rpx; }
+.home.slim .home-poster-frame, .home.slim .h-banner { height: 182rpx; }
+.home.slim .h-head, .home.slim .h-head.compact { -webkit-line-clamp: 1; }
+.home.slim .h-body.lead { -webkit-line-clamp: 2; }
+.home.slim .h-actions { margin-top: 6rpx; }
+.home.slim .h-caption { -webkit-line-clamp: 1; }
+.home.slim .spotlight-track, .home.slim .spotlight-slide { height: 182rpx; }
+.home.slim .spotlight-copy { padding-top: 12rpx; }
+.home.slim .spotlight-kicker { display: none; }
+.home.slim .slide-dots { bottom: 30rpx; }
+.home.slim .shop-search, .short .shop-search { height: 74rpx; }
+.home.slim .brand-swiper, .short .brand-swiper { height: 156rpx; }
+.home.slim .brand-grid, .short .brand-grid { grid-template-rows: repeat(2,74rpx); }
+.home.slim .brand-tile, .short .brand-tile { flex-direction: row; gap: 4rpx; }
+.home.slim .brand-media, .short .brand-media { width: 40rpx; height: 52rpx; flex: none; }
+.home.slim .brand-name, .short .brand-name { font-size: 24rpx; }
+.home.slim .brand-dots, .short .brand-dots { height: 22rpx; }
+/* 横屏、外屏等纵向空间不足时，海报仍可展开。 */
 .short .filter-sticky { position: relative; top: auto; }
-.short .brand-swiper { height: 156rpx; }
-.short .brand-grid { grid-template-rows: repeat(2,74rpx); }
-.short .brand-tile { flex-direction: row; gap: 3rpx; }
-.short .brand-media { width: 40rpx; height: 52rpx; }
-.short .brand-name { font-size: 21rpx; }
-.short .brand-dots { height: 22rpx; }
 .short .home-posters { margin-bottom: 12rpx; }
 .poster-strip { border-radius: var(--radius-sm); padding: 0 20rpx; height: 72rpx; color: var(--hero-ink); background: var(--hero-bg); font-size: 25rpx; }
 .poster-open { font-weight: 650; color: var(--c-lime); }
@@ -86,3 +122,27 @@
   background: var(--c-orange-soft); color: var(--c-orange);
 }
 .no-network image { width: 30rpx; height: 30rpx; }
+
+/* 宽而矮的窗口把搜索与店名放在同一行，保持胶囊留白。 */
+.landscape .mast { display: flex; gap: 16rpx; padding-right: var(--capsule-right); }
+.landscape .identity { min-width: 0; padding-right: 0; gap: 8rpx; }
+.landscape .store-mark { width: 34rpx; height: 34rpx; }
+.landscape .store-name { font-size: 24rpx; }
+.landscape .no-network { font-size: 17rpx; padding: 0 8rpx; line-height: 38rpx; }
+.landscape .no-network image { display: none; }
+.landscape .search-row { flex: 1; min-width: 258rpx; margin-top: var(--bar-top); height: var(--bar-height); gap: 8rpx; }
+.landscape .shop-search, .landscape .saved-link { height: 82%; gap: 6rpx; font-size: 19rpx; border-radius: var(--radius-sm); }
+.landscape .shop-search { min-width: 0; padding: 0 6rpx 0 12rpx; }
+.landscape .search-go { line-height: 1.75; font-size: 17rpx; padding: 0 13rpx; }
+.landscape .saved-link { width: 48rpx; flex: none; }
+.landscape .saved-link image, .landscape .search-mark { width: 25rpx; height: 25rpx; }
+.landscape .saved-badge { top: 0; right: -8rpx; font-size: 14rpx; min-width: 21rpx; height: 21rpx; line-height: 21rpx; padding: 0 3rpx; }
+.landscape .poster-strip { height: 46rpx; font-size: 19rpx; }
+.landscape .home-posters { margin: 8rpx 0; }
+.landscape .brands { padding-top: 6rpx; }
+.landscape .brand-swiper { height: 102rpx; }
+.landscape .brand-grid { grid-template-rows: repeat(2,50rpx); row-gap: 2rpx; }
+.landscape .brand-media { width: 32rpx; height: 40rpx; }
+.landscape .brand-name { font-size: 20rpx; }
+.landscape .brand-dots { height: 16rpx; }
+.landscape .feed { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12rpx; }

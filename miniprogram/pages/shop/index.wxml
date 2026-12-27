@@ -2,9 +2,10 @@
 <import src="../../templates/home-poster.wxml"/>
 <page-meta page-style="{{filterVisible || readingBanner ? 'overflow:hidden' : ''}}" />
 <theme-shell custom-network="{{true}}">
-<view class="container has-tabbar home {{shortWindow ? 'short' : ''}}" style="--top-space:{{titleBottom}}px">
+<view class="container has-tabbar home {{homeSize}} {{inlineSearch ? 'landscape' : ''}}"
+  style="--top-space:{{titleBottom}}px;--search-h:{{searchHeight}}rpx;--bar-top:{{titleTop}}px;--bar-height:{{titleHeight}}px;--capsule-right:{{titleRight}}px">
   <view class="mast">
-    <view class="identity" style="margin-top:{{titleTop}}px;height:{{titleHeight}}px;padding-right:{{titleRight}}px">
+    <view class="identity">
       <image class="store-mark" src="/assets/icons/store-mark.svg" />
       <text class="store-name">{{brand.name}}</text>
       <view wx:if="{{offline}}" class="no-network" bindtap="onCheckNetwork" aria-role="button" aria-label="当前离线，点击检查网络">
@@ -27,7 +28,7 @@
 
   <block wx:else>
     <view wx:if="{{homeBlocks.length}}" class="home-posters">
-      <view class="poster-strip row gap-sm" wx:if="{{shortWindow && !posterExpanded}}" bindtap="onExpandPosters" role="button">
+      <view class="poster-strip row gap-sm" wx:if="{{homeSize === 'short' && !posterExpanded}}" bindtap="onExpandPosters" role="button">
         <text class="ellipsis flex-1">{{homeBlocks[homeSlide].title || homeBlocks[homeSlide].caption || homeBlocks[homeSlide].body || '门店海报'}}</text>
         <text class="poster-open">展开 {{homeBlocks.length}} 张</text>
       </view>
@@ -39,12 +40,12 @@
           </swiper-item>
         </swiper>
       </view>
-      <view wx:if="{{(!shortWindow || posterExpanded) && homeBlocks.length > 1}}" class="home-poster-dots" aria-hidden="true">
+      <view wx:if="{{(homeSize !== 'short' || posterExpanded) && homeBlocks.length > 1}}" class="home-poster-dots" aria-hidden="true">
         <view wx:for="{{homeBlocks}}" wx:key="id" class="home-poster-dot {{homeSlide === index ? 'on' : ''}}"></view>
       </view>
-      <view class="poster-close" wx:if="{{shortWindow && posterExpanded}}" role="button" bindtap="onExpandPosters">收起海报</view>
+      <view class="poster-close" wx:if="{{homeSize === 'short' && posterExpanded}}" role="button" bindtap="onExpandPosters">收起海报</view>
     </view>
-    <view wx:elif="{{spotlight.length && !shortWindow}}" class="spotlight">
+    <view wx:elif="{{spotlight.length && homeSize !== 'short'}}" class="spotlight">
       <swiper class="spotlight-track" current="{{spotlightIndex}}" bindchange="onSpotlight" circular="{{spotlight.length > 1}}" duration="360">
         <swiper-item wx:for="{{spotlight}}" wx:key="id">
           <view class="spotlight-slide" data-id="{{item.id}}" role="button" bindtap="onUnitSelect" aria-label="查看{{item.name}}，{{item.price}}元">
@@ -76,20 +77,25 @@
       </swiper-item>
     </swiper>
     <view wx:if="{{tilePages.length > 1}}" class="brand-dots">
-      <view wx:for="{{tilePages}}" wx:key="index" class="brand-dot {{tilePage === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onTileDot"></view>
+      <view wx:for="{{tilePages}}" wx:key="index" class="brand-page {{tilePage === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onTileDot" aria-role="button" aria-label="分类入口第 {{index + 1}} 页" aria-pressed="{{tilePage === index}}">
+        <view class="brand-dot"></view>
+      </view>
     </view>
     </view>
   </block>
   <view id="filter-anchor"></view>
-  <shop-filter id="filter" class="filter-sticky {{filterRaised ? 'raised' : ''}}" dark="{{shopDark}}" value="{{filters}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
-  <view class="active-tags" wx:if="{{tags.length}}">
-    <view class="active-tag" wx:for="{{tags}}" wx:key="key" data-key="{{item.key}}" bindtap="onRemoveTag" aria-role="button" aria-label="移除{{item.label}}">
-      <text class="ellipsis">{{item.label}}</text><image src="/assets/icons/ui-close{{shopDark ? '-light' : ''}}.svg" />
+  <view class="filter-sticky {{filterRaised ? 'raised' : ''}}">
+    <shop-filter id="filter" dark="{{shopDark}}" value="{{filters}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
+    <view wx:if="{{filtered}}" class="applied">
+      <view class="result-count">{{loading && !list.length ? '筛选中' : error ? '待更新' : total + ' 款'}}</view>
+      <scroll-view wx:if="{{tags.length}}" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" class="applied-scroll">
+        <view class="applied-tag" wx:for="{{tags}}" wx:key="key" data-key="{{item.key}}" bindtap="onRemoveTag" aria-role="button" aria-label="移除{{item.label}}">
+          <text class="ellipsis">{{item.label}}</text><image src="/assets/icons/ui-close{{shopDark ? '-light' : ''}}.svg" />
+        </view>
+      </scroll-view>
+      <text wx:else class="applied-sort">{{filters.sort === 'price_asc' ? '价格从低到高' : '价格从高到低'}}</text>
+      <view class="clear-applied" aria-role="button" bindtap="onReset" aria-label="清空当前列表筛选并恢复默认排序">{{tags.length ? '清空筛选' : '默认排序'}}</view>
     </view>
-  </view>
-  <view wx:if="{{filtered}}" class="filter-summary">
-    <text>{{loading ? '正在筛选' : error ? '未能获取数量' : '找到 ' + total + ' 款现货'}}</text>
-    <view class="clear-filters" role="button" bindtap="onReset">清空筛选</view>
   </view>
   <view wx:if="{{error}}" class="load-error" role="alert">{{error}}<button class="btn btn-line btn-sm" bindtap="refresh">重试</button></view>
   <view wx:if="{{loading && !list.length}}" class="grid-2 feed" aria-label="正在读取现货">

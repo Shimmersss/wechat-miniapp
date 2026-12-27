@@ -103,6 +103,33 @@ module.exports = async function discoveryUI(t, {app, call, buyer, peer, owner, m
     assert.equal(page.data.filtered, false);
   });
 
+  await t.test('首页横排条件可单独移除，恢复默认时清空排序和筛选', async sub => {
+    const {page,widget,idle} = await open(sub, 'pages/shop/index', {});
+    const total=page.data.total;
+    await page.onBrandTap(tap({key:'apple'}));
+    widget.sync({value:page.data.filters});
+    await widget.onPanel();
+    widget.onPick(tap({field:'storage',value:'512G'}));
+    await widget.onRetry();
+    widget.onConfirm();
+    await idle();
+    widget.sync({value:page.data.filters});
+    widget.onSort(tap({sort:'price'}));
+    await idle();
+    assert.equal(page.data.filters.sort,'price_asc');
+    assert.ok(page.data.tags.some(tag=>tag.key==='storage'));
+    await page.onRemoveTag(tap({key:'storage'}));
+    assert.equal(page.data.filters.brandKey,'apple');
+    assert.equal(page.data.filters.sort,'price_asc');
+    assert.equal(page.data.tags.length,1);
+    await page.onReset();
+    assert.equal(page.data.total,total);
+    assert.equal(page.data.filters.sort,'');
+    assert.equal(page.data.filtered,false);
+    assert.equal(page.data.scoped,false);
+    assert.equal(page.data.tags.length,0);
+  });
+
   await t.test('迟到的预览不得覆盖后一次点选，切换同行账号立即关闭面板并清空旧渠道型号', async sub => {
     const {page, widget, wx, load, idle} = await open(sub);
     const request = wx.request;
@@ -130,4 +157,42 @@ module.exports = async function discoveryUI(t, {app, call, buyer, peer, owner, m
     assert.ok(page.data.list.length);
     assert.ok(page.data.list.every(row => row.priceType === 'wholesale'));
   });
+};
+
+module.exports.verifyShare = async function verifyShare(t, {app, token, unitIds, min, shareId}) {
+  const {page, load, idle} = await openPage(t, {app, token, route:'pages/shop/index'});
+  const channel = load('utils/channel');
+  const all = page.data.total;
+  assert.ok(all > unitIds.length);
+  page.onHide();
+  channel.captureFromLaunch({query:{s:shareId}});
+  await page.onShow();
+  await idle();
+  assert.equal(page.data.scoped, true);
+  await page.setFilters({...page.data.filters, sort:'price_desc', priceMin:'7000'});
+  assert.equal(page.data.error, '');
+  assert.equal(page.data.total, 0);
+  await page.onReset();
+  assert.equal(channel.getHeaderValue(), shareId);
+  assert.equal(page.data.scoped, true);
+  assert.equal(page.data.filtered, false);
+  assert.equal(page.data.homeBlocks.length, 0);
+  assert.equal(page.data.spotlight.length, 0);
+  assert.deepEqual(Array.from(page.data.list, u => u.id).sort(), unitIds.slice().sort());
+  assert.equal(Math.min(...page.data.list.map(u => u.price)), min);
+  const share = page.onShareAppMessage();
+  assert.ok(share.path.endsWith('?s='+shareId));
+  assert.equal((await share.promise).path, share.path);
+  const network = load('api/index').share;
+  const original = network.resolve;
+  try {
+    network.resolve = async () => { throw new Error('连接中断'); };
+    const fallback = await page.onShareAppMessage().promise;
+    assert.equal(fallback.path, share.path);
+    assert.equal(fallback.imageUrl, '/assets/images/share-cover.png');
+  } finally { network.resolve = original; }
+  await page.onBrowseAll();
+  assert.equal(page.data.scoped, false);
+  assert.equal(channel.getHeaderValue(), '');
+  assert.equal(page.data.total, all);
 };

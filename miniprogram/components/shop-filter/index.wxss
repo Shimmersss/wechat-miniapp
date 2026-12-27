@@ -111,3 +111,93 @@
   .find { margin-bottom: 8rpx; }
   .find-input { height: 66rpx; }
 }
+
+@media (min-width: 540px) and (orientation: landscape) {
+  .sorts { height: 58rpx; }
+  .sort { height: 54rpx; font-size: 21rpx; }
+  .leading { font-size: 24rpx; }
+  .leading.on::after { bottom: 4rpx; height: 4rpx; }
+  .count { font-size: 17rpx; height: 24rpx; line-height: 24rpx; }
+}
+
+@media (min-width: 420px) and (orientation: landscape) {
+  /* 横屏的顶栏和操作各占一行。提示放到按钮左侧，空结果和失败时也能滚动修改条件。 */
+  .sheet { height: 95vh; }
+  .handle { display: none; }
+  .head { height: 58rpx; gap: 12rpx; padding: 0 10rpx 0 22rpx; }
+  .headline { font-size: 26rpx; }
+  .subhead, .scope-label, .scope-clear, .retry, .empty-hint, .picked-model, .ph { font-size: 20rpx; }
+  .close { width: 58rpx; height: 58rpx; }
+  .close-icon { width: 30rpx; height: 30rpx; }
+  .foot { display: flex; align-items: center; gap: 14rpx; padding: 8rpx 20rpx calc(8rpx + env(safe-area-inset-bottom)); }
+  .retry, .empty-hint, .picked-model { flex: 1; min-width: 0; margin: 0; }
+  .retry-message, .empty-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .actions { flex: 1; gap: 12rpx; }
+  .retry + .actions, .empty-hint + .actions, .picked-model + .actions { flex: 0 0 418rpx; }
+  .btn { height: 52rpx; font-size: 21rpx; text-align: center; }
+  .pad { padding: 0 22rpx 20rpx; }
+  .scope, .scope-open { min-height: 54rpx; }
+  .scope-clear { padding-top: 10rpx; padding-bottom: 10rpx; }
+  .section { margin-top: 12rpx; }
+  .section-head { min-height: 38rpx; margin-bottom: 6rpx; }
+  .heading, .price-input { font-size: 22rpx; }
+  .unit, .explain, .counter, .bar-top, .range-label { font-size: 18rpx; }
+  .inline { font-size: 19rpx; line-height: 38rpx; }
+  .grid { gap: 8rpx; }
+  .chip { min-height: 52rpx; font-size: 21rpx; padding: 6rpx 8rpx; }
+  .price-input { height: 54rpx; }
+  .prices { margin-top: 8rpx; }
+  .bar { height: 32rpx; }
+
+  /* 型号、搜索同排，分类和品牌各自横滑。列表独占剩余高度，只有一组入口时铺满第二行。 */
+  .finder {
+    display: grid;
+    grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+    grid-template-rows: 78rpx auto minmax(0, 1fr) auto;
+  }
+  .finder .head { grid-area: 1 / 1; align-self: start; height: 42rpx; }
+  .finder .close { position: absolute; top: 10rpx; right: 6rpx; }
+  .directory-info { grid-area: 1 / 1; align-self: end; margin: 0 12rpx 0 22rpx; font-size: 18rpx; height: 36rpx; }
+  .find { grid-area: 1 / 2; align-self: center; min-width: 0; margin: 0 66rpx 0 0; gap: 8rpx; padding: 0 10rpx; }
+  .find-icon { width: 24rpx; height: 24rpx; flex: none; }
+  .find-input, .erase { height: 52rpx; font-size: 21rpx; }
+  .erase { width: 44rpx; }
+  .tabs, .brands { grid-row: 2; grid-column: 1 / -1; min-width: 0; height: 50rpx; }
+  .split .tabs { grid-column: 1; }
+  .split .brands { grid-column: 2; }
+  .tab, .brand { font-size: 20rpx; margin-right: 16rpx; vertical-align: top; }
+  .tab:first-child, .brand:first-child { margin-left: 22rpx; }
+  .tab { height: 48rpx; line-height: 46rpx; }
+  .brand { line-height: 40rpx; margin-top: 2rpx; padding: 0 14rpx; }
+  .finder .body { grid-row: 3; grid-column: 1 / -1; height: 100%; }
+  .finder .foot { grid-row: 4; grid-column: 1 / -1; }
+  .model { padding: 8rpx 10rpx; gap: 16rpx; }
+  .model-name, .model-price { font-size: 23rpx; }
+  .model-kind, .model-from { font-size: 18rpx; margin-top: 2rpx; overflow-wrap: anywhere; }
+  .radio { width: 30rpx; height: 30rpx; }
+  .status, .retry-link { font-size: 21rpx; padding: 16rpx; overflow-wrap: anywhere; }
+}
+
+/* 窄长横屏还要扣除胶囊、原生导航和底部安全区。固定区按高度限幅，留一整行型号供点选。 */
+@media (min-width: 420px) and (min-aspect-ratio: 19/10) {
+  .head, .close { height: 14vh; }
+  .headline { font-size: min(26rpx,6vh); }
+  .subhead, .scope-label, .scope-clear, .retry, .empty-hint, .picked-model, .ph { font-size: min(20rpx,4.9vh); }
+  .foot { padding-top: 1.6vh; padding-bottom: calc(1.6vh + env(safe-area-inset-bottom)); }
+  .btn { height: 13.5vh; font-size: min(21rpx,5.2vh); }
+  .finder { grid-template-rows: 17vh auto minmax(0,1fr) auto; }
+  .finder .head { height: 9vh; }
+  .finder .close { top: 1.5vh; }
+  .directory-info { height: 8vh; font-size: min(18rpx,4.5vh); }
+  .directory-info .inline { font-size: inherit; line-height: 8vh; }
+  .find-input, .erase { height: 12.5vh; font-size: min(21rpx,5vh); }
+  .tabs, .brands { height: 12vh; }
+  .tab, .brand { font-size: min(20rpx,5vh); }
+  .tab { height: 12vh; line-height: 11vh; }
+  .brand { line-height: 10vh; margin-top: 1vh; }
+  .model { padding: 2vh 10rpx; }
+  .model-name, .model-price { font-size: min(23rpx,5.6vh); }
+  .model-kind, .model-from { font-size: min(18rpx,4.5vh); }
+  .radio { width: 8vh; height: 8vh; }
+  .check-icon { width: 6vh; height: 6vh; }
+}

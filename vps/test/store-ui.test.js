@@ -28,11 +28,35 @@ test("标题避让胶囊，短屏收起速览，缺少胶囊边界时使用安�
     getWindowInfo: () => ({ windowWidth: 375, windowHeight: 812, statusBarHeight: 44 }),
     getMenuButtonBoundingClientRect: () => ({ left: 280, height: 32, top: 50 })
   };
-  assert.deepEqual(titleLayout(), { titleTop: 44, titleHeight: 44, titleRight: 107, titleBottom: 88, shortWindow: false });
+  assert.deepEqual(titleLayout(), { titleTop: 44, titleHeight: 44, titleRight: 107, titleBottom: 88, homeSize: 'full', searchHeight: 106, inlineSearch: false });
   wx.getWindowInfo = () => ({ windowWidth: 327, windowHeight: 327, statusBarHeight: 0 });
   wx.getMenuButtonBoundingClientRect = () => { throw new Error(); };
   assert.equal(titleLayout().titleRight, 102);
-  assert.equal(titleLayout().shortWindow, true);
+  assert.equal(titleLayout().homeSize, 'short');
+});
+
+test("首页按避开导航和安全区后的空间排版，旋转后重新计算筛选定位", t => {
+  t.after(() => { delete global.wx; });
+  for (const [width, height, top, bottom, mode, search] of [
+    [375, 812, 44, 34, 'compact', 106],
+    [375, 752, 44, 24, 'compact', 106],
+    [320, 640, 44, 24, 'slim', 92],
+    [320, 568, 20, 0, 'slim', 92],
+    [320, 500, 44, 0, 'short', 92],
+    [640, 320, 0, 0, 'short', 0],
+    [375, 844, 20, 0, 'full', 106]
+  ]) {
+    global.wx = {
+      getWindowInfo: () => ({ windowWidth: width, windowHeight: height, statusBarHeight: top,
+        screenHeight: height, safeArea: { bottom: height - bottom } }),
+      getMenuButtonBoundingClientRect: () => ({ left: width - 94, height: 32, top: top + 6 })
+    };
+    const layout = titleLayout();
+    assert.equal(layout.homeSize, mode);
+    assert.equal(layout.searchHeight, search);
+    assert.equal(layout.inlineSearch, search === 0);
+    assert.equal(layout.titleBottom, top + 44);
+  }
 });
 
 function luminance(hex) {
@@ -153,4 +177,13 @@ test("选项数字刷新不会改变已有颜色位置，已选择的失效项�
   const next = choices({values:{color:color.slice().reverse()}}, {...EMPTY_FILTERS, storage:"64G"}, initial.groups);
   assert.deepEqual(next.groups.find(g => g.field === "color").options.map(c => c.label), ["白","黑"]);
   assert.equal(next.groups.find(g => g.field === "storage").options[0].count, 0);
+});
+
+test("小屏海报标题超出一行时点正文仍能读全文，相关现货有独立入口", () => {
+  const {presentation, methods} = require("../../miniprogram/utils/home-poster");
+  const item = presentation({type:"text", id:"notice", keyword:"平板", title:"周末到店检测和回收时间安排", body:"周日提前打烊"});
+  const page = {__visible:true, data:{homeBlocks:[item]}, setData:patch => Object.assign(page.data, patch)};
+  methods.onBannerRead.call(page, {currentTarget:{dataset:{id:item.id}}});
+  assert.equal(page.data.readingBanner.title, item.title);
+  assert.equal(presentation({...item, title:"周日到店"}).extended, false);
 });

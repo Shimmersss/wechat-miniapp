@@ -14,7 +14,7 @@
     </view>
   </view>
   <view wx:elif="{{unit}}" class="container product-page">
-    <view class="product-sheet">
+    <view class="product-sheet {{unit.images.length || unit.videos.length ? 'with-media' : ''}}">
       <view wx:if="{{pane === 'images' && unit.images.length}}" class="gallery">
         <swiper class="gallery-track" circular="{{unit.images.length > 1}}" current="{{current}}" bindchange="onSwiperChange" duration="260">
           <swiper-item wx:for="{{unit.images}}" wx:key="*this">
@@ -133,7 +133,7 @@
     </view>
     <view class="footer-space"></view>
     <compare-tray wx:if="{{!shareId && !scoped}}" placement="product" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
-    <view class="product-actions">
+    <view class="product-actions {{!shareId && !scoped && compareRows.length ? 'with-compare' : ''}}">
       <button class="quick" bindtap="onPoster"><image class="quick-icon" src="/assets/icons/ui-poster{{shopDark ? '-light' : ''}}.svg" /><text>海报</text></button>
       <button class="quick" open-type="share"><image class="quick-icon" src="/assets/icons/ui-send{{shopDark ? '-light' : ''}}.svg" /><text>转发</text></button>
       <block wx:if="{{unit.priceType === 'agent'}}">

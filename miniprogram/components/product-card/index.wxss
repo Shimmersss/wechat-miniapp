@@ -18,6 +18,25 @@
 .favorite { position: absolute; right: 0; top: 0; width: 88rpx; height: 88rpx; }
 .heart { width: 60rpx; height: 60rpx; border-radius: var(--radius-pill); background: var(--c-photo-label); box-shadow: var(--e1); }
 .heart-icon { width: 34rpx; height: 34rpx; }
-.compare { font-size: 23rpx; color: var(--c-ink-2); gap: 6rpx; border-radius: var(--radius-pill); font-weight: 530; line-height: 1; padding: 0 14rpx; height: 56rpx; background: var(--c-well); }
+.compare { position: relative; font-size: 23rpx; color: var(--c-ink-2); gap: 6rpx; border-radius: var(--radius-pill); font-weight: 530; line-height: 1; padding: 0 14rpx; height: 56rpx; background: var(--c-well); }
+/* 保留紧凑的价格行，向上下扩展可点击范围，最小屏幕也能单独点中对比。 */
+.compare::before { content: ""; position: absolute; inset: -15rpx -6rpx; }
 .compare.chosen { background: var(--c-accent-soft); color: var(--c-accent); }
 .compare-icon { width: 26rpx; height: 26rpx; }
+
+@media (min-width: 540px) and (orientation: landscape) {
+  .content { padding: 10rpx 12rpx; }
+  .cover { height: 164rpx; }
+  .grade,.remaining { font-size: 17rpx; line-height: 24rpx; padding: 2rpx 7rpx; }
+  .grade { top: 8rpx; left: 8rpx; }
+  .favorite { width: 58rpx; height: 58rpx; }
+  .heart { width: 42rpx; height: 42rpx; }
+  .heart-icon { width: 26rpx; height: 26rpx; }
+  .name { font-size: 22rpx; line-height: 29rpx; }
+  .spec { gap: 4rpx; font-size: 18rpx; line-height: 24rpx; }
+  .battery-icon { width: 21rpx; height: 21rpx; }
+  .foot { margin-top: 5rpx; }
+  .compare { font-size: 18rpx; gap: 4rpx; height: 42rpx; padding: 0 10rpx; }
+  .compare::before { inset: -7rpx -5rpx; }
+  .compare-icon { width: 20rpx; height: 20rpx; }
+}

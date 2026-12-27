@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const discoveryUI = require('./discovery-page');
 const { PRICE_RANGES, BATTERY_OPTIONS } = require('../../miniprogram/constants/shop-ranges');
 
 module.exports = async function discovery(t, {app, owner, session, call, boss}) {
@@ -87,7 +88,7 @@ module.exports = async function discovery(t, {app, owner, session, call, boss}) 
     }
   });
 
-  await t.test('同批两件分享按链接逐台统计，分享与身份不同仍只读分享价，撤销立即停止', async () => {
+  await t.test('同批两件分享按链接逐台统计，分享与身份不同仍只读分享价，撤销立即停止', async sub => {
     const unitIds = rows.slice(0,2).map(r => r.id);
     for (const [channel, token, min] of [['customer', peer.token, 1789], ['peer', peer.token, 1201]]) {
       const link = await call('POST', '/share/links', {channel, unitIds}, boss.token);
@@ -102,11 +103,13 @@ module.exports = async function discovery(t, {app, owner, session, call, boss}) 
       const row = await directory(token, headers);
       assert.equal(row.total, 2);
       assert.equal(row.price, min);
+      await sub.test(channel + ' 链接内清空筛选不退出分享，点浏览全部后才切换', test =>
+        discoveryUI.verifyShare(test, {app, token, unitIds, min, shareId:link.shareId}));
       await call('PATCH', '/share/links/'+link.shareId+'/revoke', {reason:'结束选购'}, boss.token);
       for (const path of ['facets','categories','units']) await read(path, {}, token, headers, 404);
     }
   });
-  await require('./discovery-page')(t, {app, call, buyer, peer, owner, model});
+  await discoveryUI(t, {app, call, buyer, peer, owner, model});
   await require('./search-page')(t, {app, call, buyer, peer, model, boss, rows});
   await require('./shortlist')(t, {app, call, buyer, peer, owner, model, rows});
 };

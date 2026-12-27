@@ -76,3 +76,69 @@
   .details { padding-top: 14rpx; }
   .product-name { margin-top: 8rpx; }
 }
+
+/* 横屏与宽窗口左右并排。无实拍的商品仍占满一行。 */
+@media (min-width: 420px) and (orientation: landscape) {
+  .product-page { padding-top: 10rpx; }
+  .with-media { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); grid-template-rows: auto 1fr; align-items: start; }
+  .with-media .gallery { grid-area: 1 / 1; height: 47vh; max-height: 330rpx; }
+  .with-media .media-nav { grid-area: 2 / 1; min-width: 0; padding: 7rpx 8rpx 10rpx; gap: 8rpx; }
+  .with-media .details { grid-area: 1 / 2 / 3 / 3; min-width: 0; }
+  .frame, .mode-btn { height: 58rpx; font-size: 19rpx; }
+  .frame { width: 58rpx; margin: 4rpx; }
+  .segment { width: 91rpx; }
+  .mode-btn { width: 102rpx; margin-right: 0; }
+  .mode-icon { width: 22rpx; height: 22rpx; }
+  .resume-at { font-size: 17rpx; }
+  .photo-index { right: 10rpx; bottom: 10rpx; font-size: 17rpx; line-height: 24rpx; padding: 5rpx 10rpx; }
+  .expand-photo { width: 22rpx; height: 22rpx; }
+  .details { padding: 14rpx 16rpx 16rpx; }
+  .price-type, .code, .fact-label, .report-note, .stock-flag { font-size: 18rpx; }
+  .stock-flag { padding: 4rpx 9rpx; gap: 5rpx; }
+  .amount-line { gap: 6rpx; }
+  .product-name, .report .h2, .related .h2 { font-size: 27rpx; }
+  .product-subtitle, .same-model, .spec-row, .description { font-size: 20rpx; }
+  .same-model { min-height: 48rpx; margin: -8rpx 0; padding: 0; }
+  .same-model image { width: 18rpx; height: 18rpx; }
+  .facts { margin-top: 14rpx; padding-top: 12rpx; }
+  .fact { gap: 2rpx; padding: 0 4rpx; }
+  .fact-value { font-size: 23rpx; line-height: 30rpx; }
+  .fact-value.long { font-size: 18rpx; line-height: 25rpx; }
+  .browse-actions { margin-top: 16rpx; gap: 8rpx; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .browse-btn { font-size: 19rpx; gap: 3rpx; min-height: 54rpx; }
+  .browse-btn image { width: 20rpx; height: 20rpx; }
+  .related .grid-2 { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .product-actions { gap: 9rpx; padding: 8rpx var(--gutter) calc(8rpx + env(safe-area-inset-bottom)); }
+  .product-actions.with-compare { padding-left: calc(var(--gutter) + 284rpx); }
+  .product-actions button.btn { height: 54rpx; line-height: 54rpx; font-size: 20rpx; }
+  .product-actions button.quick { flex-basis: 54rpx; width: 54rpx; height: 54rpx; gap: 0; font-size: 17rpx; }
+  .quick-icon { width: 28rpx; height: 28rpx; }
+  .product-page .footer-space { height: calc(82rpx + env(safe-area-inset-bottom)); }
+}
+
+@media (min-width: 420px) and (min-aspect-ratio: 21/10) {
+  .product-page { padding-top: 2vh; }
+  .with-media .media-nav { padding: 1.8vh 8rpx; }
+  .frame, .mode-btn { height: 16vh; font-size: min(19rpx,5vh); }
+  .frame { margin: 1.4vh 4rpx; }
+  .frame:not(.segment) { width: 16vh; }
+  .resume-at { font-size: min(17rpx,4.2vh); }
+  .details { padding: 2vh 16rpx; }
+  .amount-line { line-height: 1.15; }
+  .stock-flag { padding: 1vh 9rpx; }
+  .price-type, .fact-label, .stock-flag { font-size: min(18rpx,4.8vh); }
+  .product-name { font-size: min(27rpx,7vh); margin-top: 1vh; }
+  .variant-line { margin-top: 1vh; }
+  .product-subtitle, .same-model { font-size: min(20rpx,5.2vh); }
+  .same-model { min-height: 12vh; margin: -2vh 0; }
+  .facts { margin-top: 2vh; padding-top: 2vh; }
+  .fact-value { font-size: min(23rpx,6.5vh); line-height: 7.8vh; }
+  .fact-value.long { font-size: min(18rpx,5vh); }
+  .browse-actions { margin-top: 2.8vh; }
+  .browse-btn { min-height: 13vh; font-size: min(19rpx,5vh); }
+  .browse-btn image { width: 5.4vh; height: 5.4vh; }
+  .product-actions { padding-top: 2vh; padding-bottom: calc(2vh + env(safe-area-inset-bottom)); }
+  .product-actions button.btn { height: 14vh; line-height: 14vh; font-size: min(20rpx,5.5vh); }
+  .product-actions button.quick { flex-direction: row; gap: 5rpx; flex-basis: 72rpx; height: 14vh; font-size: min(18rpx,5vh); }
+  .quick-icon { width: 6vh; height: 6vh; }
+}

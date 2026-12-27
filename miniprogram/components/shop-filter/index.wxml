@@ -77,7 +77,7 @@
     </view>
   </scroll-view>
   <view class="foot">
-    <view class="retry" wx:if="{{warning}}" bindtap="onRetry" role="button"><text>{{warning}}</text><text class="strong">重试</text></view>
+    <view class="retry" wx:if="{{warning}}" bindtap="onRetry" role="button"><text class="retry-message">{{warning}}</text><text class="strong">重试</text></view>
     <view class="empty-hint" wx:elif="{{previewTotal === 0}}">没有匹配的现货{{relax.length ? '，可以放宽一项条件' : '，请调整条件或关键词'}}</view>
     <view class="actions">
       <view role="button" class="btn reset" bindtap="onReset">重置</view>
@@ -90,7 +90,7 @@
   </view>
 </view>
 
-<view wx:if="{{modelOpen}}" class="sheet finder">
+<view wx:if="{{modelOpen}}" class="sheet finder {{kinds.length > 1 && brands.length > 1 ? 'split' : ''}}">
   <view class="handle"></view>
   <view class="head">
     <text class="headline">选择型号</text><text class="subhead" wx:if="{{!modelLoading && !modelError}}">{{matches}} 个型号</text>

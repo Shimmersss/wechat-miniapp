@@ -6,3 +6,9 @@
 .active { color: var(--c-tab-on); }
 .active .text { font-weight: 720; }
 .active::before { content: ""; position: absolute; height: 5rpx; width: 44rpx; top: 0; background: var(--c-tab-on); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+
+@media (min-width: 540px) and (orientation: landscape) {
+  .tab { height: 60rpx; flex-direction: row; gap: 9rpx; }
+  .icon { width: 30rpx; height: 30rpx; }
+  .text { font-size: 19rpx; }
+}

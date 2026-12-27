@@ -11,8 +11,10 @@ function stateAt(item,now) {
 function presentation(item) {
   if (item.type!=='text') return item;
   const body=String(item.body || '');
-  return {...item, longTitle:(item.title || '').length>8,
-    extended:body.length>20 || body.includes('\n') || (item.title || '').length>16};
+  const title=String(item.title || '');
+  // 小屏标题只显示一行。可能截断时，点正文读全文，点按钮仍可直达相关现货。
+  return {...item, longTitle:title.length>8,
+    extended:body.length>20 || body.includes('\n') || title.length>10 || title.includes('\n')};
 }
 function current(rows,time=Date.now()) {
   const now=minute(time);

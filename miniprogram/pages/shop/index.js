@@ -26,7 +26,7 @@ createPage({
   ...selection.methods,...posters.methods,
   data: {
     ...selection.defaults,
-    titleTop: 44, titleHeight: 46, titleRight: 108, titleBottom: 90,
+    titleTop: 44, titleHeight: 46, titleRight: 108, titleBottom: 90, homeSize: 'full', searchHeight: 106, inlineSearch: false,
     homeBlocks: [], homeSlide: 0, readingBanner:null, posterExpanded:false,
     spotlight: [], spotlightIndex: 0, tilePage: 0, tilePages: brandTiles(brandAssetsBaseUrl),
     brandImagesReady: {}, filters: EMPTY_FILTERS, tags: [], filterRaised: false, filtered: false,
@@ -54,7 +54,10 @@ createPage({
       ...(this._peer !== peer ? { filters: EMPTY_FILTERS, tags: [] } : {}) });
     if (this._visible) return this.refresh();
   },
-  onResize() { this.setData(titleLayout()); },
+  onResize() {
+    const next = titleLayout();
+    this.setData({ ...next, posterExpanded: next.homeSize === 'short' && this.data.posterExpanded });
+  },
   onShow() {
     live.show(this);
     selection.sync(this);
@@ -193,7 +196,7 @@ createPage({
     const focus = () => {
       if (this._visible && !this.data.filterVisible) wx.pageScrollTo({
         selector: '#filter-anchor',
-        offsetTop: -this.data.titleBottom - 106 * wx.getWindowInfo().windowWidth / 750,
+        offsetTop: -this.data.titleBottom - this.data.searchHeight * wx.getWindowInfo().windowWidth / 750,
         duration: 180
       });
     };
@@ -202,14 +205,20 @@ createPage({
   },
   onFilterChange(e) { return this.setFilters(e.detail); },
   onRemoveTag(e) { return this.setFilters(removeTag(this.data.filters, e.currentTarget.dataset.key)); },
-  onReset() { this.setData({ filters: EMPTY_FILTERS }); return this.refresh(); },
+  onReset() { return this.setFilters(EMPTY_FILTERS); },
   onFilterOverlay(e) {
     const { open } = e.detail;
     this.getTabBar?.()?.setHidden?.(open);
     this.setData({ filterRaised: !!open, filterVisible: !!open });
   },
   onSelectionUnavailable() { this.refresh(true); },
-  onBrowseAll() { channel.clear(); selection.sync(this); this._context = ''; return this.onReset(); },
+  onBrowseAll() {
+    channel.clear();
+    selection.sync(this);
+    this._context = '';
+    this.setData({ filters: EMPTY_FILTERS });
+    return this.refresh();
+  },
   onSearchTap() { this.$go(ROUTES.SEARCH); },
   onUnitSelect(e) { this.$go(ROUTES.PRODUCT, { id: e.currentTarget.dataset.id || e.detail.id }); },
   onShareAppMessage() {
@@ -217,7 +226,9 @@ createPage({
     const fallback = { title: brandTitle, path: ROUTES.SHOP, imageUrl: '/assets/images/share-cover.png' };
     if (!s) return fallback;
     const { card } = require('../../utils/share');
-    const promise = api.share.resolve(s, true).then(card).catch(() => fallback);
-    return { ...fallback, path: ROUTES.COLLECTION + '?s=' + s, promise };
+    // 核验超时、断网或分享刚被撤销时保留原入口。接收页按原渠道重新查验。
+    const scoped = { ...fallback, path: ROUTES.COLLECTION + '?s=' + s };
+    const promise = api.share.resolve(s, true).then(link => link?.shareId === s ? card(link) : scoped).catch(() => scoped);
+    return { ...scoped, promise };
   }
 });
