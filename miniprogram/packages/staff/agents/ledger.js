@@ -1,6 +1,6 @@
 const { storeTime } = require('../../../utils/format');
 const { SETTLEMENT_STATUS } = require('../../../constants/status');
-const config = require('../../../config/index');
+const { pending, remember, forget } = require('../../../utils/settlement-pending');
 
 const LIMIT = 100;
 const validId = id => /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
@@ -53,32 +53,6 @@ function review(preview, picked) {
   });
   if (chosen.some(row => !grouped.has(row.agentId))) throw Error('核对结果缺少收款人');
   return { ...preview, groups };
-}
-
-// 本地仅存本账号的回执核对编号。没有回执时不重复发送写入请求。
-function storageKey(user) {
-  return ['settlement_v1', config.backend, config.gatewayBaseUrl, user.id].map(encodeURIComponent).join(':');
-}
-function pending(user) {
-  const row = wx.getStorageSync(storageKey(user));
-  if (!row) return null;
-  if (!/^[0-9a-f]{64}$/.test(row.revision) || !Number.isFinite(row.at)) throw Error('核对编号无法读取，请先核实已转账列表');
-  return { revision: row.revision, time: storeTime(row.at), number: row.revision.slice(-10).toUpperCase() };
-}
-function remember(user, revision) {
-  if (wx.getStorageSync(config.storageKeys.user)?.id !== user.id) throw Error('当前登录身份已变化');
-  if (pending(user)) throw Error('已有一笔转账标记等待核实');
-  try {
-    wx.setStorageSync(storageKey(user), { revision, at: Date.now() });
-    if (pending(user)?.revision === revision) return;
-  } catch (_) {}
-  throw Error('无法保存核对编号，尚未提交，请检查本机存储空间');
-}
-function forget(user, revision) {
-  try {
-    if (pending(user)?.revision === revision) wx.removeStorageSync(storageKey(user));
-    return true;
-  } catch (_) { return false; }
 }
 
 module.exports = { validId, tail, display, selection, toggle, review, pending, remember, forget, LIMIT };

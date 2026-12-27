@@ -9,6 +9,7 @@
 | 文档 | 用途 |
 |---|---|
 | [README.md](../README.md) | 项目简介、快速开始、目录 |
+| [STAFF-GUIDE.md](STAFF-GUIDE.md) | 店员操作手册，与员工端“操作指南”共用内容 |
 | [AGENTS.md](../AGENTS.md) | 编码约定、安全底线、功能清单、完成标准（改代码前先读） |
 | [WORKLOG.md](WORKLOG.md) | 开发与验收流水账，每次合入或部署后追加一节 |
 | [MAINTENANCE.md](MAINTENANCE.md) | 维护手册：日常运维、发版检查、问题排查、应急预案 |

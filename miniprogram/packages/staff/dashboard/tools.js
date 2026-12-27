@@ -4,7 +4,7 @@
  */
 const { PERM } = require('../../../constants/roles');
 const ROUTES = require('../../../constants/routes');
-const { countable } = require('../../../utils/dashboard-todos');
+const { can, isStaff } = require('../../../utils/permission');
 
 /** 顺序即默认优先级；图标文件为 tools/<key>.svg */
 const TOOLS = [
@@ -46,6 +46,8 @@ const TODO_TOOL = {
   lowStock: 'levels',
   pendingStocktake: 'stocktake',
   pendingStaff: 'staff',
+  pendingInventory: 'inventory',
+  pendingSettlement: 'agentSettle',
   pendingRepair: 'repair',
   pendingLoan: 'loans',
   pendingTicket: 'sales',
@@ -63,7 +65,7 @@ const TODO_TOOL = {
   pendingStore_sort: 'shopSort',
   pendingStore_label: 'labels',
   pendingPrint: 'labels',
-  pendingRefund: 'scan',
+  pendingRefund: 'sales',
   pendingSale: 'scan'
 };
 
@@ -78,6 +80,28 @@ const DEFAULT_ROWS = 2;
 function allowedTools(allow, role, visibleFields = []) {
   return TOOLS.filter(t => allow(t.perm) && (!t.requireInventory || allow(PERM.INVENTORY_VIEW))
     && (!t.roles || t.roles.includes(role)) && (!t.field || visibleFields.includes(t.field)));
+}
+
+function forUser(user) {
+  return isStaff(user) ? allowedTools(perm => can(user,perm),user.role,user.visibleFields) : [];
+}
+
+// 核对入口只使用当前账号本机保留的原单编号，点击时再查一次，避免打开已处理或已替换的记录。
+function localReceipts(user) {
+  const { withDrafts } = require('../../../utils/dashboard-todos');
+  return pendingTodos(withDrafts([],user)).filter(entry => entry.urgent);
+}
+function verify(page, event) {
+  if (!page.__authOk) return;
+  const key = event.currentTarget.dataset.key;
+  const before = page.data.urgent.find(row => row.key === key);
+  const next = localReceipts(page.data.user);
+  const target = next.find(row => row.key === key);
+  if (!before || !target || target.url !== before.url) {
+    page.setData({ urgent:next });
+    return page.$toast('待核对记录已变化，请重新查看');
+  }
+  page.$go(target.url);
 }
 
 // 专岗把最常处理的单据放到首屏。没有对应权限时继续沿用通用工作台。
@@ -158,6 +182,7 @@ function indexAt(col, row, total) {
 
 /** 待办角标：{ 工具 key: 显示文字 }；超期维修已含在维修中，不重复相加 */
 function toolBadges(todos) {
+  const { countable } = require('../../../utils/dashboard-todos');
   const sums = {};
   // 每个入口分别显示它能处理的全部任务，跨入口去重只用于底栏总数。
   countable(todos, false).forEach((t) => {
@@ -185,4 +210,4 @@ function dateText(now) {
   return `${now.getMonth() + 1}月${now.getDate()}日 星期${week}`;
 }
 
-module.exports = { workFocus, groups, TOOLS, ROW_SIZE, allowedTools, resolveLayout, moveKey, indexAt, toolBadges, pendingTodos, greeting, dateText };
+module.exports = { forUser, localReceipts, verify, workFocus, groups, TOOLS, ROW_SIZE, allowedTools, resolveLayout, moveKey, indexAt, toolBadges, pendingTodos, greeting, dateText };

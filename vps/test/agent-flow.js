@@ -375,4 +375,56 @@ module.exports = async function agentFlow(t, { call, app, owner, session, custom
     assert.equal((await mark(finance.token, stale.revision)).statusCode, 409);
     assert.equal((await check(stale.revision)).state, "unknown");
   });
+
+  await t.test("转账登记成功但响应丢失，原账号从我的找回原批次，核对后工作台撤下提示", async sub => {
+    const { openPage, tap } = require("./page-driver");
+    const finance = await session({ role: "finance" });
+    const receipt = await makeSale(18.42);
+    const storage = new Map();
+    const route = "packages/staff/agents/settlement";
+    const open = (path, person = finance) => openPage(sub, { app, token:person.token, route:path, storage });
+    const batch = await open(route);
+    const request = batch.wx.request;
+    batch.wx.request = options => request(options.url.endsWith("/agent-earnings/settle")
+      ? { ...options, success: () => options.fail({ errMsg:"request:fail timeout" }) } : options);
+    batch.page.onToggle(tap({id:receipt.entry.id}));
+    await batch.page.onPreview();
+    const { revision } = batch.page.data.sheet;
+    const saving = batch.page.onSettle();
+    await batch.idle();
+    batch.confirm();
+    await saving;
+    const writes = batch.requests.filter(r => r.url.endsWith("/agent-earnings/settle"));
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].status,200);
+    assert.equal(batch.page.data.receipt.revision,revision);
+    batch.page.onHide();
+
+    const profile = "packages/staff/profile/index", home = "packages/staff/dashboard/index";
+    const other = await open(profile,boss);
+    assert.deepEqual(other.page.data.urgent,[]);
+    other.page.onHide();
+    const board = await open(home);
+    const recover = board.page.data.urgent.find(item => item.key === "pendingSettlement");
+    assert.equal(recover.tool,"agentSettle");
+    assert.ok(board.page.data.badges.agentSettle);
+    assert.doesNotMatch(JSON.stringify(recover),new RegExp(revision+"|18[.]42|"+receipt.entry.id));
+    board.page.onHide();
+    const account = await open(profile);
+    assert.equal(account.page.data.urgent[0].key,"pendingSettlement");
+    account.page.onVerify(tap({key:"pendingSettlement"}));
+    const reopened = await account.follow(route);
+    assert.equal(reopened.page.data.receipt.revision,revision);
+    await reopened.page.onCheck();
+    assert.equal(reopened.page.data.receipt,null);
+    reopened.page.$back();
+    await reopened.follow(profile);
+    assert.deepEqual(account.page.data.urgent,[]);
+    assert.equal(account.requests.filter(r => r.url.endsWith("/agent-earnings/check")).length,1);
+    assert.ok(!account.requests.some(r => r.url.endsWith("/agent-earnings/settle")));
+    await board.page.onShow();
+    assert.deepEqual(board.page.data.urgent,[]);
+    const result = await owner.query("SELECT count(*) n FROM audit_logs WHERE after_data->>'batch'=$1",[revision]);
+    assert.equal(result.rows[0].n,"1");
+  });
 };

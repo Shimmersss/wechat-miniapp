@@ -36,7 +36,7 @@ createPage({
 
   onLoad() {
     const { user } = this.data;
-    this.tools = tools.allowedTools((perm) => can(user, perm), user.role, user.visibleFields);
+    this.tools = tools.forUser(user);
     this.storageKey = `${config.storageKeys.workbenchTools}:${user.id}`;
     this.setData({
       roleLabel: ROLE_LABELS[user.role],
@@ -83,6 +83,11 @@ createPage({
     else this.onReport();
   },
   onStore() { this.$go(ROUTES.SHOP); },
+  onVerify(e) { tools.verify(this,e); },
+  onGuide() {
+    this.setData({ moreOpen:false });
+    this.$go(ROUTES.STAFF_GUIDE);
+  },
 
   onPullDownRefresh() {
     this.load(true).finally(() => wx.stopPullDownRefresh());

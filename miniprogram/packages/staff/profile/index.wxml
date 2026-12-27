@@ -1,3 +1,4 @@
+<import src="../dashboard/directory.wxml" />
 <theme-shell wx:if="{{!accessBlocked}}">
 <view class="container has-staff-tabbar account">
   <view class="identity">
@@ -9,7 +10,18 @@
     </view>
     <button class="btn entry" bindtap="onCustomerView">进入商城</button>
   </view>
+  <view wx:if="{{urgent.length}}" class="receipts">
+    <template is="verify-work" data="{{urgent}}" />
+  </view>
   <view class="account-section">
+    <view wx:if="{{canGuide}}" class="account-line" bindtap="onGuide" aria-role="button" hover-class="account-press">
+      <image class="account-icon" src="../dashboard/tools/guide.svg" />
+      <view class="flex-1">
+        <view class="account-title">操作指南</view>
+        <view class="account-meta">按岗位查步骤和常见问题</view>
+      </view>
+      <image class="account-chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+    </view>
     <view class="account-line" bindtap="togglePrivacy" aria-role="switch" aria-checked="{{privacy}}" aria-label="金额遮挡">
       <image class="account-icon" src="/assets/account/privacy.svg" />
       <view class="flex-1">
@@ -19,14 +31,15 @@
       <view class="toggle {{privacy ? 'enabled' : ''}}" aria-hidden="{{true}}"><view></view></view>
     </view>
   </view>
-  <view wx:for="{{sections}}" wx:for-item="section" wx:key="label" class="account-section group">
-    <view class="group-head">{{section.label}}</view>
-    <view class="tools">
-      <view class="tool" wx:for="{{section.items}}" wx:key="url" bindtap="onNavigate" data-url="{{item.url}}" aria-role="button" hover-class="account-press">
-        <image src="../dashboard/tools/{{item.icon}}.svg" mode="aspectFit" />
-        <text>{{item.text}}</text>
-      </view>
+  <view wx:if="{{groups.length || searchable}}" class="account-section directory">
+    <view class="directory-head">我的工具</view>
+    <view wx:if="{{searchable}}" class="tool-search row-start">
+      <image src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input class="flex-1" value="{{toolWord}}" bindinput="onToolSearch" confirm-type="search" maxlength="40" placeholder="搜工具或操作" placeholder-class="muted" aria-label="搜工具或操作" />
+      <view wx:if="{{toolWord}}" class="clear-search" bindtap="onClear" aria-role="button" aria-label="清空搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
     </view>
+    <template is="tool-directory" data="{{groups, badges}}" />
+    <view wx:if="{{!groups.length}}" class="no-tool small muted">没有匹配的工具，换个词试试</view>
   </view>
   <theme-picker bind:change="onThemeChange" />
   <button class="btn btn-block sign-out" bindtap="onLogout">退出员工账号</button>

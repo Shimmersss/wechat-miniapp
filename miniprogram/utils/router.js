@@ -14,15 +14,19 @@ function withQuery(path, query) {
   return qs ? `${path}?${qs}` : path;
 }
 
-function logFail(api, url) {
-  return (err) => console.warn(`[router] ${api} 失败: ${url}`, err && err.errMsg);
+// 页面参数或宿主错误可能带联系人、搜索词、分享编号。日志只记录页面路径。
+function logFail(api, url, onFailure) {
+  return err => {
+    if (typeof onFailure === 'function') return onFailure(err);
+    console.warn(`[router] ${api} 失败 ${url.split('?')[0]}`);
+  };
 }
 
-function go(path, query) {
-  if (TAB_PAGES.includes(path)) return wx.switchTab({ url: path, fail: logFail('switchTab', path) });
+function go(path, query, onFailure) {
+  if (TAB_PAGES.includes(path)) return wx.switchTab({ url: path, fail: logFail('switchTab', path, onFailure) });
   const url = withQuery(path, query);
-  if (getCurrentPages().length >= MAX_STACK) return wx.redirectTo({ url, fail: logFail('redirectTo', url) });
-  return wx.navigateTo({ url, fail: logFail('navigateTo', url) });
+  if (getCurrentPages().length >= MAX_STACK) return wx.redirectTo({ url, fail: logFail('redirectTo', url, onFailure) });
+  return wx.navigateTo({ url, fail: logFail('navigateTo', url, onFailure) });
 }
 
 function redirect(path, query) {

@@ -10,6 +10,7 @@ const { ticket } = require("./ticket-pending");
 const repair = require("./repair-pending");
 const loan = require("./loan-pending");
 const submissions = require("./sales-pending");
+const settlement = require("./settlement-pending");
 const { ROUTES } = require("./router");
 // 仅展示服务端按权限下发的工作项，路由与各业务看板的实际筛选条件一一对应。
 const TASKS = [
@@ -59,6 +60,11 @@ function withDrafts(todos, user) {
       });
     } catch (_) {}
   }
+  try {
+    if (settlement.pending(user)) local.push({
+      key: "pendingSettlement", text: "核对代理转账登记", count: 1, urgent: true, url: ROUTES.AGENT_SETTLEMENT,
+    });
+  } catch (_) {}
   const purchases = {create:"pendingPurchase",accept:"pendingAcceptance",receive:"pendingHandling",batchReceive:"pendingParcels"};
   for (const kind of Object.keys(purchases)) {
     try {

@@ -68,7 +68,7 @@
 
 ```
 miniprogram/
-  app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 66 页）、全局样式
+  app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 67 页）、全局样式
   config/index.js                环境配置（后端选择与网关地址、品牌文案、storage key）
   constants/
     roles.js                     角色、权限点 PERM、默认角色权限、敏感字段可见角色
@@ -107,7 +107,7 @@ miniprogram/
 - 所有页面用 `createPage({...})`（`utils/page.js`），不要直接调用 `Page()`。
 - 每个页面的 WXML 用 `<theme-shell>` 包住全部内容，否则主题变量不生效。
 - 需要保护未提交表单时用 `this.$warnOnLeave(提示文字)`，保存或清空后用 `this.$warnOnLeave()` 取消。`utils/leave-guard.js` 在上传、切页和权限变更时统一管理原生提醒，页面不要直接开关原生提醒。
-- 工作台工具集中在 `staff/dashboard/tools.js`，图标放同目录 `tools/<key>.svg`。常用工具布局按账号存本机（`storageKeys.workbenchTools`），入口显示仍以权限点为准。
+- 工作台和员工“我的”共用 `staff/dashboard/tools.js` 的工具清单和权限条件，图标放同目录 `tools/<key>.svg`。常用工具布局按账号存本机（`storageKeys.workbenchTools`）。新增工具同步维护 `staff/guide/entries.js` 的岗位操作指南，执行 `node scripts/staff-guide.js --write` 更新 `docs/STAFF-GUIDE.md`。
 - 员工页加 `requireStaff: true` + `permission: PERM.xxx`；代理页加 `requireAgent: true`。受限页面最外层使用 `<theme-shell wx:if="{{!accessBlocked}}">`，身份或权限变更时由页面工厂撤下内容、清理轮询并负责跳转。
 - 跳转用 `ROUTES` 常量 + `this.$go(path, query)`；WXML 里可用 `bindtap="onNavigate" data-url="..."`。
 - 员工端一级页（工作台/库存/收银/报表/我的）底部放 `<staff-tabbar active="..." />`，容器加 `has-staff-tabbar`。

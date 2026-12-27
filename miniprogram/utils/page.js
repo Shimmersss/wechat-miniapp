@@ -8,7 +8,7 @@
  *   trackView     {boolean}         是否上报 PV，默认 true
  *
  * 注入的 data：user, privacy, brand
- * 注入的方法：$go(path, query)、$back()、$toast(title)、$warnOnLeave(message)、togglePrivacy()
+ * 注入的方法：$go(path, query, onFailure)、$back()、$toast(title)、$warnOnLeave(message)、togglePrivacy()
  */
 const config = require('../config/index');
 const auth = require('./auth');
@@ -142,8 +142,8 @@ function createPage(options) {
   pageOptions.$warnOnLeave = function (message = '') {
     leave.draft(this, message);
   };
-  pageOptions.$go = function (path, query) {
-    if (this.__authOk) return router.go(path, query);
+  pageOptions.$go = function (path, query, onFailure) {
+    if (this.__authOk) return router.go(path, query, onFailure);
   };
   pageOptions.$back = function () {
     return router.back();

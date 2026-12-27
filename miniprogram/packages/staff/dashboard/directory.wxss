@@ -1,0 +1,14 @@
+.tool-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 26rpx 8rpx; }
+.tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12rpx; min-width: 0; }
+.tool-press, .todo-press { opacity: .72; }
+.tool-icon { position: relative; width: 88rpx; height: 88rpx; }
+.tool-img { display: block; width: 100%; height: 100%; }
+.tool-name { font-size: 26rpx; line-height: 36rpx; color: var(--c-ink); white-space: nowrap; font-weight: 550; }
+.tool-badge { position: absolute; top: -10rpx; right: -14rpx; z-index: 1; min-width: 38rpx; height: 38rpx; padding: 0 9rpx; border-radius: var(--radius-pill); background: var(--c-red); color: var(--c-on-ink); border: 3rpx solid var(--c-surface); font-size: 22rpx; font-weight: 700; line-height: 32rpx; text-align: center; }
+.more-title { margin-bottom: 20rpx; font-size: 26rpx; color: var(--c-muted); }
+.tool-group { padding:30rpx 0; }
+.tool-group + .tool-group { border-top:1rpx solid var(--c-line); }
+
+.verify-entry { display: flex; align-items: center; gap: 18rpx; padding: 24rpx; background: var(--c-orange-soft); color: var(--c-orange); font-size: 26rpx; border-radius: var(--radius); margin-bottom: var(--gap); }
+.verify-icon { flex: none; width: 58rpx; height: 58rpx; }
+.verify-action { font-size: 26rpx; font-weight: 650; }

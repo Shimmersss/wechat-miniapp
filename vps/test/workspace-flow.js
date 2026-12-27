@@ -298,4 +298,5 @@ module.exports = async function workspaceFlow(t, { app,call,owner,boss,session,s
     assert.equal(p.data.list.length,0);
     assert.equal((await work()).counts.lowStock,0);
   });
+  await require('./guide-page')(t,{app,boss,session,sales,warehouse,operator,manager,engineer,customer});
 };

@@ -1,0 +1,76 @@
+<page-meta page-style="{{entry ? 'overflow:hidden' : ''}}" />
+<theme-shell wx:if="{{!accessBlocked}}">
+<view class="container handbook">
+  <view class="toolbar">
+    <view class="find row-start">
+      <image class="glass-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input class="flex-1" maxlength="50" value="{{input}}" bindinput="onType" confirm-type="search" placeholder="输入问题、操作或工具名称" placeholder-class="muted" aria-label="搜索操作指南" />
+      <view class="clear" wx:if="{{input}}" bindtap="onClear" aria-role="button" aria-label="清空搜索">
+        <image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" />
+      </view>
+    </view>
+    <scroll-view class="groups" scroll-x="{{true}}" show-scrollbar="{{false}}">
+      <view bindtap="onGroup" aria-role="button" data-group="" class="category {{!group ? 'on' : ''}}" aria-selected="{{!group}}">全部</view>
+      <view wx:for="{{groups}}" wx:key="*this" bindtap="onGroup" data-group="{{item}}" aria-role="button" aria-selected="{{item===group}}"
+        class="category {{item===group ? 'on' : ''}}">{{item}}</view>
+    </scroll-view>
+  </view>
+  <block wx:if="{{!input && !group}}">
+    <view class="lead" bindtap="onOpen" aria-role="button" data-id="verify" hover-class="pressed">
+      <image class="book" src="./book.svg" mode="aspectFit" aria-hidden="{{true}}" />
+      <view class="eyebrow">当班提醒</view>
+      <view class="lead-title">提交后断网怎么办？</view>
+      <view class="read">核对原提交<image src="/assets/icons/ui-arrow-white.svg" /></view>
+    </view>
+    <view class="section-title row">
+      <view class="h3">{{roleLabel}}常用</view>
+      <view class="tiny muted">按当前权限显示</view>
+    </view>
+    <view class="panel">
+      <view class="question row" wx:for="{{recommended}}" wx:key="id" data-id="{{item.id}}" bindtap="onOpen" hover-class="pressed" aria-role="button">
+        <image class="tool-icon" src="../dashboard/tools/{{item.icon}}.svg" />
+        <view class="flex-1">{{item.title}}</view>
+        <image class="chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+      </view>
+    </view>
+  </block>
+  <view wx:if="{{input || group || list.length}}" class="section-title row">
+    <view class="h3">{{input ? '搜索结果' : group || '更多问题'}}</view>
+    <view class="tiny muted">{{list.length}} 条</view>
+  </view>
+  <view wx:if="{{list.length}}" class="panel">
+    <view class="question row" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="onOpen" hover-class="pressed" aria-role="button">
+      <view class="flex-1">
+        <view class="context">{{item.group}} · {{item.label}}</view>
+        <view>{{item.title}}</view>
+      </view>
+      <image class="chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+    </view>
+  </view>
+  <view wx:elif="{{input || group}}" class="nothing">
+    <image src="../dashboard/tools/guide.svg" />
+    <view class="h3">没找到匹配的问题</view>
+    <view class="small muted">试试“断网”或“权限”这样的短词</view>
+    <button class="btn btn-line" bindtap="onAll">查看全部问题</button>
+  </view>
+</view>
+<block wx:if="{{entry}}">
+  <view class="shade" bindtap="onClose" catchtouchmove="keepOpen"></view>
+  <view class="sheet">
+    <view class="sheet-top row">
+      <image class="sheet-icon" src="../dashboard/tools/{{entry.icon}}.svg" />
+      <view class="flex-1">{{entry.group}} · {{entry.label}}</view>
+      <view class="close" bindtap="onClose" aria-role="button" aria-label="关闭指南"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <scroll-view class="steps" scroll-y="{{true}}" show-scrollbar="{{false}}">
+      <view class="h2 sheet-title">{{entry.title}}</view>
+      <view wx:for="{{entry.steps}}" wx:key="*this" class="step">
+        <view class="num">{{index+1}}</view>
+        <view class="flex-1">{{item}}</view>
+      </view>
+      <view class="note">{{entry.note}}</view>
+    </scroll-view>
+    <view class="foot"><button class="btn btn-block btn-primary" bindtap="onAction">打开{{entry.label}}</button></view>
+  </view>
+</block>
+</theme-shell>

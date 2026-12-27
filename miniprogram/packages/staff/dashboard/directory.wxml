@@ -1,0 +1,23 @@
+<template name="verify-work">
+  <view wx:for="{{urgent}}" wx:key="key" class="verify-entry" data-key="{{item.key}}" bindtap="onVerify" aria-role="button">
+    <image class="verify-icon" src="/packages/staff/dashboard/tools/{{item.tool}}.svg" />
+    <view class="flex-1"><view class="h3">{{item.text}}</view><view class="tiny">尚未收到回执，请勿重复操作</view></view>
+    <view class="verify-action">去核对</view>
+  </view>
+</template>
+
+<template name="tool-directory">
+  <view wx:for="{{groups}}" wx:key="title" class="tool-group">
+    <view class="more-title">{{item.title}}</view>
+    <view class="tool-grid">
+      <view wx:for="{{item.items}}" wx:for-item="entry" wx:key="key" class="tool" aria-role="button"
+        hover-class="tool-press" bindtap="onChooseTool" data-key="{{entry.key}}">
+        <view class="tool-icon">
+          <image class="tool-img" src="/packages/staff/dashboard/tools/{{entry.key}}.svg" />
+          <text class="tool-badge" wx:if="{{badges[entry.key]}}">{{badges[entry.key]}}</text>
+        </view>
+        <text class="tool-name">{{entry.text}}</text>
+      </view>
+    </view>
+  </view>
+</template>
