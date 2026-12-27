@@ -10,6 +10,7 @@ const { snapshot, save } = require('../../utils/shop-snapshot');
 const channel = require('../../utils/channel');
 const { ROUTES } = require('../../utils/router');
 const { windowFor, resultPatch } = require('../../utils/shop-page');
+const { render } = require('../../utils/shop-render');
 const { EMPTY_FILTERS, brandTiles, applyBrandTile, toQuery, tagsFor, removeTag } = require('../../utils/shop-filter');
 
 // 门店未设置海报时，展示当前列表的实拍设备。首排之后取图，减少首屏重复。
@@ -22,20 +23,36 @@ function highlights(units) {
     }));
 }
 
+function featured(data, list, blocks) {
+  const spotlight = blocks.length || data.filtered || data.scoped ? [] : highlights(list.slice(0, 20));
+  return { spotlight, spotlightIndex: Math.min(data.spotlightIndex, Math.max(spotlight.length - 1, 0)) };
+}
+
+// 首次只挂载当前和相邻两张，循环播放时保留已挂载的图片，避免反复请求相同签名地址。
+function slides(data, homeBlocks, homeSlide) {
+  const n = homeBlocks.length;
+  const posterReady = n <= 3 ? [] : homeBlocks.map((item, i) => {
+    if (i === homeSlide || (i + 1) % n === homeSlide || i === (homeSlide + 1) % n) return true;
+    const old = data.homeBlocks[i];
+    return !!data.posterReady[i] && old?.id === item.id && old.imageUrl === item.imageUrl;
+  });
+  return { homeBlocks, homeSlide, posterReady };
+}
+
 createPage({
   ...selection.methods,...posters.methods,
   data: {
     ...selection.defaults,
     titleTop: 44, titleHeight: 46, titleRight: 108, titleBottom: 90, homeSize: 'full', searchHeight: 106, inlineSearch: false,
-    homeBlocks: [], homeSlide: 0, readingBanner:null, posterExpanded:false,
+    homeBlocks: [], homeSlide: 0, posterReady: [], readingBanner:null, posterExpanded:false,
     spotlight: [], spotlightIndex: 0, tilePage: 0, tilePages: brandTiles(brandAssetsBaseUrl),
-    brandImagesReady: {}, filters: EMPTY_FILTERS, tags: [], filterRaised: false, filtered: false,
+    brandImagesReady: {}, moreBrands: false, filters: EMPTY_FILTERS, tags: [], filterRaised: false, filtered: false,
     list: [], page: 1, total: null, hasMore: false, loading: true, error: '', filterVisible: false
   },
   onLoad() {
-    selection.attach(this);
-    this._context = channel.getHeaderValue();
-    this.setData({ ...titleLayout(), homeBlocks: this._context ? [] : posters.current(snapshot('banners')) });
+    this._context = selection.attach(this).shareId;
+    const blocks = this._context ? [] : posters.current(snapshot('banners'));
+    render(this, { ...titleLayout(), ...slides(this.data, blocks, 0) });
     const invalidate = () => {
       this._dirty = true;
       save('banners', null);
@@ -56,19 +73,18 @@ createPage({
   },
   onResize() {
     const next = titleLayout();
-    this.setData({ ...next, posterExpanded: next.homeSize === 'short' && this.data.posterExpanded });
+    render(this, { ...next, posterExpanded: next.homeSize === 'short' && this.data.posterExpanded });
   },
   onShow() {
     live.show(this);
-    selection.sync(this);
+    const source = selection.sync(this).shareId;
     this._visible = true;
-    const source = channel.getHeaderValue();
     if (source !== this._context) {
       this._context = source;
       clearTimeout(this._expiry);
       this.onCloseBanner();
       this.selectComponent('#filter')?.close();
-      this.setData({ filters: EMPTY_FILTERS, tags: [], homeBlocks: [], homeSlide: 0, spotlight: [], list: [], total: null });
+      this.setData({ filters: EMPTY_FILTERS, tags: [], homeBlocks: [], homeSlide: 0, posterReady: [], spotlight: [], list: [], total: null });
       return this.refresh();
     }
     if (this.data.homeBlocks.length) this.refreshBanners(this.data.homeBlocks);
@@ -84,6 +100,7 @@ createPage({
   },
   onUnload() {
     clearTimeout(this._expiry);
+    clearTimeout(this._brandTimer);
     this._visible=false;
     live.hide(this);
     selection.detach(this);
@@ -96,25 +113,27 @@ createPage({
   refresh(keepPosition = false) {
     this._dirty = false;
     this._returning = false;
-    this.setData({ scoped: !!channel.getHeaderValue() });
     return this.loadUnits(true, keepPosition === true);
   },
   onReachBottom() { if (this.data.hasMore && !this.data.error && !this.data.filterVisible) this.loadUnits(false); },
-  applyBanners(blocks,now) {
+  applyBanners(blocks,now,patch) {
     this._posterClock=Number.isFinite(now)?now-Date.now():0;
     const source=Array.isArray(blocks)?blocks:[];
     // 定时海报只在当前联网会话内展示，避免下次启动先看到过期内容。
+    this.refreshBanners(source,patch);
     save('banners',source.filter(item=>!item.startAt && !item.endAt));
-    this.refreshBanners(source);
   },
-  refreshBanners(rows) {
+  refreshBanners(rows, patch = {}) {
     const now=Date.now()+(this._posterClock || 0);
     const homeBlocks=posters.current(rows,now);
     const {homeSlide,homeBlocks:old,readingBanner}=this.data;
     const index=homeBlocks.findIndex(b=>b.id===old[homeSlide]?.id);
     if (readingBanner && !homeBlocks.some(b=>b.id===readingBanner.id && b.body===readingBanner.body && b.title===readingBanner.title && b.keyword===readingBanner.keyword))
       this.onCloseBanner();
-    this.setData({homeBlocks,homeSlide:index>=0?index:Math.min(homeSlide,Math.max(homeBlocks.length-1,0))});
+    // 商品与海报同次更新。门店海报生效时不挂载速览图，到期再由当前列表生成。
+    const current = index >= 0 ? index : Math.min(homeSlide, Math.max(homeBlocks.length - 1, 0));
+    render(this, { ...patch, ...featured(this.data, patch.list || this.data.list, homeBlocks),
+      ...slides(this.data, homeBlocks, current) });
     clearTimeout(this._expiry);
     const end=Math.min(...homeBlocks.filter(b=>b.endAt).map(b=>Date.parse(b.endAt+':00+08:00')));
     if (Number.isFinite(end) && this._visible && !this._context)
@@ -126,7 +145,10 @@ createPage({
     this.refreshBanners(this.data.homeBlocks);
     return false;
   },
-  onHomeSlide(e) { this.setData({homeSlide:e.detail.current}); },
+  onHomeSlide(e) {
+    const index = e.detail.current;
+    if (this.data.homeBlocks[index]) render(this, slides(this.data, this.data.homeBlocks, index));
+  },
   onExpandPosters() { this.setData({posterExpanded:!this.data.posterExpanded}); },
   onSpotlight(e) { this.setData({ spotlightIndex: e.detail.current }); },
   async onBannerError(e) {
@@ -144,55 +166,71 @@ createPage({
     }
     if (current()) this.applyBanners(this.data.homeBlocks.filter(b=>b.id!==id),Date.now()+(this._posterClock || 0));
   },
-  async loadUnits(reset, keepPosition = false) {
+  async loadUnits(reset, keepPosition = false, filters = this.data.filters) {
     if (this.data.loading && !reset) return;
     const oldStamp = this._watch?.stamp;
     live.stop(this);
     const revision = this._units = (this._units || 0) + 1;
-    const includeHome = reset && !channel.getHeaderValue();
-    const query = toQuery(this.data.filters);
+    const favoriteRevision = this._favoriteRevision;
+    const source = channel.getHeaderValue();
+    const includeHome = reset && !source;
+    const query = toQuery(filters);
     this._peer = this.data.user?.role === 'peer';
-    const filterKey = JSON.stringify([this.data.user?.id, this.data.user?.role, channel.getHeaderValue(), query]);
+    const filterKey = JSON.stringify([this.data.user?.id, this.data.user?.role, source, query]);
     const filtered = Object.keys(query).length > 0;
     const changed = filterKey !== this._filterKey;
     this._filterKey = filterKey;
     const window = windowFor(this.data.page, reset, !changed && keepPosition);
-    this.setData({ loading: true, error: '', filtered, tags: tagsFor(this.data.filters), ...(changed ? { list: [], total: null, spotlight: [] } : {}) });
+    render(this, { loading: true, error: '', scoped: !!source, filters, filtered, tags: tagsFor(filters),
+      ...(changed ? { list: [], total: null, spotlight: [] } : {}) });
     try {
       const r = await api.shop.units({ view: 'cards', ...query, ...window, ...(includeHome ? { includeHome: true } : {}) });
-      if (revision !== this._units) return;
-      if (!reset && oldStamp && oldStamp !== r.stamp) return this.refresh(true);
+      if (revision !== this._units || source !== channel.getHeaderValue()) return;
+      // 在途读取可能早于收藏确认。只复核新列表，不重发收藏操作。
+      if (favoriteRevision !== this._favoriteRevision || (!reset && oldStamp && oldStamp !== r.stamp)) {
+        if (!this._shopHidden) return this.refresh(true);
+        return;
+      }
       live.watch(this, r.stamp, () => this.refresh(true));
       if (this.data.filterVisible && oldStamp !== r.stamp) this.selectComponent('#filter')?.onRefreshStock();
-      const patch = resultPatch(this.data.list, r, window, reset);
-      const spotlight = reset && !filtered && !this.data.scoped ? highlights(patch.list.slice(0, 20)) : [];
-      this.setData({
-        ...patch, favoriteCount: r.favoriteCount || 0,
-        ...(reset ? { spotlight, spotlightIndex: Math.min(this.data.spotlightIndex, Math.max(spotlight.length - 1, 0)) } : {})
-      });
-      if (includeHome) {
+      const patch = { ...resultPatch(this.data.list, r, window, reset), favoriteCount: r.favoriteCount || 0, loading: false };
+      if (includeHome && r.blocks) return this.applyBanners(r.blocks, r.homeNow, patch);
+      render(this, { ...patch, ...(reset ? featured(this.data, patch.list, this.data.homeBlocks) : {}) });
+      if (includeHome && !this._shopHidden) {
+        const active = () => revision === this._units && !this._shopHidden && !channel.getHeaderValue();
         try {
-          const response=r.blocks ? r : await api.shop.home({ blocksOnly:true });
-          if (revision === this._units) this.applyBanners(response.blocks,response.homeNow);
-        } catch (_) { if (revision === this._units) this.applyBanners([]); }
+          const response = await api.shop.home({ blocksOnly:true });
+          if (active()) this.applyBanners(response.blocks,response.homeNow);
+        } catch (_) { if (active()) this.applyBanners([]); }
       }
     } catch (e) {
-      if (revision === this._units) this.setData({ error: e.message || '暂时无法查看现货',
+      if (revision === this._units) this.setData({ loading: false, error: e.message || '暂时无法查看现货',
         ...(reset ? { list: [], total: null, hasMore: false, spotlight: [] } : {}) });
-    } finally { if (revision === this._units) this.setData({ loading: false }); }
+    }
   },
   onBrandTap(e) {
     return this.setFilters(applyBrandTile(this.data.filters, e.currentTarget.dataset.key));
   },
   onBrandImageLoad(e) {
     const key = e.currentTarget.dataset.key;
-    this.setData({ brandImagesReady: { ...this.data.brandImagesReady, [key]: true } });
+    if (this.data.brandImagesReady[key]) return;
+    if (!this._readyBrands) this._readyBrands = { ...this.data.brandImagesReady };
+    this._readyBrands[key] = true;
+    if (this._brandTimer != null) return;
+    // 多张图从缓存同时命中时，同一帧只移除一轮占位图。
+    this._brandTimer = setTimeout(() => {
+      this._brandTimer = null;
+      this.setData({ brandImagesReady: this._readyBrands });
+      this._readyBrands = null;
+    }, 16);
   },
-  onTilePage(e) { this.setData({ tilePage: e.detail.current }); },
-  onTileDot(e) { this.setData({ tilePage: Number(e.currentTarget.dataset.index) }); },
+  onTilePage(e) {
+    const tilePage = e.detail.current;
+    render(this, { tilePage, moreBrands: this.data.moreBrands || tilePage > 0 });
+  },
+  onTileDot(e) { this.onTilePage({ detail: { current: Number(e.currentTarget.dataset.index) } }); },
   setFilters(filters) {
-    this.setData({ filters });
-    const load = this.loadUnits(true);
+    const load = this.loadUnits(true, false, filters);
     const focus = () => {
       if (this._visible && !this.data.filterVisible) wx.pageScrollTo({
         selector: '#filter-anchor',

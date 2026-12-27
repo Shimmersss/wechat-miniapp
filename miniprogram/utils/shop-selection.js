@@ -4,19 +4,22 @@ const channel = require('./channel');
 const auth = require('./auth');
 const events = require('./events');
 const theme = require('./theme');
+const { render } = require('./shop-render');
 const { ROUTES } = require('./router');
 
 const LIMIT = 3;
 let scope = '';
 let tray = [];
-const pending = new Set();
+const pending = new Map();
 
-function identity() {
+// 一次生命周期内同步读取一次身份和渠道，不跨事件缓存。
+function context() {
   const user = auth.getCachedUser();
-  return [user?.id || '', user?.role || '', channel.getHeaderValue()].join('|');
+  const shareId = channel.getHeaderValue();
+  return { key: [user?.id || '', user?.role || '', shareId].join('|'), shareId };
 }
-function current() {
-  const next = identity();
+function identity() { return context().key; }
+function current(next = identity()) {
   if (scope !== next) {
     // 访客首次用微信收藏时保留本次已选的普通零售商品，换账号、同行或进入分享均清空。
     const preserveGuest = scope === '||' && /^[^|]+\|(customer|agent)\|$/.test(next);
@@ -95,11 +98,12 @@ function updateTray(list) {
   setTray(next);
 }
 
-function sync(page) {
-  const compareRows = current();
+function sync(page, state = context()) {
+  const compareRows = current(state.key);
   const comparing = {};
   for (const item of compareRows) comparing[item.id] = true;
-  page.setData({ comparing, compareRows, scoped: !!channel.getHeaderValue(), shopDark: theme.get() === 'dark' });
+  render(page, { comparing, compareRows, scoped: !!state.shareId, shopDark: theme.get() === 'dark' });
+  return state;
 }
 
 function walk(page, fn) {
@@ -118,28 +122,30 @@ function findUnit(page, e) {
 
 function attach(page, keys = ['list']) {
   page._shopKeys = keys;
-  page._shopIdentity = identity();
+  const state = context();
+  page._shopIdentity = state.key;
   page._selectionListeners = [
     events.on('shop:compare', () => sync(page)),
     events.on('auth:changed', () => {
-      const next = identity();
-      if (page._shopIdentity === next) return;
-      page._shopIdentity = next;
-      sync(page);
-      page.setData({ favoriteCount: 0 });
+      const next = context();
+      if (page._shopIdentity === next.key) return;
+      page._shopIdentity = next.key;
+      sync(page, next);
+      render(page, { favoriteCount: 0 });
       page.onShopIdentityChanged?.();
     }),
     events.on('shop:favorite', change => {
       if (identity() !== change.scope || page.data.scoped) return;
+      page._favoriteRevision = (page._favoriteRevision || 0) + 1;
       const update = { favoriteCount: change.favoriteCount };
       walk(page, (item, key) => {
         if (item.id === change.unitId) update[key + '.favorite'] = change.active;
       });
-      page.setData(update);
+      render(page, update);
       page.onFavoriteChanged?.(change);
     })
   ];
-  sync(page);
+  return sync(page, state);
 }
 function detach(page) {
   page._selectionListeners?.forEach(off => off());
@@ -149,27 +155,30 @@ function detach(page) {
 async function favorite(page, item) {
   if (!item || channel.getHeaderValue() || item.priceType === 'agent' || (item.unavailable && !item.favorite)) return;
   const active = !item.favorite;
-  if (pending.has(item.id)) return;
-  pending.add(item.id);
+  const operation = { scope: identity() };
+  if (pending.get(item.id)?.scope === operation.scope) return;
+  pending.set(item.id, operation);
+  const currentWrite = () => pending.get(item.id) === operation && operation.scope === identity();
   try {
     const before = auth.getCachedUser();
     await auth.ensureWechatSession();
+    if (pending.get(item.id) !== operation) return;
     const user = auth.getCachedUser();
     if (channel.getHeaderValue() || !user || !page._selectionListeners ||
         (before && (before.id !== user.id || before.role !== user.role)) || (!before && user.role === 'peer')) {
       if (page._selectionListeners) page.$toast('身份已更新，请重新核对商品');
       return;
     }
-    const requestScope = identity();
+    operation.scope = identity();
     const result = await api.shop.setFavorite(item.id, active);
-    if (identity() !== requestScope) return;
-    events.emit('shop:favorite', { ...result, scope: requestScope });
+    if (!currentWrite()) return;
+    events.emit('shop:favorite', { ...result, scope: operation.scope });
     if (page._selectionListeners && !page._shopHidden) page.$toast(result.active ? '已加入收藏' : '已取消收藏');
   } catch (error) {
-    if (!page._selectionListeners || page._shopHidden) return;
+    if (!page._selectionListeners || page._shopHidden || !currentWrite()) return;
     page.$toast(error.message || '收藏未同步，请重试');
     if (error.code === 404) page.onSelectionUnavailable?.();
-  } finally { pending.delete(item.id); }
+  } finally { if (pending.get(item.id) === operation) pending.delete(item.id); }
 }
 
 const methods = {

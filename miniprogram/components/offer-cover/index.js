@@ -11,7 +11,8 @@ Component({
     'unitId, src, kind'(id, src, kind) {
       this.version = (this.version || 0) + 1;
       this.attempted = false;
-      this.setData({ replacement: '', state: !src && kind === 'photo' ? 'failed' : '' });
+      const state = !src && kind === 'photo' ? 'failed' : '';
+      if (this.data.replacement || this.data.state !== state) this.setData({ replacement: '', state });
     }
   },
   lifetimes: {

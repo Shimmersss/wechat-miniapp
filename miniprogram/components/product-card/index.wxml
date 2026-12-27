@@ -1,3 +1,10 @@
+<wxs module="label" src="./labels.wxs" />
+<template name="card-spec">
+  <view wx:if="{{spec || batteryLabel}}" class="spec">
+    <text class="spec-text">{{spec}}</text>
+    <view wx:if="{{batteryLabel}}" class="battery"><image class="battery-icon" src="/assets/icons/ui-battery{{dark ? '-light' : ''}}.svg" />{{batteryLabel}}</view>
+  </view>
+</template>
 <view class="product" role="button" hover-class="pressed" bindtap="onTap">
   <view class="media">
     <offer-cover class="cover" unit-id="{{unit.id}}" src="{{unit.thumbUrl || unit.posterUrl || unit.cover || ''}}" kind="{{unit.mediaKind || ''}}" />
@@ -9,10 +16,7 @@
   </view>
   <view class="content">
     <view class="name">{{unit.name}}</view>
-    <view wx:if="{{spec || batteryLabel}}" class="spec">
-      <text class="spec-text">{{spec}}</text>
-      <view wx:if="{{batteryLabel}}" class="battery"><image class="battery-icon" src="/assets/icons/ui-battery{{dark ? '-light' : ''}}.svg" />{{batteryLabel}}</view>
-    </view>
+    <template is="card-spec" data="{{spec:label.spec(unit.ram,unit.storage,unit.color),batteryLabel:label.battery(unit.battery),dark}}" />
     <view class="foot">
       <price-tag value="{{unit.price}}" size="{{unit.price >= 100000 ? 'sm' : 'md'}}" />
       <text wx:if="{{unit.priceType === 'wholesale' && !actions}}" class="price-note">同行价</text>

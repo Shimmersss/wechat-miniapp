@@ -4,6 +4,7 @@ const { ROUTES } = require('../../../utils/router');
 const live = require('../../../utils/shop-live');
 const selection = require('../../../utils/shop-selection');
 const { windowFor, resultPatch } = require('../../../utils/shop-page');
+const { render } = require('../../../utils/shop-render');
 const { storeTime, money } = require('../../../utils/format');
 const { display } = require('../../../utils/product-info');
 const { confirmSensitive } = require('../../../utils/confirm');
@@ -55,18 +56,21 @@ createPage({
   onPullDownRefresh() { return this.load(true).finally(() => wx.stopPullDownRefresh()); },
   onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.error) return this.load(false); },
   onShopIdentityChanged() {
-    if (this.establishing && this.data.user) return;
+    if (this.establishing && this.data.user) {
+      this.establishing = false;
+      return;
+    }
     clearTimeout(this.typing);
+    this._listStamp = null;
     this.revision++;
     live.stop(this);
     this.setData({ ...fresh });
     if (!this.data.user) this.setData({ error: '登录状态已变化，请重新获取收藏' });
     else if (!this._shopHidden) this.load(true);
   },
-  onFavoriteChanged({ unitId, active, favoriteCount }) {
+  onFavoriteChanged({ unitId, active }) {
     if (this._shopHidden) return;
     if (!active) this.setData({ list: this.data.list.filter(unit => unit.id !== unitId) });
-    this.setData({ favoriteCount });
     return this.load(true, true);
   },
   onRetry() { return this.load(!this.data.list.length || this.retryReset, true); },
@@ -74,7 +78,7 @@ createPage({
     clearTimeout(this.typing);
     live.stop(this);
     this.revision++;
-    this.setData({ input: e.detail.value, loading: true, error: '', list: [], total: 0, counts: {}, hasMore: false });
+    render(this, { input: e.detail.value, loading: true, error: '', list: [], total: 0, counts: {}, hasMore: false });
     this.typing = setTimeout(() => this.onSearch(), 320);
   },
   onSearch() { return this.update({}); },
@@ -91,14 +95,14 @@ createPage({
     return this.update({ sort });
   },
   update(patch) {
-    this.setData({ ...patch, list: [], total: 0, hasMore: false });
+    render(this, { ...patch, list: [], total: 0, hasMore: false });
     wx.pageScrollTo({ scrollTop: 0, duration: 0 });
     return this.load(true);
   },
   async load(reset, keep = false) {
     clearTimeout(this.typing);
     const revision = ++this.revision;
-    const lastStamp = this._watch?.stamp;
+    const lastStamp = this._listStamp;
     live.stop(this);
     if (this.data.scoped) {
       this.setData({ ...fresh });
@@ -107,25 +111,23 @@ createPage({
     const { mode, sort, page } = this.data;
     const keyword = this.data.input.trim();
     const range = windowFor(page, reset, keep && keyword === this.data.keyword);
-    this.setData({ loading: true, error: '', keyword });
+    render(this, { loading: true, error: '', keyword });
     try {
       this.establishing = !this.data.user;
       const result = await api.shop.favorites({ ...range, view: 'saved', mode, sort: order[sort].value, keyword });
       if (revision !== this.revision || this.data.scoped) return;
       if (!reset && lastStamp && lastStamp !== result.stamp) return this.load(true, true);
-      this.setData({ ...resultPatch(this.data.list, { ...result, list: result.list.map(present) }, range, reset),
-        counts: result.counts, favoriteCount: result.favoriteCount });
+      this._listStamp = result.stamp;
+      render(this, { ...resultPatch(this.data.list, { ...result, list: result.list.map(present) }, range, reset),
+        counts: result.counts, favoriteCount: result.favoriteCount, loading: false });
       live.watch(this, result.stamp, () => this.load(true, true));
     } catch (error) {
       if (revision !== this.revision) return;
       this.retryReset = reset;
-      this.setData({ error: error.message || '收藏加载失败，请重试',
+      this.setData({ loading: false, error: error.message || '收藏加载失败，请重试',
         ...(reset ? { list: [], hasMore: false, total: 0, counts: {} } : {}) });
     } finally {
-      if (revision === this.revision) {
-        this.establishing = false;
-        this.setData({ loading: false });
-      }
+      if (revision === this.revision) this.establishing = false;
     }
   },
   onUnit(e) {

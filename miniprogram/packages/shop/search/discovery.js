@@ -1,6 +1,7 @@
 const api = require('../../../api/index');
 const config = require('../../../config/index');
 const selection = require('../../../utils/shop-selection');
+const { render } = require('../../../utils/shop-render');
 const { toQuery, PRICE_RANGES, removeTag } = require('../../../utils/shop-filter');
 const saved = require('./saved');
 const { interpret, proposals } = require('./interpret');
@@ -60,15 +61,16 @@ const methods = {
       this.data.user?.id || 'guest',this.data.user?.role || 'guest'].map(encodeURIComponent).join(':');
   },
   readSaved() {
-    this.saved = saved.read(this.savedKey());
-    this.setData({ stored:this.saved.map(({ title, subtitle }) => ({ title, subtitle })), managing:false });
-    this.refreshBookmark();
+    const key = this.savedKey();
+    this.saved = saved.read(key);
+    render(this, { stored:this.saved.map(({ title, subtitle }) => ({ title, subtitle })), managing:false, ...this.bookmark(key) });
   },
-  refreshBookmark() {
-    const { input, filters, names } = this.data;
-    const item = this.savedKey() ? saved.condition(input.trim(),filters,names) : null;
+  bookmark(key) {
+    const { input, filters, names, tags } = this.data;
+    if (!input.trim() && !tags.length) return { canBookmark:false, bookmarked:false };
+    const item = (key ?? this.savedKey()) ? saved.condition(input.trim(),filters,names) : null;
     const checked = !!item && this.saved.some(row => saved.signature(row) === saved.signature(item));
-    this.setData({ canBookmark: !!item, bookmarked: checked });
+    return { canBookmark: !!item, bookmarked: checked };
   },
   toggleSaved(item, remove = false) {
     const key = this.savedKey();
@@ -103,25 +105,25 @@ const methods = {
     this.setData({ input:row.keyword, names:row.names });
     return this.setFilters(row.filters);
   },
-  resetIdeas() {
+  resetIdeas(patch = {}) {
     this.restoreQuery = null;
     this.suggestions = [];
-    this.setData({ ...empty, restoreText:'', managing:false });
+    render(this, { ...empty, restoreText:'', managing:false, ...patch });
   },
 
-  async discover(revision) {
+  async discover(revision, pendingBudgets) {
     const { keyword, filters, tags, total } = this.data;
     const alive = () => current(this,revision);
     if (!alive()) return;
     const home = !keyword && !tags.length;
-    if ((!home && total) || (home && !total)) return this.setData(empty);
+    if ((!home && total) || (home && !total)) return render(this, empty);
     const idea = keyword ? interpret(keyword,filters) : null;
-    if (!home && !idea && !tags.length) return this.setData(empty);
-    this.setData({ discovering:true });
+    if (!home && !idea && !tags.length) return render(this, empty);
+    if (!home) this.setData({ discovering:true });
     try {
       if (home) {
-        const facts = await api.shop.facets({});
-        if (alive()) this.setData({ budgets:budgetRows(facts) });
+        const facts = await (pendingBudgets || api.shop.facets({}));
+        if (alive()) render(this, { budgets:facts ? budgetRows(facts) : [] });
         return;
       }
       if (idea) {
@@ -152,8 +154,8 @@ const methods = {
       if (alive()) this.setData({ simpler, ideas:[], samples:[] });
     } catch (_) {
       // 辅助统计失败不改变本次查询的真实结果。
-      if (alive()) this.setData(empty);
-    } finally { if (alive()) this.setData({ discovering:false }); }
+      if (alive()) render(this, empty);
+    } finally { if (alive()) render(this, { discovering:false }); }
   },
   onBudget(e) {
     const entry = this.data.budgets[e.currentTarget.dataset.index];
