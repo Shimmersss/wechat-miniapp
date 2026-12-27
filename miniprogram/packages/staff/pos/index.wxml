@@ -3,7 +3,7 @@
 <theme-shell wx:if="{{!accessBlocked}}">
   <view class="container till {{stage==='pick'?'has-staff-tabbar':''}}">
     <view class="row till-head">
-      <view class="h1">{{order?'收款完成':pending?'核对原单':stage==='pay'?'核对收款':cart.length?'收银单':'新开一单'}}</view>
+      <view class="h1">{{order?'收款完成':pending?'核对原单':stage==='pay'?'核对收款':cart.length?'收银单':referral?'到店选机':'新开一单'}}</view>
       <view class="row-start head-actions">
         <view class="eye" aria-role="button" aria-label="{{privacy?'显示金额':'隐藏金额'}}" bindtap="onPrivacy">
           <image src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/>
@@ -35,7 +35,15 @@
       <button class="btn btn-soft btn-block mt" bindtap="onNew">另开一单</button>
     </view>
     <block wx:elif="{{!pendingIssue}}">
-      <view wx:if="{{referral}}" class="source">{{referral.kind==='order'?'代理订单 · 锁定设备按分享价成交':'已关联顾客意向 · 按当前报价核算'}}</view>
+      <view wx:if="{{referral}}" class="source row-start">
+        <image class="source-icon" src="/assets/account/{{referral.kind==='appointment'?'calendar':referral.kind==='order'?'record':'chat'}}.svg"/>
+        <view class="flex-1">
+          <view class="row gap-sm"><text class="source-kind">{{referral.label}} · {{referral.shortNo}}</text>
+            <text wx:if="{{!privacy && referral.phoneTail}}" class="num">手机尾号 {{referral.phoneTail}}</text>
+          </view>
+          <view class="source-note">{{referral.kind==='order'?'锁定设备按分享价成交':!cart.length?'扫码或从库存选机，顾客资料已带入':referral.pickAtCounter?'已关联到店选机，成交后自动结束跟进':'已关联意向设备，按当前报价核算'}}</view>
+        </view>
+      </view>
       <view wx:if="{{scanReport && stage==='pick'}}" class="till-note">
         <view class="row">
           <view class="flex-1" bindtap="onReport" aria-role="button">加入 {{scanReport.added}} 台，{{scanReport.rejected.length}} 项未加入

@@ -7,13 +7,17 @@ const sources = { natural: '自然访问', customer: '顾客分享', peer: '同�
 const actions = { contacted: '标记已联系', confirmed: '确认预约', completed: '标记已到店', closed: '结束跟进', cancelled: '取消记录' };
 const roles = internal => internal ? { requireStaff: true, permission: PERM.CONSULT_MANAGE } : {};
 
+function slotText(value) {
+  return String(value || '').replace(/^(上午|下午|晚间)（门店确认）$/, '$1');
+}
+
 function display(row, internal) {
   const order = row.agentOrder;
   const booked = row.kind === 'appointment';
   const title = row.unit?.name || (booked ? '到店预约' : '门店咨询');
   const icon = booked ? 'calendar' : order ? 'record' : 'chat';
   const specs = row.unit ? [row.unit.storage, row.unit.ram && '运行内存 ' + row.unit.ram, row.unit.color].filter(Boolean).join(' · ') : '';
-  const slot = String(row.timeSlot || '').replace(/^(上午|下午|晚间)（门店确认）$/, '$1');
+  const slot = slotText(row.timeSlot);
   const status = row.saleRecorded || order?.status === 'sold' ? 'sold' : row.status;
   const label = status === 'sold' ? '已成交' : status === 'new' && booked ? '待确认预约'
     : status === 'new' && !internal ? '等待门店联系' : LABELS[status] || '请查看进度';
@@ -83,4 +87,4 @@ function lifecycle(internal) {
     top() { if (this.__visible) wx.pageScrollTo({ scrollTop: 0, duration: 0 }); }
   };
 }
-module.exports = { display, lifecycle, actions };
+module.exports = { display, lifecycle, actions, slotText };

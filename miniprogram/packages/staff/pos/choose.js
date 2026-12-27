@@ -3,6 +3,9 @@ const {readTicket}=require('../sales/ticket-code');
 const {scan}=require('../../../utils/scan');
 const {ROUTES}=require('../../../utils/router');
 const {line,revalidate,codesFrom,merge}=require('./cart');
+const {shortNo}=require('../../../utils/agent-order');
+const {KIND_LABELS}=require('../../../constants/customer-requests');
+const {slotText}=require('../../../utils/customer-request');
 
 const choose={
   onPick() {
@@ -11,19 +14,24 @@ const choose={
   },
   inventoryExclusions() {return this.data.cart.map(unit=>unit.id);},
   async loadReferral(id) {
-    if (!this.idle()) return;
+    if (!this.idle() || this.data.referral || this.data.cart.length) return;
     this.setData({loading:true,error:'',referralFailed:''});
     try {
       const referral=await api.customerRequest.detail(id);
       if (!this.active()) return;
-      if (!referral.canStartSale || !referral.unitId) throw new Error('意向暂时不能开单，请回顾客跟进核对');
+      if (referral.id!==id || !referral.canStartSale || !(referral.unitId || referral.pickAtCounter))
+        throw new Error('意向暂时不能开单，请回顾客跟进核对');
       const agent=referral.kind==='order';
-      const unit=await api.sales.lookup(referral.unitId,agent?id:undefined);
+      const unit=referral.unitId?await api.sales.lookup(referral.unitId,agent?id:undefined):null;
       if (!this.active()) return;
-      const item=line(unit,agent?{channel:'agent'}:{});
-      this.setData({customerRequestId:id,referral:{kind:referral.kind,unitId:unit.id},
-        customer:referral.name||'',phone:referral.phone||'',cart:[item]});
-      await this.requote();
+      if (unit && unit.id!==referral.unitId) throw new Error('意向设备不一致，请返回重新核对');
+      const source={kind:referral.kind,unitId:unit?.id||'',pickAtCounter:!unit,label:KIND_LABELS[referral.kind],
+        appointment:referral.date?[referral.date,slotText(referral.timeSlot)].join(' · '):'',
+        message:!unit && referral.content?referral.content.trim():'',
+        shortNo:shortNo(id),phoneTail:referral.phone?.slice(-4)||''};
+      this.setData({customerRequestId:id,referral:source,customer:referral.name||'',phone:referral.phone||'',
+        cart:unit?[line(unit,agent?{channel:'agent'}:{})]:[]});
+      if (unit) await this.requote();
     } catch (e) {
       if (this.active()) this.setData({error:e.message,referralFailed:id});
     } finally {if (this.active()) this.setData({loading:false});}
@@ -96,7 +104,7 @@ const choose={
   async receive(rows) {
     const {cart,added,rejected}=merge(this.data.cart,rows);
     this.onClearFilter();
-    this.setData({cart,code:'',panel:'',manualError:'',scanReport:rejected.length?{added,rejected}:null,
+    this.setData({cart,code:'',panel:'',messageOpen:false,manualError:'',scanReport:rejected.length?{added,rejected}:null,
       expandedReport:false});
     if (this.__visible) this.jumpToTop();
     if (added) {
@@ -110,7 +118,7 @@ const choose={
     const {id}=e.currentTarget.dataset;
     if (!this.idle() || id===this.data.referral?.unitId) return;
     const cart=this.data.cart.filter(u=>u.id!==id);
-    if (!cart.length) return this.reset();
+    if (!cart.length && !this.data.referral) return this.reset();
     this.onClearFilter();
     this.setData({cart,panel:'',edit:null,warning:'',scanReport:null});
     return this.requote();

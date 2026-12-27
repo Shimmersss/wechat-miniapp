@@ -177,6 +177,96 @@ module.exports=async(t,{app,call,owner,session,post,record,add,manager,boss,fixt
     assert.equal(q.data.recent[0].orderId,paidId);
   });
 
+  await t.test('未选设备的自然预约从跟进到收银，空单换机不丢原顾客，不能取回挂单覆盖关联',async test=>{
+    const buyer=await session();
+    const options=await call('GET','/shop/contact-options');
+    const lead=await post('/shop/appointments',{requestKey:randomUUID(),phone:fixturePhone,name:'到店顾客',content:'想看看低延迟耳机',
+      date:options.minDate,timeSlot:options.timeSlots[0]},buyer);
+    const path='/customer-requests/'+lead.id;
+    assert.equal((await call('GET',path,{},seller.token)).canStartSale,false);
+    const follow=await openPage(test,{app,call,token:seller.token,query:{id:lead.id},route:'packages/staff/consults/detail'});
+    const detail=follow.page;
+    assert.ok(detail.data.detail.canStartSale && detail.data.detail.pickAtCounter);
+    await confirm(follow,()=>detail.onChange(tap({value:'confirmed'})));
+    assert.equal(detail.data.detail.status,'confirmed');
+    assert.equal(detail.data.primary.label,'仅登记到店');
+    const cancelled=await confirm(follow,()=>detail.onChange(tap({value:'completed'})),false);
+    assert.match(cancelled.content,/自动更新/);
+    detail.onSale();
+    const url=new URL(follow.navigation.pop(),'https://example.invalid');
+    assert.equal(url.pathname,'/packages/staff/pos/index');
+    assert.deepEqual(Object.fromEntries(url.searchParams),{customerRequestId:lead.id});
+    const d=await open(test,seller,{query:Object.fromEntries(url.searchParams)});
+    const p=d.page;
+    assert.equal(p.data.cart.length,0);
+    assert.equal(p.data.phone,fixturePhone);
+    assert.equal(p.data.referral?.pickAtCounter,true,p.data.error);
+    p.onMessage();
+    assert.equal(p.data.messageOpen,true);
+    p.onHide();
+    await p.onShow();
+    assert.equal(p.data.messageOpen,false);
+    const [first,second]=await pick(2);
+    await p.addUnits([first.unitId]);
+    await p.onRemove(tap({id:first.unitId}));
+    assert.equal(p.data.total,null);
+    p.onRestore(tap({id:'incompatible'}));
+    assert.equal(p.data.customerRequestId,lead.id);
+    assert.equal(p.data.customer,'到店顾客');
+    await p.addUnits([second.unitId]);
+    assert.equal(p.data.total,195.79,p.data.error);
+    p.onToPay();
+    const modal=await confirm(d,()=>p.onCheckout());
+    assert.match(modal.content,/关联到店预约/);
+    assert.ok(!modal.content.includes(fixturePhone));
+    assert.equal(p.data.order?.amount,195.79,p.data.error);
+    const order=(await record(p.data.order));
+    assert.equal(order.customerRequestId,lead.id);
+    assert.equal(order.items[0].unitId,second.unitId);
+    await detail.reload();
+    assert.equal(detail.data.detail.canStartSale,false);
+    assert.equal(detail.data.detail.salesOrderId,p.data.order.id);
+    const publicRecord=await call('GET','/shop/requests/'+lead.id,{},buyer.token);
+    assert.equal(publicRecord.status,'completed');
+    assert.equal(publicRecord.saleRecorded,true);
+    assert.equal(publicRecord.unit,null);
+    assert.doesNotMatch(JSON.stringify(publicRecord),/pickAtCounter|canStartSale|salesOrderId/);
+  });
+
+  await t.test('两名销售用不同设备承接同一条咨询，只能成交一次。取消、分享、锁定价和未核对开单不可绕过',async()=>{
+    const buyer=await session();
+    const consult=(headers)=>call('POST','/shop/consults',{requestKey:randomUUID(),content:'想去店里挑选',
+      phone:fixturePhone},buyer.token,200,headers);
+    const lead=await consult();
+    const [first,second]=await pick(2);
+    const body=(id,item)=>({customerRequestId:id,items:[item],payMethod:'微信'});
+    const before=body(lead.id,first);
+    await post('/sales/checkout',body(lead.id,{...first,channel:'agent'}),seller,400);
+    await write({...before,requestKey:randomUUID(),paymentConfirmed:true},seller,400);
+    const [one,two]=await Promise.all([sign(before,seller), sign(body(lead.id,second),manager)]);
+    const replies=await Promise.all([[one,seller],[two,manager]].map(([payload,user])=>app.inject({
+      method:'POST',url:'/api/v1/sales-orders',headers:{authorization:'Bearer '+user.token},payload
+    })));
+    assert.deepEqual(replies.map(r=>r.statusCode).sort(),[200,409]);
+    const win=replies[0].statusCode===200;
+    const order=await write(win?one:two,win?seller:manager);
+    const remaining=win?second:first;
+    const check=await owner.query(`SELECT s.order_id,u.status FROM sales_attributions s
+      JOIN units u ON u.id=$2 WHERE s.customer_request_id=$1`,[lead.id,remaining.unitId]);
+    assert.deepEqual(check.rows,[{order_id:order.id,status:'in_stock'}]);
+    const cancel=await consult();
+    const ready=await sign(body(cancel.id,remaining),seller);
+    await call('PATCH','/shop/requests/'+cancel.id+'/cancel',
+      {requestKey:randomUUID(),reason:'取消本次咨询',version:cancel.version},buyer.token);
+    await write(ready,seller,409);
+    await owner.query("UPDATE units SET share_flags=share_flags||'{\"showInShop\":true}' WHERE id=$1",[remaining.unitId]);
+    const link=await post('/share/links',{channel:'customer',unitIds:[remaining.unitId]});
+    const shared=await consult({'X-Channel':link.shareId});
+    const staff=await call('GET','/customer-requests/'+shared.id,{view:'work'},seller.token);
+    assert.equal(staff.canStartSale,false);
+    await post('/sales/checkout',body(shared.id,remaining),seller,400);
+  });
+
   await t.test('意向开单保留必选设备，跟进状态改变后旧确认失效，重核后写入唯一归因',async test=>{
     const buyer=await session();
     const unitId=(await add()).id;

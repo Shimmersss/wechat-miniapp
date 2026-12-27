@@ -20,6 +20,8 @@ function description(detail, internal) {
   if (detail.status === 'closed') return '这次跟进已结束。';
   if (detail.hint) return detail.hint;
   if (detail.lockText) return '设备保留至 ' + detail.lockText + '，到期未成交将自动释放。';
+  if (internal && detail.canStartSale && detail.pickAtCounter && (detail.kind !== 'appointment' || detail.status === 'confirmed'))
+    return '顾客未指定设备，到店后可扫码或选库存开单。成交会自动结束跟进。';
   if (detail.kind === 'appointment') {
     if (detail.status === 'completed') return '本次到店预约已完成。';
     if (detail.status === 'confirmed') return '到店时间已确认，请以双方约定为准。';
@@ -45,6 +47,7 @@ function record(row, internal) {
 
 function actionText(value, detail, internal) {
   if (!internal) return detail.kind === 'appointment' ? '取消预约' : detail.kind === 'order' ? '取消订单' : '取消咨询';
+  if (value === 'completed' && detail.canStartSale) return '仅登记到店';
   return value === 'cancelled' && detail.kind === 'appointment' ? '取消预约' : actions[value];
 }
 
@@ -60,6 +63,7 @@ function detailPage(internal) {
     cleanup() {
       this.noteRevision++;
       clearTimeout(this.undoTimer);
+      clearTimeout(this.phoneTimer);
       if (this.__authOk) this.setData({ phoneOpen: false, undo: null, notesLoading: false });
     },
     resetAccount() { this.setData({ ...reset, error: '账号已变化，请重新读取记录', loading: false }); },
@@ -98,7 +102,15 @@ function detailPage(internal) {
       const urls = this.data.detail?.images;
       if (this.__authOk && urls?.length) wx.previewImage({ urls, current: urls[0] });
     },
-    onReveal() { if (this.__authOk) this.setData({ phoneOpen: !this.data.phoneOpen }); },
+    onReveal() {
+      if (!this.__authOk || !this.__visible || !this.data.detail?.phone) return;
+      clearTimeout(this.phoneTimer);
+      const phoneOpen = !this.data.phoneOpen;
+      this.setData({ phoneOpen });
+      if (phoneOpen) this.phoneTimer = setTimeout(() => {
+        if (this.__authOk && this.__visible) this.setData({ phoneOpen: false });
+      }, 30000);
+    },
     onCall() {
       if (internal && this.__authOk && this.__visible && this.data.detail?.phone)
         wx.makePhoneCall({ phoneNumber: this.data.detail.phone });
@@ -162,7 +174,9 @@ function detailPage(internal) {
         this.setData({ saving: true });
         const result = await confirmSensitive({
           title: status === 'confirmed' ? '确认本次预约' : '确认' + actionText(status, detail, internal), needReason: true,
-          content: target + '。' + (release ? '确认后将立即释放保留的设备。' : internal
+          content: target + '。' + (release ? '确认后将立即释放保留的设备。'
+            : internal && detail.canStartSale && ['completed', 'closed'].includes(status)
+              ? '这将结束跟进。若顾客要购买，请取消并从本页开单，成交后会自动更新进度。' : internal
             ? '顾客可查看本次进度更新，跟进备注仅门店可见。' : '取消后会保留这条记录。')
         });
         if (identity !== this.identity || !this.__authOk) return;

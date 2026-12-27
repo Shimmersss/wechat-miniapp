@@ -107,6 +107,6 @@
 </view>
 <view wx:elif="{{internal && detail && !pending && !noteOpen && (primary || detail.canStartSale || detail.salesOrderId)}}" class="footer-bar">
   <button wx:if="{{primary}}" class="btn {{detail.canStartSale ? 'btn-soft' : 'btn-primary'}}" bindtap="onChange" data-value="{{primary.value}}" disabled="{{loading || saving}}">{{primary.label}}</button>
-  <button wx:if="{{detail.canStartSale}}" class="btn btn-primary" bindtap="onSale" disabled="{{loading || saving}}">{{detail.agentOrder ? '按分享价开单' : '按现价开单'}}</button>
+  <button wx:if="{{detail.canStartSale}}" class="btn btn-primary" bindtap="onSale" disabled="{{loading || saving}}">{{detail.agentOrder ? '按分享价开单' : detail.pickAtCounter ? '到店选机开单' : '按现价开单'}}</button>
   <button wx:elif="{{detail.salesOrderId}}" class="btn btn-primary" bindtap="onOrder" disabled="{{loading || saving}}">查看关联销售单</button>
 </view>

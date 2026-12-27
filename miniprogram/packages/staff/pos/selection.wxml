@@ -17,6 +17,15 @@
       <view class="entry-label">输入串码</view><view class="caption">支持批量粘贴</view>
     </view>
   </view>
+  <view wx:if="{{referral.pickAtCounter && (referral.appointment || referral.message)}}" class="till-card visit-summary">
+    <view class="row gap-sm">
+      <view class="name flex-1">{{referral.appointment || '顾客咨询'}}</view>
+      <view class="text-link" wx:if="{{referral.message && !privacy}}" bindtap="onMessage" aria-role="button">{{messageOpen?'收起留言':'查看留言'}}</view>
+    </view>
+    <view wx:if="{{!privacy && messageOpen}}" class="visit-message">{{referral.message}}</view>
+    <view wx:else class="caption">请核对原意向和实际选机，提交前不会占用库存。</view>
+  </view>
+  <block wx:if="{{!referral}}">
   <block wx:if="{{holds.length}}">
     <view class="group-title">待取挂单<text class="count">{{holds.length}}</text></view>
     <view class="till-card">
@@ -48,6 +57,7 @@
     </view>
   </view>
   <view wx:elif="{{recentError}}" class="text-link" bindtap="loadRecent" aria-role="button">最近销售读取失败，点此重试</view>
+  </block>
 </block>
 <block wx:else>
   <view class="quick {{canPick?'':'duo'}}">

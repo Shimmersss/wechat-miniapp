@@ -13,7 +13,7 @@ const {payment}=require('./payment');
 
 const blank=()=>({
   cart:[],quote:null,total:null,payIndex:0,customer:'',phone:'',remark:'',receipts:[],extras:false,
-  customerRequestId:'',referral:null,referralFailed:'',edit:null,panel:'',stage:'pick',showLines:false,
+  customerRequestId:'',referral:null,referralFailed:'',messageOpen:false,edit:null,panel:'',stage:'pick',showLines:false,
   filter:'',matches:null,found:0,priceOptions:[],code:'',scanReport:null,expandedReport:false,manualError:'',error:'',warning:'',pending:null,pendingIssue:'',
   order:null,reconciled:false,quoting:false,loading:false,scanning:false,uploading:false
 });
@@ -54,7 +54,7 @@ createPage({
   onShow() {
     this.setData({holds:holds.summaries(this.actor),dark:theme.get()==='dark'});
     if (this.data.saving || this.readPending()) return;
-    if (!this.data.cart.length && !this.data.loading && !this.data.scanning && !this.data.order) this.loadRecent();
+    if (!this.data.cart.length && !this.data.referral && !this.data.referralFailed && !this.data.loading && !this.data.scanning && !this.data.order) this.loadRecent();
     if (this.data.privacy && this.data.edit) this.onClose();
     if (this.refreshNeeded && this.idle()) {
       this.refreshNeeded=false;
@@ -75,9 +75,13 @@ createPage({
     }
   },
   onRecent(e) {if (!this.data.saving) this.$go(ROUTES.SALES_DETAIL,{id:e.currentTarget.dataset.id});},
+  onMessage() {
+    if (!this.idle() || this.data.privacy || !this.data.referral?.message) return;
+    this.setData({messageOpen:!this.data.messageOpen});
+  },
   onHide() {
     this.viewSeq++;
-    if (this.data.extras) this.setData({extras:false});
+    if (this.data.extras || this.data.messageOpen) this.setData({extras:false,messageOpen:false});
   },
   onUnload() {
     this.viewSeq++;
@@ -100,7 +104,7 @@ createPage({
   onPrivacy() {
     if (this.data.saving || this.data.uploading) return;
     if (this.data.edit) this.onClose();
-    this.setData({extras:false});
+    this.setData({extras:false,messageOpen:false});
     this.togglePrivacy();
   },
   onClose() {
@@ -201,13 +205,13 @@ createPage({
     } finally {if (this.active()) this.setData({saving:false});}
   },
   onRestore(e) {
-    if (!this.idle() || this.data.cart.length || this.readPending()) return;
+    if (!this.idle() || this.data.referral || this.data.cart.length || this.readPending()) return;
     const cart=holds.take(this.actor,e.currentTarget.dataset.id);
     this.reset(cart?{cart}:{error:'这笔挂单已取走，请重新选机'});
     if (cart) return this.onRefresh();
   },
   async onDiscard(e) {
-    if (!this.idle()) return;
+    if (!this.idle() || this.data.referral) return;
     const stamp=this.viewSeq;
     const id=e.currentTarget.dataset.id;
     this.setData({saving:true});

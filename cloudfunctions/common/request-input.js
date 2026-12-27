@@ -59,6 +59,7 @@ function prepare(action, input, params = {}, headers = {}) {
   const d = { ...input },
     p = { ...params };
   if (p.id) p.id = id(p.id);
+  if (action === "staff.get" && d.view !== undefined && d.view !== "work") fail(400, "跟进视图无效");
   if (action === "staff.notes") {
     if (Object.keys(d).some(k => !["page", "pageSize"].includes(k))) fail(400, "分页参数无效");
     d.page = integer(d.page || 1, "页码", 1, 1000000);

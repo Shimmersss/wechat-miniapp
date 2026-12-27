@@ -106,6 +106,7 @@ const payment={
       const result=await confirmSensitive({
         title:changed?'确认成交改价与收款':'确认已经收款',
         content:payload.payMethod+'到账 ¥'+maskMoney(total,false)+'，共 '+cart.length+' 台。'+
+          (this.data.referral?'关联'+this.data.referral.label+' '+this.data.referral.shortNo+'。':'')+
           (changed?review.changeCount+' 台改价，':'')+'确认后记账并扣减库存。请先核实实际到账。',
         needReason:changed,confirmText:'已收款'
       });

@@ -36,7 +36,8 @@ function card(r, u, internal) {
     ...(internal ? { name: r.name, phoneTail: r.phone_tail, source: r.source } : {}),
   };
 }
-function request(r, u, internal) {
+function request(r, u, internal, work = false) {
+  const pickAtCounter = internal && work && r.pick_at_counter === true && !r.unit_id && !r.share_id;
   const state = TRANSITIONS[r.kind]?.[r.status] || [];
   const agent = r.kind === "order" ? r.agent_order : null;
   const unit = unitView(r, u);
@@ -83,15 +84,15 @@ function request(r, u, internal) {
           shareOwnerId: r.share_owner_id,
           shareOwnerName: r.share_owner_name || null,
           actions: state,
+          ...(pickAtCounter && u.permissions.includes('sales:create') ? { pickAtCounter: true } : {}),
           canStartSale:
             ACTIVE.includes(r.status) &&
             !r.sale_order_id &&
-            !!r.unit_id &&
             u.permissions.includes("sales:create") &&
-            (r.kind === "order"
+            (pickAtCounter || (!!r.unit_id && (r.kind === "order"
               ? agent?.lock_status === "locked" &&
                 Date.parse(agent.lock_expires_at) > Date.now()
-              : r.unit_status === "in_stock" && r.unit_ownership === "own"),
+              : r.unit_status === "in_stock" && r.unit_ownership === "own"))),
           ...(u.permissions.some((p) =>
             ["sales:create", "stats:view", "sales:refund"].includes(p),
           )
@@ -135,7 +136,7 @@ function view(action, r, u, d) {
       "order.create",
     ].includes(action)
   )
-    return request(r, u, action.startsWith("staff."));
+    return request(r, u, action.startsWith("staff."), d.view === "work");
   return r;
 }
 module.exports = { view, request };

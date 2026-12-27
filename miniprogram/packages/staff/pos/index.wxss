@@ -12,7 +12,14 @@
 .caption { color:var(--c-muted); font-size:24rpx; line-height:1.5; font-weight:440; }
 .till-note,.source { font-size:26rpx; padding:20rpx 26rpx; margin-bottom:20rpx; border-radius:var(--radius); overflow-wrap:anywhere; }
 .till-note { color:var(--c-orange); background:var(--c-orange-soft); }
-.source { background:var(--c-accent-soft); color:var(--c-accent); }
+.source { background:var(--c-accent-soft); color:var(--c-accent); gap:18rpx; }
+.source-icon { width:68rpx; height:68rpx; flex:none; }
+.source-kind { font-weight:700; font-size:28rpx; }
+.source-note { margin-top:6rpx; font-size:24rpx; color:var(--c-ink-2); }
+.till-card.visit-summary { margin-top:24rpx; padding:10rpx 26rpx 22rpx; }
+.visit-summary .caption,.visit-message { padding-top:18rpx; }
+.visit-summary .name { font-weight:660; color:var(--c-ink); }
+.visit-message { color:var(--c-ink-2); font-size:27rpx; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .rejection { font-size:24rpx; }
 .dismiss { min-height:54rpx; padding-left:16rpx; font-weight:680; }
 .strong { font-weight:700; margin-left:12rpx; }
