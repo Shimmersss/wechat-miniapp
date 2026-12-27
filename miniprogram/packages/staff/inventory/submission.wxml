@@ -1,0 +1,10 @@
+<view wx:if="{{receipt || receiptError}}" class="unit-pending">
+  <view class="row">
+    <view class="flex-1">
+      <view class="unit-wait">{{receipt ? receipt.label + '待核对' : '库存提交待核对'}}</view>
+      <view class="unit-context">{{receipt ? receipt.time + (id && !receipt.same ? ' · 另一次操作' : '') : '本机核对记录读取失败'}}</view>
+    </view>
+    <button class="btn btn-primary btn-sm" bindtap="onCheckReceipt" loading="{{receiptBusy}}" disabled="{{saving || receiptBusy || busy}}">{{receipt ? '核对结果' : '重试'}}</button>
+  </view>
+  <view class="unit-note">{{receiptError || '只查询原提交。若未写入，将关闭原编号。'}}</view>
+</view>

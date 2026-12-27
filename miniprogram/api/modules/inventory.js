@@ -1,25 +1,31 @@
 /** 单机库存（框架文档 第五章）：成本等字段由服务端按角色裁剪 */
 const { http } = require('../../utils/request');
 
+// 档案写入携带 { view:'work', requestKey } 时只返回精简回执，页面自己提示并核对结果。
+// 老调用沿用单机视图、原操作结果或开关，继续由服务端裁剪字段。
+const writing = data => ({ loading: true, showError: data.view !== 'work' });
+
 module.exports = {
+  /** { operation, requestKey } → 原库存提交状态，已提交时返回 id 或批量结果，缺失时关闭原编号 */
+  checkSubmission: data => http.post('/units/reconcile', data, { showError: false }),
   /** { bucket: alerts/empty/watch/all, keyword?, modelId?, page?, pageSize? } → 按型号汇总的现货、缺口与有权查看的采购余量 */
   levels: params => http.get('/models/levels', params, { showError:false }),
   /** 老板修改型号最低可售数。{ version, minimum, reason } → { id, minimum, version }。设为 0 关闭提醒。 */
   setLevel: (id, data) => http.put(`/models/${id}/level`, data, { showError:false }),
   /** 切换已售自有设备归档 {archived, cycle, reason} → {id, archived}，仅老板 */
-  setSoldArchive: (id, data) => http.patch(`/units/${id}/sold-archive`, data, { loading: true }),
+  setSoldArchive: (id, data) => http.patch(`/units/${id}/sold-archive`, data, writing(data)),
   /** { status?, keyword?, imei?, modelId?, category?, lotId?, noSerial?, ageingOver?, minPrice?, maxPrice?, page?, pageSize? } → { list, total, counts, summary:{ inStock, retailTotal, costTotal? } }；summary 为全库在库（in_stock）汇总，不随筛选变化，costTotal 仅成本可见角色返回；keyword 支持型号、规格、可见串码及尾号；lotId 为按数量入库的同批，noSerial 只看无 IMEI 也无序列号的设备 */
   list: (params) => http.get('/units', params),
   /** 分页库存卡片，除 list 条件外支持 condition(used/new)、sharing(shop/peer/agent/agent_off/private)、sort(oldest/low/high)。返回脱敏串码、缩略图、渠道开关和可见金额 */
   cards: params => http.get('/units', { ...params, view: 'cards' }, { showError: false }),
   /** { withdrawn, cycle, reason } → { id, status }；仅老板可移出或恢复自有可售设备 */
-  setWithdrawal: (id, data) => http.patch(`/units/${id}/withdrawal`, data, { loading: true }),
+  setWithdrawal: (id, data) => http.patch(`/units/${id}/withdrawal`, data, writing(data)),
   /** 单台档案；有借还权限且设备在未完结借还单中时带 loan{id,no,type} */
   detail: (id) => http.get(`/units/${id}`),
   /** { reason } → { id, deleted }；仅老板可作废未关联业务单据的独立入库设备 */
-  remove: (id, data) => http.del(`/units/${id}`, data, { loading: true }),
+  remove: (id, data) => http.del(`/units/${id}`, data, writing(data)),
   /** 改价 { retail?, wholesale?, agentBase?, reason, priceVersion } → 最新员工单机视图；需改价与库存权限，写审计 */
-  updatePrice: (id, data) => http.patch(`/units/${id}/price`, data, { loading: true }),
+  updatePrice: (id, data) => http.patch(`/units/${id}/price`, data, writing(data)),
   /** 在库自有设备公开实拍编辑 → { version, flags, files }，需库存和入库权限 */
   album: id => http.get(`/units/${id}/public-media`, {}, { showError: false }),
   /** { version, fileIds: string[0..9], reason } → { id, updated }，只更新实拍的顺序和引用 */
@@ -27,7 +33,7 @@ module.exports = {
   /** 在库自有设备编辑表单 → { editVersion, fields, values, condition?, cost?, peerDesc?, customerDesc?, internalNote? } */
   editForm: (id) => http.get(`/units/${id}/edit-form`),
   /** { editVersion, reason, cost?, condition?, attributes?, peerDesc?, customerDesc?, internalNote? } → { id }；只传改动项 */
-  updateDetails: (id, data) => http.patch(`/units/${id}/details`, data, { loading: true }),
+  updateDetails: (id, data) => http.patch(`/units/${id}/details`, data, writing(data)),
   /** 单机分享开关 { showInShop?, sharePeer?, shareAgent?, expected:{ flags, priceVersion }, reason } → 最新渠道开关 */
   updateShareFlags: (id, data) => http.patch(`/units/${id}/share-flags`, data, { showError: false }),
   /** 按选择顺序核对 1 至 100 个 ID → { states: { 仍在库的设备ID: 当前转发开关 } } */
@@ -85,9 +91,9 @@ module.exports = {
   /** 复检用入库时模板快照 → { fields, values, hiddenKeys, templateVersion, inspectionVersion }；不返回原始模板/供应商 */
   recheckForm: (id) => http.get(`/units/${id}/recheck-form`),
   /** { result:'pass'|'fail', reason, inspectionVersion, attributes:仅改动字段 } → 最新员工单机视图；型号/串码/货源不可修改 */
-  recheck: (id, data) => http.post(`/units/${id}/recheck`, data, { loading: true }),
+  recheck: (id, data) => http.post(`/units/${id}/recheck`, data, writing(data)),
   /** { reason, restockToken } → { id, status }；已售自有设备按原流水重新入库 */
-  restock: (id, data) => http.post(`/units/${id}/restock`, data, { loading: true }),
+  restock: (id, data) => http.post(`/units/${id}/restock`, data, writing(data)),
   /** 盘点单或结果编号、异常项编号、是否已结盘 → { code }，单独校验完整串码权限 */
   stocktakeExtra: (id, target, report) => http.get(report ? `/stocktakes/${id}/extra` : `/stocktake-sessions/${id}/extra`, { target }, { showError: false }),
   /** 盘点单号或结果编号 → 仅返回当前状态和记录版本，供前台协作时核对进度 */

@@ -853,9 +853,19 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     await archive(false);
     assert.equal((await todayList()).total, 0);
     assert.equal((await stock("GET", "/units", { status: "sold", keyword: imei })).total, 1);
-    await archive(true);
+    async function withReceipt(method, suffix, operation, data, unitId = id) {
+      const body = { ...data, view: "work", requestKey: randomUUID() };
+      const attempt = () => stock(method, "/units/" + unitId + suffix, body);
+      const record = await attempt();
+      assert.deepEqual(record, { operation, id: unitId, state: "committed" });
+      assert.deepEqual(await attempt(), record);
+      assert.deepEqual(await stock("POST", "/units/reconcile", { operation, requestKey: body.requestKey }), record);
+    }
+    await withReceipt("PATCH", "/sold-archive", "soldArchive", {
+      archived: true, cycle: sold.soldArchiveToken, reason: "确认已售归档"
+    });
     const archivedUnit = await stock("GET", `/units/${id}`, {});
-    await stock("POST", `/units/${id}/restock`, { restockToken: archivedUnit.restockToken, reason: "库存回库验证" });
+    await withReceipt("POST", "/restock", "restock", { restockToken: archivedUnit.restockToken, reason: "库存回库验证" });
     const restocked = await stock("GET", `/units/${id}`, {});
     assert.equal(restocked.status, "in_stock");
     assert.equal(await card(), undefined); // 回库不等于重新上架
@@ -921,6 +931,10 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
 
     await business.test("退货后仓管复检未通过，页面保留待检、写入结论且不展示销售单", async test => {
       const { openPage, tap } = require("./page-driver");
+      const stale = await openPage(test, { app, call, token: warehouse.token,
+        route: "packages/staff/inventory/detail", query: { id } });
+      await stale.page.openEditor("recheck");
+      stale.page.onResult(tap({ value:"pass" }));
       const { page, confirm } = await openPage(test, { app, call, token: warehouse.token,
         route: "packages/staff/inventory/detail", query: { id } });
       assert.equal(page.data.actions.primary.key, "recheck");
@@ -938,6 +952,16 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       assert.equal(page.data.actions.primary.key, "recheck");
       assert.equal(page.data.ledger[0].title, "复检未通过");
       assert.equal(page.data.ledger[0].reason, "登记复检未通过");
+      const submit = stale.page.onSave();
+      stale.confirm();
+      await submit;
+      assert.ok(stale.page.data.editor.conflict);
+      await stale.page.onCompareEdits();
+      stale.page.onApplyVersions();
+      assert.equal(stale.page.data.editor.result, "");
+      await stale.page.onSave();
+      assert.match(stale.page.data.editor.error, /请选择复检结论/);
+      assert.equal(stale.modals.length, 0);
     });
     const recheckForm = await stock("GET", `/units/${id}/recheck-form`, {});
     await stock("POST", `/units/${id}/recheck`, {
@@ -966,7 +990,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     await changeAvailability(true, available.withdrawalCycle, sales.token, 403);
     await stock("DELETE", `/units/${id}`, { reason: "保留销售单" }, boss.token, 409);
     assert.equal((await changeAvailability(true, available.withdrawalCycle)).status, "withdrawn");
-    assert.equal((await stock("DELETE", `/units/${pristine.id}`, { reason: "删除盘点中误录设备" })).deleted, true);
+    await withReceipt("DELETE", "", "void", { reason: "删除盘点中误录设备" }, pristine.id);
     await stock("GET", `/units/${pristine.id}`, {}, boss.token, 404);
     const removed = await stock("GET", `/units/${id}`, {});
     assert.equal(removed.imei1, imei);
@@ -993,7 +1017,10 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       assert.deepEqual((await exportLabels(desired)).labels.map(x => x.unitId), desired);
     }
     await changeAvailability(false, available.withdrawalCycle, boss.token, 409);
-    assert.equal((await changeAvailability(false, removed.withdrawalCycle)).status, "in_stock");
+    await withReceipt("PATCH", "/withdrawal", "withdrawal", {
+      withdrawn: false, cycle: removed.withdrawalCycle, reason: "确认恢复可售库存"
+    });
+    assert.equal((await stock("GET", `/units/${id}`, {})).status, "in_stock");
     const restored = await stock("GET", "/sales/lookup", { code: imei });
     assert.equal(restored.id, id);
     assert.deepEqual(restored.flags, removed.flags);
@@ -1029,6 +1056,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       await stock("GET", `/units/${id}/ledger`, { view: "timeline" }, customer.token, 403);
     });
     await require("./record-flow")(business, { app, call, boss, sales, warehouse, id });
+    await require("./unit-actions")(business, { app, call, owner, boss, sales, warehouse, customer, id, upload });
     const refundedOrders = await stock("GET", "/sales-orders", {
       status: "refunded", keyword: "air 256", from: today, to: today, sellerId: sales.user.id,
     });

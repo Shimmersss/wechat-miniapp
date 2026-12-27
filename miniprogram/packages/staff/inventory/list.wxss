@@ -1,3 +1,4 @@
+@import "./submission.wxss";
 .stock { padding-top: 12rpx; }
 .overview { display: grid; position: relative; grid-template-columns: minmax(0,.74fr) minmax(0,1.1fr) minmax(0,1.1fr); gap: 12rpx; align-items: start; padding: 24rpx 28rpx; background: var(--hero-bg); color: var(--hero-ink); border-radius: var(--radius); }
 .balance { min-width: 0; }

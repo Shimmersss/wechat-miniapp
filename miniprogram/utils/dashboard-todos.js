@@ -2,6 +2,7 @@ const drafts = require("./inbound-draft-key");
 const inbound = require("./inbound-pending");
 const purchase = require("./purchase-pending");
 const stocktake = require("./stocktake-pending");
+const inventory = require("./unit-pending");
 const staff = require("./staff-pending");
 const showcase = require("./showcase-pending");
 const { print } = require("./label-pending");
@@ -68,6 +69,13 @@ function withDrafts(todos, user) {
       });
     } catch (_) {}
   }
+  try {
+    const request = inventory.read(user);
+    if (request) local.push({
+      key: "pendingInventory", text: "核对" + request.label + "结果", count: 1, urgent: true,
+      url: request.id ? ROUTES.INVENTORY_DETAIL + "?id=" + request.id : ROUTES.INVENTORY,
+    });
+  } catch (_) {}
   try {
     const count = stocktake.read(user);
     if (count) local.push({

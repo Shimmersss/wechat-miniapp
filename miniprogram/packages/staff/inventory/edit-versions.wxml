@@ -1,0 +1,44 @@
+<view class="version-info">
+  <view class="version-title">{{editor.review.remaining ? '还有 ' + editor.review.remaining + ' 项需要你选择' : editor.review.keeping ? '将带回 ' + editor.review.keeping + ' 项修改' : '已采用最新内容'}}</view>
+  <view class="version-desc">{{editor.review.album ? '合并时保留新增实拍，已被移除的原图不会恢复。' : editor.review.recheck ? '带入机况后，请重新选择复检结论。' : '没有冲突的修改已保留。回到表单后再确认保存。'}}</view>
+</view>
+<view class="version-row" wx:for="{{editor.review.rows}}" wx:key="id">
+  <view class="row">
+    <view class="version-label flex-1">{{item.label}}</view>
+    <view class="version-badge {{item.state === 'conflict' && !item.choice ? 'requires' : ''}}">{{item.state === 'conflict' && item.choice ? '已选择' : item.badge}}</view>
+  </view>
+  <view wx:if="{{privacy && item.hidden}}" class="version-base">已遮挡，请先显示敏感资料</view>
+  <block wx:else>
+    <view class="version-base">打开时　{{item.old}}</view>
+    <view wx:if="{{item.state === 'conflict'}}" class="version-choices {{editor.review.album || item.mine.length + item.now.length > 48 ? 'stack' : ''}}">
+      <view class="version-option {{item.choice === 'now' ? 'chosen' : ''}}" aria-role="button" aria-pressed="{{item.choice === 'now'}}" data-choice="now" data-index="{{index}}" bindtap="onPickVersion">
+        <view class="row">
+          <text>保留最新</text>
+          <view class="version-tick"><image wx:if="{{item.choice === 'now'}}" src="/assets/icons/ui-check{{dark ? '-ink' : '-white'}}.svg" /></view>
+        </view>
+        <view class="version-value">{{item.now}}</view>
+        <view wx:if="{{item.nowPhotos.length}}" class="version-photos">
+          <view class="version-photo" wx:for="{{item.nowPhotos}}" wx:for-item="photo" wx:key="id">
+            <image wx:if="{{photo.url}}" src="{{photo.url}}" mode="aspectFill"/>
+            <text wx:if="{{photo.video}}">视频</text>
+          </view>
+        </view>
+      </view>
+      <view class="version-option {{item.choice === 'mine' ? 'chosen' : ''}}" aria-role="button" aria-pressed="{{item.choice === 'mine'}}" data-choice="mine" data-index="{{index}}" bindtap="onPickVersion">
+        <view class="row">
+          <text>{{editor.review.album ? '按我的顺序合并' : '使用我的修改'}}</text>
+          <view class="version-tick"><image wx:if="{{item.choice === 'mine'}}" src="/assets/icons/ui-check{{dark ? '-ink' : '-white'}}.svg" /></view>
+        </view>
+        <view class="version-value">{{item.mine}}</view>
+        <view wx:if="{{item.minePhotos.length}}" class="version-photos">
+          <view class="version-photo" wx:for="{{item.minePhotos}}" wx:for-item="photo" wx:key="id">
+            <image wx:if="{{photo.url}}" src="{{photo.url}}" mode="aspectFill"/>
+            <text wx:if="{{photo.video}}">视频</text>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view class="version-keep" wx:else>{{item.choice === 'mine' ? item.mine : item.now}}</view>
+  </block>
+</view>
+<view class="version-base" wx:if="{{!editor.review.rows.length}}">原来的输入与当前表单一致，可以继续编辑。</view>

@@ -1,3 +1,4 @@
+const { submission } = require('./unit-action');
 const { createPage } = require('../../../utils/page');
 const api = require('../../../api/index');
 const { ROUTES } = require('../../../utils/router');
@@ -24,39 +25,41 @@ const EMPTY_HISTORY = { ledger: [], ledgerPage: 0, ledgerTotal: null, ledgerLoad
 function operation(key, detail) {
   const { id } = detail;
   if (key === 'restock') return {
-    title: '确认重新入库', content: '请确认已收回设备。如需办理退款，请先在原销售单操作。重新入库后恢复可售，保留原销售记录。',
+    operation: 'restock', title: '确认重新入库', content: '请确认已收回设备。如需办理退款，请先在原销售单操作。重新入库后恢复可售，保留原销售记录。',
     confirmText: '入库', success: '已重新入库',
-    submit: reason => api.inventory.restock(id, { restockToken: detail.restockToken, reason })
+    submit: (reason, request) => api.inventory.restock(id, { ...request, restockToken: detail.restockToken, reason })
   };
   if (key === 'archive') {
     const archived = !detail.soldArchived;
     return {
-      title: archived ? '确认归档已售设备' : '确认恢复已售设备',
+      operation: 'soldArchive', title: archived ? '确认归档已售设备' : '确认恢复已售设备',
       content: archived ? '将从库存和已售列表移出。成交、退款和库存流水会继续保留。' : '恢复到已售列表后，设备状态仍为已售。',
       confirmText: archived ? '归档' : '恢复', success: archived ? '已归档' : '已恢复',
-      submit: reason => api.inventory.setSoldArchive(id, { archived, cycle: detail.soldArchiveToken, reason })
+      submit: (reason, request) => api.inventory.setSoldArchive(id, { ...request, archived, cycle: detail.soldArchiveToken, reason })
     };
   }
   if (key === 'withdraw') {
     const withdrawn = detail.status === 'in_stock';
     return {
-      title: withdrawn ? '确认移出可售库存' : '确认恢复可售库存',
+      operation: 'withdrawal', title: withdrawn ? '确认移出可售库存' : '确认恢复可售库存',
       content: withdrawn ? '收银时将无法选择这台设备，商城同步下架。保留全部历史单据。' : '恢复后可再次收银，展示和分享需要单独开启。',
       confirmText: withdrawn ? '移出' : '恢复', success: withdrawn ? '已移出可售库存' : '已恢复可售',
-      submit: reason => api.inventory.setWithdrawal(id, { withdrawn, cycle: detail.withdrawalCycle, reason })
+      submit: (reason, request) => api.inventory.setWithdrawal(id, { ...request, withdrawn, cycle: detail.withdrawalCycle, reason })
     };
   }
   if (key === 'remove') return {
-    title: '确认删除库存设备', content: detail.name + ' 将从库存删除并释放原串码。保留原库存流水和盘点记录。',
+    operation: 'void', title: '确认删除库存设备', content: detail.name + ' 将从库存删除并释放原串码。保留原库存流水和盘点记录。',
     confirmText: '删除', success: '设备已删除', remove: true,
-    submit: reason => api.inventory.remove(id, { reason })
+    submit: (reason, request) => api.inventory.remove(id, { ...request, reason })
   };
 }
 
 createPage({
+  ...submission,
   ...editorMethods,
   requireStaff: true, permission: PERM.INVENTORY_VIEW,
   data: {
+    receipt: null, receiptError: '', receiptBusy: false,
     id: '', detail: null, statusMap: UNIT_STATUS, tabs: TABS, channels: CHANNELS, tab: 'details', album: 'public',
     loading: true, error: '', saving: false, opening: false, busy: 0, menu: false, editor: null, dark: false,
     revealed: false, codes: false, specsOpen: false, actions: {}, info: {}, message: '', coverFailed: false, ...EMPTY_HISTORY
@@ -70,6 +73,7 @@ createPage({
     return this.readRecord();
   },
   onShow() {
+    if (!this.data.saving && !this.data.receiptBusy) this.syncReceipt();
     this.setData({ dark: theme.get() === 'dark' });
     if (this.data.editor && !this.data.saving) {
       this.resumeAfterEditor = true;
@@ -99,7 +103,7 @@ createPage({
   },
   ready() {
     const { detail, loading, saving, busy, opening, editor, error } = this.data;
-    return !!detail && this.active() && !loading && !saving && !busy && !opening && !editor && !error;
+    return !!detail && !this.data.receiptBusy && this.active() && !loading && !saving && !busy && !opening && !editor && !error;
   },
   onRetry() { if (!this.data.saving && !this.data.editor) return this.readRecord(); },
   async readRecord() {
@@ -249,42 +253,63 @@ createPage({
     const checked = !detail.flags?.[channel.key];
     const title = (checked ? '开启' : '关闭') + channel.label;
     return this.runChange({
-      title, content: checked ? channel.text + '。请确认实拍及相应报价可以对外展示。' : '将关闭本设备的' + channel.label + '，涉及该渠道的分享也会受影响。',
+      operation: 'flags', title, content: checked ? channel.text + '。请确认实拍及相应报价可以对外展示。' : '将关闭本设备的' + channel.label + '，涉及该渠道的分享也会受影响。',
       confirmText: checked ? '开启' : '关闭', success: '已' + title,
-      submit: reason => api.inventory.updateShareFlags(detail.id, {
+      submit: (reason, request) => api.inventory.updateShareFlags(detail.id, { ...request,
         [channel.key]: checked, reason, expected: { flags: detail.flags, priceVersion: detail.priceVersion }
       })
     });
   },
-  async runChange({ title, content, confirmText, submit, success, remove, tab }) {
-    if (!this.active() || this.data.saving || this.data.busy || this.data.loading) return;
+  async receiptResolved(row, result) {
+    this.$toast(result ? row.label + '已完成' : '原提交未写入，编号已关闭');
+    if (!result) {
+      if (this.data.editor) this.setData({ 'editor.error': '原提交未写入。资料仍保留，请核对后重新确认。' });
+      else if (row.id === this.data.id) await this.readRecord();
+      return;
+    }
+    if (row.id !== this.data.id && row.operation !== 'flags.batch') return;
+    if (row.requestKey === this.waitingRequest || !this.data.editor) {
+      this.clearDraft(row.operation === 'saveAlbum' ? 'photos' : row.operation === 'recheck' ? 'history' : '');
+      if (row.operation === 'void') return this.afterRemoval();
+      if (this.active()) await this.readRecord();
+      else this.suspended = true;
+    }
+  },
+  clearDraft(tab) {
+    this.$warnOnLeave();
+    this.waitingRequest = '';
+    this.setData({ editor: null, menu: false, codes: false, revealed: false, album: 'public', tab: tab || this.data.tab });
+  },
+  afterRemoval() {
+    this.setData({ detail: null, info: {}, actions: {}, ...EMPTY_HISTORY, error: '设备已删除' });
+    if (this.active()) wx.navigateBack({ fail: () => wx.redirectTo({ url: ROUTES.INVENTORY }) });
+  },
+  async runChange({ operation, title, content, confirmText, submit, success, remove, tab }) {
+    if (!this.active() || this.data.saving || this.data.busy || this.data.loading || this.blockedByReceipt()) return;
     const epoch = this.epoch;
     this.setData({ saving: true, message: '', ...(this.data.editor ? { 'editor.error': '' } : {}) });
     try {
       const result = await confirmSensitive({ title, content, confirmText, needReason: true });
       if (!result.confirmed || !this.active(epoch)) return;
-      await submit(result.reason);
+      await this.submitUnit(operation, this.data.id, request => {
+        this.waitingRequest = request.requestKey;
+        return submit(result.reason, request);
+      });
       events.emit('inventory:changed', { id: this.data.id });
       if (!this.__authOk) return;
-      this.setData({ editor: null, menu: false, codes: false, revealed: false, album: 'public', tab: tab || this.data.tab });
-      if (remove) {
-        this.setData({ detail: null, info: {}, actions: {}, ...EMPTY_HISTORY, error: '设备已删除' });
-        if (this.active(epoch)) {
-          this.$toast(success, 'success');
-          wx.navigateBack({ fail: () => wx.redirectTo({ url: ROUTES.INVENTORY }) });
-        }
-        return;
-      }
-      if (this.active(epoch)) {
-        this.$toast(success, 'success');
-        await this.readRecord();
-      }
+      this.clearDraft(tab);
+      if (this.active(epoch)) this.$toast(success, 'success');
+      if (remove) return this.afterRemoval();
+      if (this.active(epoch)) await this.readRecord();
     } catch (error) {
       if (!this.__authOk) return;
-      const code = Number(error.code);
-      const unknown = !code || code < 0 || code >= 500;
-      const conflict = unknown || [404, 409].includes(code);
-      const message = unknown ? '未收到完整回执，请刷新后核对设备档案和流水。' : error.message || '更新未完成';
+      if (this.syncReceipt()) {
+        if (this.active() && !this.data.editor) wx.pageScrollTo?.({ scrollTop: 0, duration: 120 });
+        return;
+      }
+      this.waitingRequest = '';
+      const code = Number(error.code), conflict = [404, 409].includes(code);
+      const message = error.message || '更新未完成';
       if (this.data.editor) this.setData({ 'editor.error': message, 'editor.conflict': conflict });
       else {
         this.setData({ message });

@@ -1,3 +1,4 @@
+@import "./submission.wxss";
 @import "./record-sheet.wxss";
 
 .device { padding-top: 12rpx; }

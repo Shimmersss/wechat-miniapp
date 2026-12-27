@@ -129,6 +129,7 @@ miniprogram/
 - 分享链接、小程序码只带 `s=<shareId>`（scene 限 32 字符），不带价格。仅商品分享写入 `X-Channel`。代理申请页的 s 由 `/agent/invitations/:id` 核实，不能写入或覆盖商品渠道。
 - 顾客咨询、预约、代理下单用详情返回的 `contactVersion` 核对渠道价。用 `utils/contact-receipt.js` 先按账号保存核对编号，丢回执只调用 `/shop/requests/reconcile`。不可缓存联系人或咨询正文。预约是意向，只有代理订单可锁定设备。
 - 退款、改价、导出、代理收益标记转账、权限变更必须走 `confirmSensitive({ needReason: true })`：二次点击确认，不要求手动输入文字，以弹窗标题作为原因随请求提交（2026-11-17 用户定案）。
+- 单机库存修改和批量转发设置携带 `view: 'work'` 与 `requestKey`，回执不明时用 `utils/unit-pending.js` 核对原编号。发生版本冲突时不自动覆盖，保留本次输入，按最新表单逐项对照，再经用户确认提交。复检冲突后重选结论。
 - 金额遮挡（`privacy`）只遮屏幕，不能替代授权。
 - 设备照片（`scope: 'public'`）与收货凭证（`scope: 'internal'`）分开上传。
 - **品牌信息不进版本库**：店名、英文名、口号、单字标只从已忽略的 `miniprogram/config/brand.local.js` 读取（`node scripts/configure-brand.js <品牌名> [--en 英文名] [--slogan 口号] [--logo 字]` 生成，`--clear` 删除），未配置时显示中性名称「数码门店」。页面用注入的 `brand` / `config.brandTitle`，不要在代码、文案、测试或文档里写真实店名、口号、店主信息或个人路径。服务端分享标题和报表文件名的品牌取环境变量 `BRAND_NAME`（云函数版写进本机私有函数配置，由部署脚本下发；VPS 版写进 `vps/.env`），未配置时不带品牌。

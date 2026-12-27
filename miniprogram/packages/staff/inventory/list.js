@@ -1,3 +1,4 @@
+const { submission } = require('./unit-action');
 const { createPage } = require('../../../utils/page');
 const api = require('../../../api/index');
 const { ROUTES } = require('../../../utils/router');
@@ -53,8 +54,10 @@ function filterTags({ model, ageingOver, minPrice, maxPrice, noSerial, sharing, 
 }
 
 createPage({
+  ...submission,
   requireStaff: true, permission: PERM.INVENTORY_VIEW,
   data: {
+    receipt: null, receiptError: '', receiptBusy: false,
     list: [], page: 0, hasMore: false, loading: false, error: '', keyword: '', counts: {}, total: 0,
     statusMap: UNIT_STATUS, filters, activeFilter: '', summary: null, filter: emptyFilter, lotId: '',
     sorts, sortIndex: 0, sharingOptions, conditionOptions,
@@ -93,6 +96,7 @@ createPage({
   },
 
   onShow() {
+    if (!this.data.saving && !this.data.receiptBusy) this.syncReceipt();
     this.setData({ dark: theme.get() === 'dark' });
     if (this.loaded && !this.data.panel && !this.data.saving) this.load(true, true);
   },
@@ -234,12 +238,13 @@ createPage({
   },
   onStartPick() { if (this.data.canSell) return this.startPicking('sell'); },
   onStartAgent() {
-    if (!this.data.canShare) return;
+    if (!this.data.canShare || this.blockedByReceipt()) return;
     this.preAgentSharing = this.data.filter.sharing;
     return this.startPicking('agent');
   },
   onStartLabel() { if (this.data.canLabel) return this.startPicking('label'); },
   finishPicking() {
+    this.waitingBatch = '';
     const filter = { ...this.data.filter };
     if (this.data.pickMode === 'agent') filter.sharing = this.preAgentSharing || '';
     this.setData({ picking: false, reviewNote: '', panel: '', pickMode: '', pickFor: '', excluded: {},
@@ -247,7 +252,7 @@ createPage({
       activeFilter: this.previousFilter || '', ...selectionState([]) });
   },
   onCancelPick() {
-    if (this.data.saving) return;
+    if (this.data.saving || this.data.receiptBusy) return;
     if (this.data.pickFor) return this.$back();
     this.finishPicking();
     return this.load(true);
@@ -257,6 +262,8 @@ createPage({
     return picking ? batchAction(list, pickMode, excluded, selection, pick.limit) : null;
   },
   updateSelection(rows) {
+    if (this.data.pickMode === 'agent' && (this.data.receipt || this.data.receiptError))
+      return this.$toast('请先核对上次库存操作');
     const state = selectionState(rows);
     this.setData({ ...state, reviewNote: '', batchText: this.batch(this.data.list, state)?.text || '', panel: rows.length ? this.data.panel : '' });
   },
@@ -302,9 +309,21 @@ createPage({
     });
     await this.load(true);
   },
+  async receiptResolved(row, result) {
+    const batch = row.operation === 'flags.batch';
+    if (result && batch && this.data.pickMode === 'agent' && this.waitingBatch === row.requestKey) this.finishPicking();
+    this.waitingBatch = '';
+    const note = result
+      ? (batch ? (result.shareAgent ? '已开启' : '已关闭') + ' ' + result.updated + ' 台代理转发' : row.label + '已完成')
+      : '原提交未写入，编号已关闭';
+    if (this.__visible) this.$toast(note);
+    if (!result && batch && this.data.pickMode === 'agent' && this.data.selectedRows.length)
+      return this.reconcileSharing(this.data.selectedRows.map(item => item.id), { code: 409 });
+    return this.load(true, true);
+  },
   async onAgentShare(e) {
     const ids = this.data.selectedRows.map(item => item.id);
-    if (!ids.length || this.data.saving || this.data.pickMode !== 'agent') return;
+    if (!ids.length || this.data.saving || this.data.pickMode !== 'agent' || this.blockedByReceipt()) return;
     const expected = this.data.selectedRows.map(row => row.shareAgent);
     const shareAgent = e.currentTarget.dataset.on === '1';
     const label = shareAgent ? '开启' : '关闭';
@@ -313,14 +332,26 @@ createPage({
       const { confirmed, reason } = await confirmSensitive({ title: label + '代理转发', needReason: true,
         content: '将为已选的 ' + ids.length + ' 台设备' + label + '代理转发权限。', confirmText: label });
       if (!confirmed || !this.__authOk || !this.__visible) return;
-      const result = await api.inventory.batchShareAgent({ unitIds: ids, shareAgent, expected, reason });
+      const result = await this.submitUnit('flags.batch', '', request => {
+        this.waitingBatch = request.requestKey;
+        return api.inventory.batchShareAgent({ unitIds: ids, shareAgent, expected, reason, ...request });
+      });
+      this.waitingBatch = '';
+      events.emit('inventory:changed', {});
       if (this.destroyed) return;
       this.finishPicking();
       this.$toast('已' + label + ' ' + result.updated + ' 台代理转发');
       await this.load(true);
     } catch (error) {
       const code = Number(error.code);
-      if (this.__authOk && ([404, 409].includes(code) || code <= 0 || code >= 500)) await this.reconcileSharing(ids, error);
+      if (!this.__authOk) return;
+      if (this.syncReceipt()) {
+        this.setData({ panel: '', reviewNote: '' });
+        if (this.__visible) wx.pageScrollTo?.({ scrollTop: 0, duration: 120 });
+        return;
+      }
+      this.waitingBatch = '';
+      if ([404, 409].includes(code)) await this.reconcileSharing(ids, error);
       else if (this.__authOk) this.$toast(error.message);
     } finally { if (!this.destroyed) this.setData({ saving: false }); }
   },

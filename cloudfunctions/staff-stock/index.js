@@ -9,6 +9,7 @@ const { resolveFiles, resolveThumbnails } = require('./files');
 const { normalizeLabelTemplate, normalizeLegacyLabelTemplate } = require('./shared/label-template');
 const publish = require('./publish');
 const labels = require('./labels');
+const unitChange = require('./unit-change');
 // 每个内层数组表示一组可替代权限；外层数组中的每组都必须满足。
 const readModels=[PERM.TEMPLATE_MANAGE,PERM.INBOUND,PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE,PERM.INVENTORY_VIEW];
 const readTemplate=readModels.filter(p=>p!==PERM.INVENTORY_VIEW);
@@ -30,7 +31,10 @@ function add(method,path,action,permissions) {
     if (action.startsWith('shopHome.')) return publish.run('home',action.split('.')[1],ctx,user);
     if (action.startsWith('parcels.')) return require('./parcels')(action.split('.')[1],ctx,user);
     if (action==='purchase.reconcile' && ctx.data.kind==='batchReceive') return require('./parcels')('reconcile',ctx,user);
-    const {d,p}=prepare(action,ctx.data,ctx.params,user);
+    const { key, payload } = unitChange.unpack(action, ctx.data);
+    const {d,p}=prepare(action,payload,ctx.params,user);
+    unitChange.validate(action, d, user);
+    if (key) return unitChange.submit(action, key, d, p, user, ctx.requestId);
     if (stocktake.handles(action,d)) return stocktake.run(action,p,d,user,ctx.requestId);
     if (action === 'suppliers.delete') {
       if (user.role !== 'boss') fail(403, '仅老板可以删除供应商');
@@ -111,19 +115,9 @@ function add(method,path,action,permissions) {
       return rpc('api_stock_unit_edit', { p_id: p.id, p_data: action === 'units.edit' ? d : null, p_user: user, p_request_id: ctx.requestId });
     }
     if (action === 'units.soldArchive') {
-      if (user.role !== 'boss') fail(403, '仅老板账号可以归档或恢复已售设备');
-      if (typeof d.archived !== 'boolean' || typeof d.cycle !== 'string' || !/^\d{0,20}$/.test(d.cycle)
-          || Object.keys(d).some(key => !['archived', 'reason', 'cycle'].includes(key)))
-        fail(400, '归档参数无效');
-      d.reason = text(d.reason, '操作原因', 200);
       return rpc('api_sold_archive', { p_id: p.id, p_data: d, p_user: user, p_request_id: ctx.requestId });
     }
     if (action === 'units.withdrawal') {
-      if (user.role !== 'boss') fail(403, '仅老板账号可以移出或恢复可售库存');
-      if (typeof d.withdrawn !== 'boolean' || typeof d.cycle !== 'string' || !/^\d{0,20}$/.test(d.cycle)
-          || Object.keys(d).some(key => !['withdrawn', 'cycle', 'reason'].includes(key)))
-        fail(400, '库存操作参数无效');
-      d.reason = text(d.reason, '操作原因', 200);
       return rpc('api_stock_withdrawal', { p_id: p.id, p_data: d, p_user: user, p_request_id: ctx.requestId });
     }
     if (action === 'units.restock') {
@@ -147,10 +141,6 @@ function add(method,path,action,permissions) {
         ? { ...item, reason: null } : item);
       return { list, total: Number(history.total), page: p.page, pageSize: p.pageSize, includesAudit: history.includesAudit };
     }
-    if (action === 'units.price' && (
-      (d.wholesale !== undefined && !canSee(user, 'wholesalePrice')) ||
-      (d.agentBase !== undefined && !canSee(user, 'agentBase'))
-    )) fail(403, '不能修改无权查看的价格');
     if (action === 'units.list' && p.view === 'cards') {
       const result = await rpc('api_stock_cards', { p_params: p, p_data: d, p_user: user });
       await resolveThumbnails(result.rows, user);
@@ -213,6 +203,7 @@ add('POST','/inbound/batch','inbound.batch',[PERM.INBOUND,PERM.ACCEPTANCE]);
 add('POST','/pricing/suggest','pricing.suggest',[PERM.INBOUND]);
 add('GET','/pricing/cost-presets','pricing.presets',[PERM.INBOUND]);
 add('GET','/units','units.list',inv);
+add('POST','/units/reconcile','units.reconcile',inv);
 add('PATCH','/units/share-flags','units.flags.batch',[PERM.SHARE,...inv]);
 add('POST','/units/share-flags/check','units.flags.check',[PERM.SHARE,...inv]);
 add('GET','/units/:id','units.get',inv);

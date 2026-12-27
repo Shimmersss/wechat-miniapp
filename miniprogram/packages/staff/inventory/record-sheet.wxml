@@ -18,12 +18,16 @@
   <view class="record-sheet">
     <view class="sheet-title row">
       <view class="flex-1">
-        <view class="editor-title">{{editor.title}}</view>
+        <view class="editor-title">{{editor.review ? '对照修改' : editor.title}}</view>
         <view class="caption ellipsis">{{detail.name}} · {{f.code(detail)}}</view>
       </view>
       <view class="close" bindtap="onCloseEditor" aria-label="关闭" aria-role="button"><image class="mini-icon" src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
     </view>
-    <scroll-view scroll-y="{{true}}" class="editor-scroll">
+    <include src="./submission.wxml" />
+    <scroll-view wx:if="{{editor.review}}" scroll-y="{{true}}" class="editor-scroll">
+      <view class="edit-body"><include src="./edit-versions.wxml" /></view>
+    </scroll-view>
+    <scroll-view wx:elif="{{!receipt && !receiptError}}" scroll-y="{{true}}" class="editor-scroll">
       <view class="edit-body">
         <block wx:if="{{editor.kind === 'price'}}">
           <view class="new-price row" wx:for="{{editor.rows}}" wx:key="key">
@@ -85,14 +89,21 @@
         </block>
       </view>
     </scroll-view>
-    <view wx:if="{{editor.kind === 'recheck'}}" class="result-choices row">
+    <view wx:if="{{!editor.review && !receipt && !receiptError && editor.kind === 'recheck'}}" class="result-choices row">
       <view>复检结论</view>
       <view class="choice flex-1 {{editor.result === 'pass' ? 'on' : ''}}" data-value="pass" bindtap="onResult">通过</view>
       <view class="choice flex-1 {{editor.result === 'fail' ? 'rejected' : ''}}" data-value="fail" bindtap="onResult">未通过</view>
     </view>
     <view wx:if="{{editor.error}}" class="alert edit-alert">{{editor.error}}</view>
-    <view class="edit-buttons row">
-      <button wx:if="{{editor.conflict}}" class="btn btn-primary flex-1" bindtap="onCloseEditor" disabled="{{saving || busy}}">关闭并核对最新档案</button>
+    <view class="edit-buttons row" wx:if="{{!receipt && !receiptError}}">
+      <block wx:if="{{editor.review}}">
+        <button class="btn btn-soft" bindtap="onBackToConflict">返回</button>
+        <button class="btn btn-primary flex-1" bindtap="onApplyVersions" disabled="{{editor.review.remaining > 0}}">{{editor.review.remaining ? '还需选择 ' + editor.review.remaining + ' 项' : '带回表单'}}</button>
+      </block>
+      <block wx:elif="{{editor.conflict}}">
+        <button class="btn btn-soft" bindtap="onCloseEditor" disabled="{{saving || busy}}">放弃修改</button>
+        <button class="btn btn-primary flex-1" bindtap="onCompareEdits" loading="{{saving}}" disabled="{{saving || busy}}">对照最新档案</button>
+      </block>
       <block wx:else>
         <button class="btn btn-soft" disabled="{{saving || busy}}" bindtap="onCloseEditor">取消</button>
         <button class="btn btn-primary flex-1" bindtap="onSave" loading="{{saving}}" disabled="{{saving || busy}}">{{busy ? '文件上传中' : editor.kind === 'price' ? '核对改价' : editor.kind === 'recheck' ? '提交复检' : '确认保存'}}</button>

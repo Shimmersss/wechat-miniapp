@@ -83,7 +83,9 @@ module.exports = async function recordFlow(t, { app, call, boss, sales, warehous
     assert.equal(two.requests.at(-1).status, 409);
     two.page.onSave();
     assert.equal(two.modals.length, 0);
-    await two.page.onCloseEditor();
+    const discard = two.page.onCloseEditor();
+    two.confirm();
+    await discard;
     assert.equal(two.page.data.detail.priceVersion, original.priceVersion + 1);
     assert.equal((await read(boss.token)).retail, Number(desired));
   });

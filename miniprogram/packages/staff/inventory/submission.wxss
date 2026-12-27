@@ -1,0 +1,7 @@
+.unit-pending { background: var(--c-accent-soft); border-radius: var(--radius); margin-bottom: 20rpx; padding: 24rpx; }
+.unit-pending .row { gap: 18rpx; }
+.unit-wait { color: var(--c-accent); font-size: 29rpx; font-weight: 670; }
+.unit-context, .unit-note { color: var(--c-ink-2); line-height: 1.5; font-size: 24rpx; margin-top: 6rpx; }
+.unit-note { margin-top: 14rpx; }
+.record-sheet .unit-pending { margin: 16rpx 30rpx; }
+.pick-bar .btn.unit-check { width: auto; flex: 1; }

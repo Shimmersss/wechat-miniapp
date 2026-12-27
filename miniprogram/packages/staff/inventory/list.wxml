@@ -1,6 +1,7 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <theme-shell wx:if="{{!accessBlocked}}">
 <view class="container stock {{picking ? 'picking' : 'has-staff-tabbar'}}">
+  <include src="./submission.wxml" />
   <block wx:if="{{!picking}}">
     <view class="overview {{wide && !privacy ? 'wide' : ''}}">
       <view class="balance first" bindtap="onFilterTap" data-value="in_stock" aria-role="button">
@@ -109,7 +110,8 @@
     <view>已选 <text class="num">{{selectedCount}} / {{pick.limit}}</text></view>
     <view class="hint">{{selectedCount ? '查看已选' : '可跨页选择'}}</view>
   </view>
-  <block wx:if="{{pickMode === 'agent'}}">
+  <button class="btn btn-primary unit-check" wx:if="{{pickMode === 'agent' && (receipt || receiptError)}}" bindtap="onCheckReceipt" loading="{{receiptBusy}}" disabled="{{saving || receiptBusy}}">核对原提交</button>
+  <block wx:elif="{{pickMode === 'agent'}}">
     <button class="btn btn-soft" data-on="0" bindtap="onAgentShare" disabled="{{!selectedCount || saving}}">关闭转发</button>
     <button class="btn btn-primary" data-on="1" bindtap="onAgentShare" disabled="{{!selectedCount || saving}}">开启转发</button>
   </block>
