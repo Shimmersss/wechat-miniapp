@@ -21,6 +21,7 @@ const registered = new Set(pages);
 assert.equal(registered.size, pages.length, "存在重复注册页面");
 for (const item of app.tabBar.list) assert.ok(app.pages.includes(item.pagePath), "底栏页面需在主包中注册");
 const routes = new Set(Object.values(require("../miniprogram/constants/routes")).map(v => v.replace(/^\//, "")));
+for (const route of routes) assert.ok(registered.has(route), "路由常量对应页面未注册 " + route);
 const cleanMarkup = file => source(file).replace(/<!--[\s\S]*?-->/g, "");
 function resolveMarkup(file, target) {
   const resolved = path.posix.normalize(target.startsWith("/") ? target.slice(1) : path.posix.join(path.posix.dirname(file), target));
@@ -67,14 +68,7 @@ for (const file of pages) {
   assert.ok(/\bcreatePage\s*\(/.test(source(file + ".js")), file + " 未使用页面工厂");
 }
 for (const file of paths("js")) new vm.Script(source(file), { filename: file });
-for (const file of paths("json")) {
-  const settings = JSON.parse(source(file));
-  for (const target of Object.values(settings.usingComponents || {})) {
-    if (target.startsWith("plugin://")) continue;
-    const base = target.startsWith("/") ? target.slice(1) : path.posix.join(path.posix.dirname(file), target);
-    for (const ext of ["js", "wxml", "json"]) assert.ok(files.includes(base + "." + ext), file + " 引用了不存在的组件 " + base);
-  }
-}
+const { checkDependencies, checkComponents, checkFilters, resolve: resolveLocal } = require("./miniprogram-packages");
 // 在没有 wx 与网络入口的上下文注册控制器，禁止加载开发者私有配置。
 // 展开 include 后核对事件，覆盖通过工厂或对象展开混入的方法。
 function checkBindings() {
@@ -100,7 +94,7 @@ function checkBindings() {
     fn.runInContext(context)(resolve, mod, mod.exports);
     return mod.exports;
   }
-  let bindings = 0;
+  let bindings = 0, filterCalls = 0;
   for (const file of paths("wxml")) {
     active = file.slice(0, -5);
     if (!pages.includes(active) && !files.includes(active + ".js")) continue;
@@ -108,28 +102,41 @@ function checkBindings() {
     const handlers = controllers.get(active);
     assert.ok(handlers, file + " 未注册页面或组件");
     const content = markup(file, [], true);
+    const filters = Object.create(null);
+    for (const [tag] of cleanMarkup(file).matchAll(/<wxs\s+[^>]+>/g)) {
+      const name = tag.match(/\bmodule=["'](\w+)["']/)?.[1];
+      const src = tag.match(/\bsrc=["']([^"']+)["']/)?.[1];
+      assert.ok(name && src && !filters[name], file + " WXS 模块重复或未配置 " + name);
+      filters[name] = load(resolveLocal(file, src));
+    }
+    filterCalls += checkFilters(file, markup(file), filters);
+    checkComponents(file, content, { ...app.usingComponents, ...JSON.parse(source(active + ".json")).usingComponents });
     for (const [, handler] of content.matchAll(/\s(?:capture-)?(?:bind|catch):?[\w-]+\s*=\s*["']([\w$]+)["']/g)) {
       assert.equal(typeof handlers[handler], "function", file + " 事件未实现 " + handler);
       bindings++;
     }
-    for (const [, url] of content.matchAll(/\sdata-url=["']\/([^"'?{]+)["']/g))
+    for (const [, url] of content.matchAll(/\sdata-url=["']\/([^"'?{]+)(?:\?[^"']*)?["']/g))
       assert.ok(registered.has(url), file + " 路由未注册 " + url);
     for (const [, url] of content.matchAll(/<image\b[^>]*?\ssrc=["']([^"'{}]+)["']/g)) {
       const icon = url.startsWith("/") ? url.slice(1) : path.posix.join(path.posix.dirname(file), url);
       if (!url.includes("://")) assert.ok(files.includes(icon), file + " 图片缺失 " + url);
     }
   }
-  return bindings;
+  const tools = load("packages/staff/dashboard/tools.js").TOOLS;
+  const navigation = load("constants/navigation.js");
+  const graph = checkDependencies({
+    app, files, source, registered, bytes: file => fs.statSync(path.join(root, file)).size,
+    ...JSON.parse(JSON.stringify({ navigation, tools }))
+  });
+  return { ...graph, bindings, filterCalls };
 }
-const bindings = checkBindings();
+const { sizes, dependencies, assets, bindings, filterCalls } = checkBindings();
 
 const style = [...paths("wxss"), ...paths("wxml")].map(source).join("\n");
 const tokens = new Set([...style.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]));
 for (const [, key] of style.matchAll(/var\((--[\w-]+)\)/g)) assert.ok(tokens.has(key), "样式变量未定义 " + key);
 
-const main = files.filter(file => !groups.some(p => file.startsWith(p.root + "/")));
-const mainSourceBytes = main.reduce((sum, file) => sum + fs.statSync(path.join(root, file)).size, 0);
-assert.ok(mainSourceBytes < 2 * 1024 * 1024, "主包源文件已达 2 MiB，请检查体积并以开发者工具的上传包分析为准");
+const mainSourceBytes = sizes.main;
 
 const tools = process.env.WECHAT_WCC_DIR || "/Applications/wechatwebdevtools.app/Contents/Resources/app.asar.unpacked/node_modules/wcc-exec";
 function compile(name, args, capture = false) {
@@ -155,5 +162,5 @@ for (const file of stylesheets) {
 }
 console.log(JSON.stringify({
   pages: pages.length, js: paths("js").length, wxml: paths("wxml").length, wxss: paths("wxss").length,
-  bindings, templates, mainSourceBytes, compiler: "wcc + wcsc", diagnostics: 0
+  bindings, templates, filterCalls, dependencies, assetReferences: assets.length, mainSourceBytes, sourceBytes: sizes, compiler: "wcc + wcsc", diagnostics: 0
 }));

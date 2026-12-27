@@ -137,12 +137,12 @@ miniprogram/
 ### 样式
 - 颜色、圆角、阴影只用 `styles/theme.wxss` 中的 CSS 变量，变量挂在 `.theme-root` 上，不是 `page`；墨色块上的文字用 `--c-on-ink`，选中态用 `--c-selected` / `--c-on-selected`；通用类见 `app.wxss`（`.card` `.btn-*` `.chip` `.field` `.list-item` `.footer-bar` 等）。
 - 图标用 `assets/icons/<名称>.svg`（深色）、`-gray.svg`（未选中/次要）、`-white.svg`（深色底），不要用 Unicode 符号充当图标。
-- 顾客端 tabBar 为自定义组件 `custom-tab-bar/`（原生 tabBar 字号不可调），选中项由 `createPage` 的 `onShow` 同步；新增 tab 页需同时改 `app.json` 与组件里的 `TABS`。
+- 顾客端 tabBar 为自定义组件 `custom-tab-bar/`（原生 tabBar 字号不可调），选中项由 `createPage` 的 `onShow` 同步；顾客和员工底栏清单在 `constants/navigation.js`，新增顾客 tab 页同时改 `app.json`。
 - 单位用 `rpx`；组件样式隔离，组件内不要依赖 `app.wxss` 的类。
 - 自定义组件的布尔属性写成 `dark="{{true}}"`，不要写无值属性。
 - `.container` 自带层叠上下文，光晕垫在内容之下，不要给子元素统一写 `position: relative`，否则里面的 fixed 元素会失效。多列网格用 `minmax(0, 1fr)`，防止长文本撑破。
 - `.footer-bar` 是悬浮胶囊底栏，内容区用 `.footer-space` 留位；`.notice` 是中性灰提示条，不用来表达错误或告警。
-- 主包上限 2MB：大图放 CDN 或分包，`assets/images` 只放占位小图（当前为压缩后的 600px JPG）。
+- 主包上限 2 MB。大图放 CDN 或分包，`assets/images` 只放占位图和通用分享封面。微信打包会按静态依赖裁剪代码，混入页面方法时先用常量接收 `require()` 再展开，避免直接 `...require()` 丢失依赖。
 
 ## 待实现功能清单（按框架文档“十二、实施顺序”）
 
@@ -191,4 +191,4 @@ miniprogram/
 ## 完成标准
 
 - 两种后端都要核对路由覆盖：`node scripts/audit-cloud-coverage.js`（云函数版）和 `node scripts/audit-cloud-coverage.js --backend vps`；VPS 版用独立 `_test` PostgreSQL 运行 `npm --prefix vps test` 核对接口与角色权限。验收记录追加到 `docs/WORKLOG.md`。
-- 用 `node scripts/check-miniprogram.js` 核对页面、组件、主题变量、主包源码体积与微信开发者工具编译诊断。工具非默认安装位置时设置 `WECHAT_WCC_DIR` 指向含 wcc / wcsc 的目录。微信开发者工具编译无报错、无 WXML 警告。
+- 用 `node scripts/check-miniprogram.js` 核对页面、组件、主题变量、主包源码体积与微信开发者工具编译诊断。工具非默认安装位置时设置 `WECHAT_WCC_DIR` 指向含 wcc / wcsc 的目录。微信开发者工具编译无报错、无 WXML 警告。涉及依赖、分包或上传配置时，用 `node scripts/check-miniprogram-package.js` 验证编译后的中性副本。安装和编译后联调见 `vps/README.md`。

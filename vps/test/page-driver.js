@@ -4,7 +4,8 @@ const path = require("node:path");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const { setImmediate: nextTurn } = require("node:timers/promises");
-const ROOT = path.resolve(__dirname, "../../miniprogram");
+// --test-vps 指向仅含本地中性编译结果的临时目录。选中它以后不能回退到源码。
+const ROOT = process.env.TEST_MINIPROGRAM_ROOT || path.resolve(__dirname, "../../miniprogram");
 const tap = (dataset = {}, value) => ({ currentTarget: { dataset }, detail: { value } });
 
 // 每次 openPage 对应一个独立微信客户端。该客户端内的首次鉴权、所有页面和后续导航共享限流窗口。
@@ -69,7 +70,7 @@ async function openPage(t, { app, token, route, query = {}, privacy = false, par
     const file = path.posix.normalize(id.replace(/\.js$/, ""));
     if (file === "config/vps.local") return { httpBaseUrl: process.env.PUBLIC_ORIGIN };
     if (file.endsWith(".local")) return null;
-    assert.match(file, /^[\w/-]+$/);
+    assert.match(file, /^(?:@babel\/runtime\/helpers\/)?[\w/-]+$/);
     if (modules.has(file)) return modules.get(file).exports;
     const mod = { exports: {} };
     modules.set(file, mod);

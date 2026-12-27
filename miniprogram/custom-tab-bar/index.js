@@ -10,12 +10,7 @@ const auth = require('../utils/auth');
 const events = require('../utils/events');
 const { isStaff, isAgent } = require('../utils/permission');
 
-const TABS = [
-  { path: 'pages/shop/index', text: '首页', icon: 'home' },
-  { path: 'pages/category/index', text: '分类', icon: 'grid' },
-  { path: 'pages/agent-landing/index', text: '代理合作', icon: 'agent' },
-  { path: 'pages/mine/index', text: '我的', icon: 'user' }
-];
+const { SHOP_TABS: TABS } = require('../constants/navigation');
 
 Component({
   data: { tabs: TABS, selected: 0, className: 'theme-root', dark: false, hidden: false },

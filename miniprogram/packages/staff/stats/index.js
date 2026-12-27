@@ -6,6 +6,10 @@ const { ROUTES } = require('../../../utils/router');
 const { today } = require('../../../utils/store-dates');
 const theme = require('../../../utils/theme');
 const model = require('./insights');
+// 微信按静态依赖裁剪上传包，直接展开 require(...) 会漏掉这三个模块及报表文件工具。
+const plot = require('./plot');
+const operations = require('./operations');
+const delivery = require('./delivery');
 
 function capabilities(user) {
   return {
@@ -34,9 +38,9 @@ createPage({
     agentRows: [], salesDay: '', salesPage: 0, salesTotal: 0,
     exportLoading: false, exporting: false, exportPending: null, exportError: '', exports: []
   },
-  ...require('./plot'),
-  ...require('./operations'),
-  ...require('./delivery'),
+  ...plot,
+  ...operations,
+  ...delivery,
 
   onLoad(query) {
     const caps = capabilities(this.data.user);

@@ -1,4 +1,4 @@
-const patterns=require('./inventory/vendor/jsbarcode-code128');
+const { patterns } = require('./inventory/vendor/jsbarcode-code128');
 
 function dotSize(dpi = 203) {
   if (![203,300].includes(dpi)) throw new Error('请选择 203 或 300 DPI');

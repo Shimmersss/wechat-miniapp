@@ -1,7 +1,8 @@
 /** 路由封装：拼接 query、处理 tabBar 页、页面栈溢出 */
 const ROUTES = require('../constants/routes');
 
-const TAB_PAGES = [ROUTES.SHOP, ROUTES.CATEGORY, ROUTES.AGENT_LANDING, ROUTES.MINE];
+const { SHOP_TABS } = require('../constants/navigation');
+const TAB_PAGES = SHOP_TABS.map(tab => '/' + tab.path);
 const MAX_STACK = 10;
 
 function withQuery(path, query) {

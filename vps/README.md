@@ -150,3 +150,17 @@ TEST_DATABASE_URL=... TEST_MIGRATION_DATABASE_URL=... npm --prefix vps test
 ```
 
 验证库由管理员单独建立，库名必须以 `_test` 结尾，所有者使用迁移账号并允许应用账号连接。集成测试会写入该库。可令 `TEST_MP4` 指向 5～25 MiB MP4，附加分段校验回归。开发者工具的本机联调使用可选 TLS 证书配置。不要将生产证书或数据库凭据写进小程序目录。
+
+### 检查小程序打包结果
+
+先在仓库根目录执行 `node scripts/check-miniprogram.js`，检查 WXML、WXSS、WXS、页面事件、动态主题图标与跨包引用。修改分包或引用关系后，还要确认微信编译器裁剪后的文件齐全。
+
+```sh
+# 首次安装到本机忽略的独立目录。已有相同版本时可用 MINIPROGRAM_CI_DIR 指向含 node_modules 的目录。
+npm install --prefix .local/mini-ci --ignore-scripts --no-fund --no-audit miniprogram-ci@2.1.31
+node scripts/check-miniprogram-package.js
+```
+
+脚本用 `WebProject` 和 `getCompiledResult` 分别编译 VPS 与云函数版临时副本。只复制公开项目配置与小程序代码，后端地址使用保留的无效域名。无需微信上传密钥，不发起预览或上传。工具可能请求微信的公开文件扩展名清单。脚本逐个核实编译文件、入口、页面和组件，输出各包内文件的字节数之和。正式上传体积仍以开发者工具为准。
+
+若已经执行 `npm --prefix vps run build` 并在当前终端设置了指向**独立空白测试库**的 `TEST_DATABASE_URL` 和 `TEST_MIGRATION_DATABASE_URL`，可改用 `node scripts/check-miniprogram-package.js --test-vps`。它会在副本销毁前用编译后的页面控制器运行 VPS 集成测试，调用实际接口和 PostgreSQL。这个入口不加载任何本机环境文件。微信宿主能力由测试驱动提供，扫码、分享和蓝牙仍需真机验收。

@@ -6,14 +6,7 @@ const events = require('../../utils/events');
 const todoState = require('../../utils/dashboard-todos');
 const { can, isStaff } = require('../../utils/permission');
 const { PERM } = require('../../constants/roles');
-const ROUTES = require('../../constants/routes');
-const TABS = [
-  { key: 'dashboard', text: '工作台', icon: 'dashboard', url: ROUTES.DASHBOARD, perm: PERM.DASHBOARD_VIEW },
-  { key: 'inventory', text: '库存', icon: 'box', url: ROUTES.INVENTORY, perm: PERM.INVENTORY_VIEW },
-  { key: 'pos', text: '开单', icon: 'plus', url: ROUTES.POS, perm: PERM.SALES_CREATE },
-  { key: 'stats', text: '报表', icon: 'chart', url: ROUTES.STATS, perm: [PERM.STATS_VIEW, PERM.DASHBOARD_VIEW] },
-  { key: 'profile', text: '我的', icon: 'user', url: ROUTES.STAFF_PROFILE }
-];
+const { STAFF_TABS: TABS } = require('../../constants/navigation');
 
 Component({
   properties: { dashboardCount: { type: Number, value: 0 }, active: { type: String, value: 'dashboard' } },
