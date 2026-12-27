@@ -1,5 +1,5 @@
 <template name="store-status">
-  <view wx:if="{{!allowed}}" class="pub-empty">仅老板账号可编辑商城</view>
+  <view wx:if="{{!allowed}}" class="pub-empty">仅老板账号可编辑此设置</view>
   <view wx:elif="{{pending || pendingIssue}}" class="pub-card pub-pending">
     <view class="pub-title">确认发布结果</view>
     <view wx:if="{{pending}}" class="pub-sub">{{pending.time}} 的发布还没有收到回执。核对只查询原提交。</view>
@@ -43,12 +43,13 @@
       </view>
       <view wx:if="{{canAudit}}" class="pub-link" role="button" bindtap="onAudit">操作日志</view>
     </view>
-    <view class="pub-sub">载入旧版可以撤销，重新发布后顾客才会看到。</view>
+    <view class="pub-sub">载入旧版可以撤销，重新发布后才会生效。</view>
     <view class="pub-card pub-versions" wx:if="{{history.length}}">
       <view wx:for="{{history}}" wx:key="version" class="pub-version">
         <view class="pub-fill">
           <view class="pub-key">V{{item.version}}<text wx:if="{{item.version===version}}" class="pub-tag">当前版本</text></view>
           <view class="pub-note" wx:if="{{section==='home'}}">{{item.count}} 张海报 · {{item.enabled}} 张启用</view>
+          <view class="pub-note" wx:elif="{{section==='label'}}">{{item.count?item.count+' 行':'旧版样式'}} · {{item.barcode?'含条形码':'无条形码'}}</view>
           <view class="pub-note" wx:else>{{item.enabled}} 条规则启用 · {{item.pins}} 台置顶</view>
           <view class="pub-sub">{{item.time}}<text wx:if="{{item.operator}}"> · {{item.operator}}</text></view>
         </view>

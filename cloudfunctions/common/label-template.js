@@ -63,6 +63,7 @@ function normalizeLabelTemplate(input) {
   for (const key of PREFIX_KEYS) prefixes[key] = labelText(Object.hasOwn(input.prefixes, key) ? input.prefixes[key] : '官保', 0, LIMITS.prefix);
   if (!Array.isArray(input.rows) || !input.rows.length || input.rows.length > LIMITS.rows) fail(400, `标签需有 1～${LIMITS.rows} 行`);
   const rows = input.rows.map(normalizeRow);
+  if (rows.every(row => row.type === 'divider')) fail(400, '标签至少需要一行文字或条形码');
   if (rows.filter(row => row.type === 'barcode').length > 1) fail(400, '条形码只能有一条');
   return { layout: 2, paper: '60x40', fontSize: input.fontSize, prefixes, rows };
 }

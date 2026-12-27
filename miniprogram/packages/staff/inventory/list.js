@@ -8,8 +8,7 @@ const { scan, unitCode } = require('../../../utils/scan');
 const { confirmSensitive } = require('../../../utils/confirm');
 const theme = require('../../../utils/theme');
 const events = require('../../../utils/events');
-const { BATCH_LIMIT, writeLabelsPdf } = require('./label-pdf');
-const { mergeLabelTemplate } = require('./label-template-config');
+const { BATCH_LIMIT } = require('./label-pdf');
 const { PIN_LIMIT } = require('../shop-sort/config');
 const { selectionState, selectionItem, batchAction, toggleBatch } = require('./selection');
 
@@ -37,7 +36,7 @@ const pickTypes = {
   pin: { title: '置顶设备', hint: '按勾选顺序添加，发布后生效', submit: '加入编排', limit: PIN_LIMIT },
   repair: { title: '选择本店送修设备', hint: '仅可送修在库自有设备', submit: '送修此台', limit: 1 },
   loan: { title: '选择出借设备', hint: '仅可出借在库自有设备', submit: '加入出借单', limit: 50 },
-  label: { title: '打印标签', hint: '每台一页，按勾选顺序排列', submit: '导出 PDF', limit: BATCH_LIMIT },
+  label: { title: '打印标签', hint: '每台一页，按勾选顺序排列', submit: '核对标签', limit: BATCH_LIMIT },
   agent: { title: '代理转发', hint: '批量调整在库设备的转发权限', limit: 100 }
 };
 
@@ -68,7 +67,7 @@ createPage({
   onLoad(query) {
     const user = this.data.user;
     const canSell = can(user, PERM.SALES_CREATE);
-    const allowed = { pos: canSell, repair: can(user, PERM.REPAIR_HANDLE), loan: can(user, PERM.LOAN_MANAGE), pin: user.role === 'boss' && can(user, PERM.SHARE) };
+    const allowed = { label: can(user, PERM.LABEL_PRINT), pos: canSell, repair: can(user, PERM.REPAIR_HANDLE), loan: can(user, PERM.LOAN_MANAGE), pin: user.role === 'boss' && can(user, PERM.SHARE) };
     const pickFor = allowed[query.pick] === true ? query.pick : '';
     const filter = { ...emptyFilter, ageingOver: query.ageingOver || '' };
     const lotId = query.lotId || '';
@@ -323,46 +322,21 @@ createPage({
   onConfirmPick() {
     const ids = this.data.selectedRows.map(item => item.id);
     if (!ids.length || this.data.saving) return;
-    if (this.data.pickMode === 'label') return this.exportLabels(ids);
     if (this.data.pickFor) {
       events.emit(this.data.pickFor + ':units-selected', ids);
       return this.$back();
+    }
+    if (this.data.pickMode==='label') {
+      if (getCurrentPages().length>=10) return this.$toast('页面层级已满，请从工作台打开设备标签');
+      return this.$go(ROUTES.INVENTORY_LABEL,{batch:'1'});
     }
     if (this.data.pickMode !== 'sell') return;
     this.finishPicking();
     this.$go(ROUTES.POS, { unitIds: ids.join(',') });
   },
   onEditTemplate() { if (this.data.canEditTemplate) this.$go(ROUTES.LABEL_TEMPLATE); },
-  async exportLabels(ids) {
-    this.setData({ saving: true });
-    let loading = false;
-    try {
-      const { confirmed, reason } = await confirmSensitive({ title: '批量导出设备标签', needReason: true,
-        content: '将按勾选顺序导出 ' + ids.length + ' 张标签，并逐台写入操作日志。', confirmText: '导出' });
-      if (!confirmed || this.destroyed) return;
-      const progress = title => { if (!this.destroyed) wx.showLoading({ title, mask: true }); };
-      loading = true;
-      progress('读取标签样式');
-      const template = await api.inventory.labelTemplate();
-      if (this.destroyed) return;
-      progress('读取设备标签');
-      const { labels } = await api.inventory.exportLabels(ids, reason);
-      if (this.destroyed) return;
-      const filePath = await writeLabelsPdf(labels, this.data.brand.name, mergeLabelTemplate(template.config), {
-        fileName: '设备标签-批量', onProgress: (n, total) => progress('生成 PDF ' + n + '/' + total)
-      });
-      if (this.destroyed) return;
-      wx.hideLoading();
-      loading = false;
-      await new Promise((resolve, reject) => wx.openDocument({
-        filePath, fileType: 'pdf', showMenu: true, success: resolve, fail: reject
-      }));
-    } catch (error) {
-      if (!this.destroyed) this.$toast(error.message || '标签导出失败，请重试');
-    } finally {
-      if (loading) wx.hideLoading();
-      if (!this.destroyed) this.setData({ saving: false });
-    }
+  labelSelection() {
+    return this.__authOk && this.data.pickMode==='label'?this.data.selectedRows.map(item=>item.id):[];
   },
   onScanOut() { if (this.data.canSell) this.$go(ROUTES.POS, { scan: '1' }); },
   onStocktake() {

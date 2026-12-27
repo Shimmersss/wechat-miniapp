@@ -8,6 +8,7 @@ const { view, canSee } = require('./view');
 const { resolveFiles, resolveThumbnails } = require('./files');
 const { normalizeLabelTemplate, normalizeLegacyLabelTemplate } = require('./shared/label-template');
 const publish = require('./publish');
+const labels = require('./labels');
 // 每个内层数组表示一组可替代权限；外层数组中的每组都必须满足。
 const readModels=[PERM.TEMPLATE_MANAGE,PERM.INBOUND,PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE,PERM.INVENTORY_VIEW];
 const readTemplate=readModels.filter(p=>p!==PERM.INVENTORY_VIEW);
@@ -23,6 +24,7 @@ function add(method,path,action,permissions) {
     if(action.startsWith('suppliers.')||['purchase.create','purchase.update','purchase.preview'].includes(action)||(action==='purchase.list'&&ctx.data.supplierId)) {
       if(!user.permissions.includes(PERM.SUPPLIER_VIEW)||!canSee(user,'supplier'))fail(403,'无权限查看供应商');
     }
+    if (labels.handles(action,ctx.data)) return labels.run(action,ctx,user);
     if (action.startsWith('shopSort.')) return publish.run('sort',action.split('.')[1],ctx,user);
     if (action.startsWith('shopHome.')) return publish.run('home',action.split('.')[1],ctx,user);
     const {d,p}=prepare(action,ctx.data,ctx.params,user);
@@ -215,9 +217,15 @@ add('PATCH','/units/:id/price','units.price',[PERM.PRICE_EDIT,...inv]);
 add('PATCH','/units/:id/share-flags','units.flags',[PERM.SHARE,...inv]);
 add('GET','/units/:id/ledger','units.ledger',inv);
 add('GET','/units/:id/label','units.label',[PERM.LABEL_PRINT,...inv]);
+add('POST','/units/labels/preview','labels.preview',[PERM.LABEL_PRINT,...inv]);
+add('POST','/units/labels/reconcile','labels.reconcile',[PERM.LABEL_PRINT,...inv]);
 add('POST','/units/labels/export','units.labels.export',[PERM.LABEL_PRINT,...inv]);
 add('GET','/label-template','labelTemplate.get',[PERM.LABEL_PRINT]);
 add('PUT','/label-template','labelTemplate.save',[PERM.LABEL_PRINT]);
+add('POST','/label-template/preview','studio.preview',[PERM.LABEL_PRINT]);
+add('POST','/label-template/reconcile','studio.reconcile',[PERM.LABEL_PRINT]);
+add('GET','/label-template/history','studio.history',[PERM.LABEL_PRINT]);
+add('GET','/label-template/history/:version','studio.revision',[PERM.LABEL_PRINT]);
 add('GET','/shop-sort','shopSort.get',[PERM.SHARE]);
 add('PUT','/shop-sort','shopSort.save',[PERM.SHARE]);
 add('PUT','/shop-sort/pins','shopSort.pins',[PERM.SHARE]);

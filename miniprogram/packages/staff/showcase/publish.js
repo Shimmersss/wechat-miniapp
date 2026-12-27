@@ -21,12 +21,12 @@ function publishing({section,title,read,history,revision,preview,write}) {
   const pending=receipts[section];
   return {
     ...operationPage(pending),
-    onLoad() {
+    onLoad(query) {
       this.rev=0;
       this.resetSteps();
       const allowed=this.data.user?.role==='boss';
       this.setData({allowed,canAudit:can(this.data.user,PERM.AUDIT_VIEW),section,title,loading:false});
-      if (allowed) this.attachEditor?.();
+      if (allowed) this.attachEditor?.(query || {});
     },
     onShow() {
       if (!this.data.allowed) return;
@@ -169,7 +169,7 @@ function publishing({section,title,read,history,revision,preview,write}) {
       });
     },
     onAudit() {
-      if (this.data.canAudit && this.editable()) this.$go(ROUTES.AUDIT,{objectId:section==='home'?'shop-home':'shop-sort'});
+      if (this.data.canAudit && this.editable()) this.$go(ROUTES.AUDIT,{objectId:{home:'shop-home',sort:'shop-sort',label:'label-template'}[section]});
     },
     onHistory() {
       if (!this.editable()) return;
@@ -192,7 +192,7 @@ function publishing({section,title,read,history,revision,preview,write}) {
     onRestore(e) {
       const version=Number(e.currentTarget.dataset.version);
       return this.guard(async rev=>{
-        const {confirmed}=await confirmSensitive({title:'使用版本 '+version,content:'将内容放回编辑区，可以撤销。核对并发布后才会影响顾客。',confirmText:'使用'});
+        const {confirmed}=await confirmSensitive({title:'使用版本 '+version,content:'将内容放回编辑区，可以撤销。核对并发布后才会生效。',confirmText:'使用'});
         if (!confirmed || !this.valid(rev)) return;
         const saved=await revision(version);
         if (!this.valid(rev)) return;
@@ -288,8 +288,11 @@ function publishing({section,title,read,history,revision,preview,write}) {
       } catch (_) {}
       this.setData({dirty:false,screen:'work',review:null,ready:false,loading:false});
       this.protect();
-      save('banners',null);
-      events.emit('business:changed');
+      if (section==='label') events.emit('label-template:changed',{version:receipt.version});
+      else {
+        save('banners',null);
+        events.emit('business:changed');
+      }
       this.$toast((recovered?'已核实，':'')+'已发布版本 '+receipt.version,'success');
       top();
       return this.refresh();

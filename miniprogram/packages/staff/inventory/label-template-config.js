@@ -148,7 +148,8 @@ function prepareForSave(config) {
       if (!cell.fields.includes('text')) cell.text = '';
     }
   }
-  if (!next.rows.length) return { error: '标签至少需要一行内容' };
+  if (!next.rows.length || next.rows.every(r=>r.type==='divider')) return { error:'请至少添加一行文字或条形码' };
+  if (!validLayout(next)) return { error:'请检查文字长度、位置和字段' };
   return { config: next };
 }
 

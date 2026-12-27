@@ -1,1 +1,5 @@
-{ "navigationBarTitleText": "标签样式" }
+{
+  "navigationBarTitleText":"标签样式",
+  "enablePullDownRefresh":true,
+  "usingComponents":{"theme-switch":"/components/theme-switch/index"}
+}

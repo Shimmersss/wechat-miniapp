@@ -32,15 +32,26 @@ module.exports = {
   batchShareAgent: (data) => http.patch('/units/share-flags', data, { loading: true, showError: false }),
   /** { page?, pageSize?, view?: 'timeline' } → { list, total, page, pageSize, includesAudit }。按岗位关联原单，时间线仅对有审计权限的员工追加可见改动 */
   ledger: (id, params) => http.get(`/units/${id}/ledger`, params, { showError: false }),
-  /** 标签数据（打印用） */
-  /** 单台标签数据 → { unitId, qrcodeText, name, storage, ram, grade, color, battery, warrantyUntil, shopWarranty, condition, activation, networkLock, repairStatus, system, version, retail, wholesale?, imei1?, imeiMasked, serialMasked }；批发价与完整 IMEI 按权限返回 */
+  /** 单台标签数据 → { unitId, qrcodeText, name, ... }，批发价与完整 IMEI 按权限返回 */
   label: (id) => http.get(`/units/${id}/label`),
-  /** 按勾选顺序读出 1～50 台设备的授权标签并逐台记审计 → { labels } */
-  exportLabels: (unitIds, reason) => http.post('/units/labels/export', { unitIds, reason }, { showError: false }),
-  /** 全店标签样式 → { config, version }；未保存过时 config 为 {}、version 为 0 */
-  labelTemplate: () => http.get('/label-template', { layout: 2 }),
-  /** 保存标签样式（仅老板） { config, version } → { config, version } */
-  saveLabelTemplate: (data) => http.put('/label-template', data, { loading: true }),
+  /** 1 至 50 个设备编号 → { labels, config, day, version, reviewVersion }，预览不记导出 */
+  previewLabels: (unitIds) => http.post('/units/labels/preview',{unitIds},{showError:false}),
+  /** { unitIds, reviewVersion, dpi, reason, confirmed, requestKey } → 已审计的标签批次和有效期限 */
+  exportLabels: (data) => http.post('/units/labels/export',data,{showError:false}),
+  /** { requestKey, operation:'print' } → 核对原批次，内容未变且有效时可恢复本次生成 */
+  checkLabels: (data) => http.post('/units/labels/reconcile',data,{showError:false}),
+  /** 当前样式 → { config, version, updatedAt }，未保存过时 config 为 {} */
+  labelTemplate: () => http.get('/label-template',{layout:2}),
+  /** { config, version } → 规范化的样式、日期和发布核对版本 */
+  previewLabelTemplate: (data) => http.post('/label-template/preview',data,{showError:false}),
+  /** { config, version, reviewVersion, confirmed, requestKey } → 全店样式版本 */
+  saveLabelTemplate: (data) => http.put('/label-template',data,{showError:false}),
+  /** { requestKey, operation:'label' } → 核对已发布样式版本或封存未写入编号 */
+  checkLabelTemplate: (data) => http.post('/label-template/reconcile',data,{showError:false}),
+  /** { page, pageSize } → 标签样式发布记录分页 */
+  labelHistory: params => http.get('/label-template/history',params),
+  /** 版本号 → 可重新编辑的旧样式 */
+  labelVersion: version => http.get(`/label-template/history/${version}`),
   /** 当前排序 → { config, version, updatedAt, brands, unitIds, pins }，置顶按勾选顺序 */
   shopSort: () => http.get('/shop-sort'),
   /** 置顶草稿设备编号 → { pins }，只读取当前可见渠道、状态、脱敏串码和图片 */

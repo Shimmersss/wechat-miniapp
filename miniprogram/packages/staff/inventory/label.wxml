@@ -1,22 +1,100 @@
+<wxs src="../../../utils/filters.wxs" module="f"/>
+<import src="./label-preview.wxml"/>
 <theme-shell wx:if="{{!accessBlocked}}">
-<view class="container">
-  <view wx:if="{{loading}}" class="notice">正在加载设备标签…</view>
-  <view wx:elif="{{error}}" class="card">
-    <view class="small">{{error}}</view>
-    <button wx:if="{{!label}}" class="btn btn-soft btn-sm mt" bindtap="loadLabel">重试</button>
-  </view>
-  <view wx:elif="{{label}}" class="card">
-    <view class="row mb"><text class="h3 flex-1">标签预览</text><text class="tiny muted">60 × 40 毫米 · 203 DPI</text></view>
-    <view class="preview-paper">
-      <image wx:if="{{previewSrc}}" class="preview-image" src="{{previewSrc}}" mode="widthFix" />
-      <view wx:else class="preview-empty small">{{previewError}}</view>
+  <view class="container print-main">
+    <view wx:if="{{!allowed}}" class="card">查看设备标签还需要库存查看权限</view>
+    <view wx:elif="{{pending || pendingIssue}}" class="card">
+      <view class="print-title">核对原导出</view>
+      <view class="print-help">{{pendingIssue || pending.time+' 的导出没有收到回执。先查原登记，核对时不会重复导出。'}}</view>
+      <button wx:if="{{pending}}" class="btn btn-primary btn-block" loading="{{saving}}" disabled="{{saving}}" bindtap="onResolve">核对原登记</button>
+      <button wx:else class="btn btn-line btn-block" bindtap="onRetry">重新读取</button>
     </view>
-    <button wx:if="{{canEditTemplate}}" class="btn btn-soft btn-block mt" bindtap="onEditTemplate">编辑标签样式</button>
+    <block wx:else>
+      <view wx:if="{{notice}}" class="print-note">{{notice}}</view>
+      <view wx:if="{{error}}" class="print-error">{{error}}</view>
+      <view wx:if="{{loading}}" class="print-load">正在核对 {{count}} 台设备…</view>
+      <block wx:elif="{{!count}}">
+        <view class="print-start">
+          <image src="./thermal.svg" class="printer" mode="aspectFit"/>
+          <view class="print-heading">打印设备标签</view>
+          <view class="print-intro">从库存选择设备，按顺序生成 PDF</view>
+          <view class="print-pills"><text>60 × 40 毫米</text><text>每批最多 50 张</text></view>
+          <button class="btn btn-block" bindtap="onAdd">从库存选择</button>
+        </view>
+        <view wx:if="{{canEdit}}" class="print-break print-card" bindtap="onEditTemplate" aria-role="button">
+          <image class="tool" src="../dashboard/tools/labels.svg"/>
+          <view class="flex-1"><view class="print-key">全店标签样式</view><view class="print-sub">排版、价格、保修与条形码</view></view>
+          <image class="tip" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+        </view>
+        <view class="print-guide">支持 203 与 300 DPI。请按打印机分辨率导出，打印时选择实际大小或 100%。</view>
+      </block>
+      <block wx:elif="{{sheet}}">
+        <template is="label-paper" data="{{sheet,index,count,dpi,privacy,caption:'标签预览'}}"/>
+        <view class="print-card selected-label">
+          <view class="print-break">
+            <view class="flex-1">
+              <view class="print-key">{{sheet.name}}</view>
+              <view class="print-sub">{{sheet.storage}} {{sheet.color}} {{f.code(sheet)}}</view>
+            </view>
+            <text wx:if="{{sheet.status}}" class="print-chip">{{sheet.status}}</text>
+          </view>
+          <view class="print-warning" wx:if="{{sheet.warning}}">{{sheet.warning}}</view>
+          <view class="print-rule"></view>
+          <view class="print-break">
+            <view><view class="print-key">打印分辨率</view><view class="print-sub">与机器标注一致</view></view>
+            <view class="print-tabs">
+              <view wx:for="{{densities}}" wx:key="*this" aria-role="button"
+                class="print-dpi {{dpi===item?'chosen':''}}" data-dpi="{{item}}" bindtap="onDpi">{{item}} DPI</view>
+            </view>
+          </view>
+          <view class="print-break print-template">
+            <view class="flex-1"><view class="print-key">{{prices}}</view><view class="print-sub">{{version?'全店样式 V'+version:'默认标签样式'}}</view></view>
+            <view wx:if="{{canEdit}}" class="print-link" aria-role="button" bindtap="onEditTemplate">编辑样式<image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+          </view>
+        </view>
+        <view class="print-card print-summary">
+          <view class="print-break">
+            <view class="print-title">输出清单 <text>{{count}}</text></view>
+            <view class="print-link" aria-role="button" bindtap="onExpand">{{expanded?'收起':'查看每张'}}<image class="{{expanded?'fold':'open'}}" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+          </view>
+          <view class="print-sub">
+            <text wx:if="{{report.imeis}}">完整 IMEI {{report.imeis}} 张　</text>
+            <text wx:if="{{report.devices}}">设备编号 {{report.devices}} 张　</text>
+            <text wx:if="{{!report.imeis && !report.devices && !report.errors}}">纯文字标签　</text>
+            <text wx:if="{{report.reduced}}">自动缩小 {{report.reduced}} 张</text>
+          </view>
+          <view wx:if="{{report.issue>=0}}" class="print-issue {{report.errors?'invalid':''}}" data-index="{{report.issue}}" data-jump="1" bindtap="onSelect" aria-role="button">
+            <text class="flex-1">{{report.errors?report.errors+' 张未通过排版检查':report.warnings+' 张文字已截短'}}</text>查看第 {{report.issue+1}} 张
+          </view>
+          <block wx:if="{{expanded}}">
+            <view class="print-sub mt-sm" wx:if="{{count>1}}">点序号调整顺序，点设备预览标签</view>
+            <view wx:for="{{report.rows}}" wx:key="index" class="print-line">
+              <picker range="{{report.positions}}" disabled="{{count<2 || busy || saving}}" value="{{item.index}}" bindchange="onPosition" data-index="{{item.index}}">
+                <view class="print-pos {{index===item.index?'current':''}}">{{item.index+1}}</view>
+              </picker>
+              <view class="flex-1" bindtap="onSelect" data-jump="1" data-index="{{item.index}}" aria-role="button">
+                <view class="print-key">{{item.name}}</view>
+                <view class="print-sub">{{item.storage}} {{item.color}} {{f.code(item)}}</view>
+                <view wx:if="{{item.error || item.warning}}" class="print-warning">{{item.error || item.warning}}</view>
+              </view>
+              <view class="print-remove" bindtap="onRemove" aria-role="button" aria-label="移除第 {{item.index+1}} 张" data-index="{{item.index}}"><image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+            </view>
+          </block>
+        </view>
+        <view class="print-guide">每台一页。打开 PDF 后可从右上角保存或分享。纸张选 60 × 40 毫米，按实际大小或 100% 打印。</view>
+        <view class="footer-space"></view>
+        <view class="footer-bar">
+          <view class="print-add" wx:if="{{count<limit}}" bindtap="onAdd" aria-role="button">添加设备</view>
+          <button wx:if="{{privacy}}" class="btn btn-primary" bindtap="onPrivacy" disabled="{{busy || saving}}">取消遮挡再导出</button>
+          <button wx:else class="btn btn-primary" bindtap="onPrint" loading="{{busy || saving}}" disabled="{{!!report.errors || !sheet.src || saving || busy}}">
+            {{printing?'生成中 '+progress+' / '+count:saving?'正在核对':retryFile?'继续生成 PDF':'导出 '+count+' 张 PDF'}}
+          </button>
+        </view>
+      </block>
+      <view wx:else class="print-retry">
+        <button class="btn btn-line" bindtap="onClear">重新选择</button>
+        <button class="btn btn-primary" bindtap="onRetry">重试</button>
+      </view>
+    </block>
   </view>
-  <view wx:if="{{label}}" class="notice mt">打开 PDF 后，可在右上角保存或分享。打印时纸张选 60 × 40 毫米，缩放选实际大小或 100%。</view>
-  <view class="footer-space"></view>
-  <view class="footer-bar">
-    <button class="btn btn-primary" bindtap="onPrint" loading="{{exporting}}" disabled="{{!previewSrc || exporting}}">导出打印 PDF</button>
-  </view>
-</view>
 </theme-shell>

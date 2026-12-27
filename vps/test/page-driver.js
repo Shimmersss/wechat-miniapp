@@ -7,7 +7,7 @@ const { setImmediate: nextTurn } = require("node:timers/promises");
 const ROOT = path.resolve(__dirname, "../../miniprogram");
 const tap = (dataset = {}, value) => ({ currentTarget: { dataset }, detail: { value } });
 
-async function openPage(t, { app, call, token, route, query = {}, privacy = false, parents = [], children = [], events, storage = new Map() }) {
+async function openPage(t, { app, call, token, route, query = {}, privacy = false, parents = [], children = [], events, storage = new Map(), platform = {} }) {
   const modules = new Map(), pending = new Set();
   if (events) modules.set("utils/events", { exports: events });
   const requests = [], modals = [], navigation = [], toasts = [], previews = [], copied = [];
@@ -38,6 +38,7 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
       pending.add(action);
     }
   };
+  Object.assign(wx, platform);
   const context = vm.createContext({
     wx, getApp: () => application, getCurrentPages: () => [...parents, page, ...children],
     setTimeout, setInterval, clearTimeout, clearInterval,

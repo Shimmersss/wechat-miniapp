@@ -16,6 +16,7 @@ const TOOLS = [
   { key: 'repair', text: '维修开单', url: ROUTES.REPAIR_BOARD, perm: [PERM.REPAIR_HANDLE, PERM.REPAIR_QUOTE, PERM.REPAIR_CASH] },
   { key: 'loans', text: '出借借入', url: ROUTES.LOANS, perm: PERM.LOAN_MANAGE },
   { key: 'share', text: '分渠道分享', url: ROUTES.SHARE, perm: PERM.SHARE },
+  { key: 'labels', text: '设备标签', url: ROUTES.INVENTORY_LABEL, perm: PERM.LABEL_PRINT, requireInventory: true },
   { key: 'shopSort', text: '商城排序', url: ROUTES.SHOP_SORT, perm: PERM.SHARE, roles: ['boss'] },
   { key: 'shopHome', text: '首页海报', url: ROUTES.SHOP_HOME, perm: PERM.SHARE, roles: ['boss'] },
   { key: 'template', text: '型号模板', url: ROUTES.TEMPLATES, perm: PERM.TEMPLATE_MANAGE },
@@ -43,6 +44,10 @@ const TODO_TOOL = {
   pendingInbound: 'inbound',
   inboundDraft: 'inbound',
   inboundBatchDraft: 'inbound',
+  pendingStore_home: 'shopHome',
+  pendingStore_sort: 'shopSort',
+  pendingStore_label: 'labels',
+  pendingPrint: 'labels',
   pendingRefund: 'scan',
   pendingSale: 'scan'
 };
@@ -56,7 +61,7 @@ const DEFAULT_ROWS = 2;
  * @param {string} [role] 当前角色；带 roles 的工具只对这些角色显示
  */
 function allowedTools(allow, role) {
-  return TOOLS.filter((t) => allow(t.perm) && (!t.roles || t.roles.includes(role)));
+  return TOOLS.filter((t) => allow(t.perm) && (!t.requireInventory || allow(PERM.INVENTORY_VIEW)) && (!t.roles || t.roles.includes(role)));
 }
 
 /**

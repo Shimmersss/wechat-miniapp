@@ -4,6 +4,7 @@ const purchase = require("./purchase-pending");
 const stocktake = require("./stocktake-pending");
 const staff = require("./staff-pending");
 const showcase = require("./showcase-pending");
+const { print } = require("./label-pending");
 const repair = require("./repair-pending");
 const loan = require("./loan-pending");
 const submissions = require("./sales-pending");
@@ -56,12 +57,16 @@ function withDrafts(todos, user) {
       url: request.operation === "role" ? ROUTES.STAFF_ROLES : ROUTES.STAFF,
     });
   } catch (_) {}
+  try {
+    const request=print.read(user);
+    if (request) local.push({key:"pendingPrint",text:"核对标签导出结果",count:1,urgent:true,url:ROUTES.INVENTORY_LABEL});
+  } catch (_) {}
   for (const [key,store] of Object.entries(showcase)) {
     try {
       const request = store.read(user);
       if (request) local.push({
         key: "pendingStore_" + key, text: "核对" + request.label + "结果", count: 1, urgent: true,
-        url: key === "home" ? ROUTES.SHOP_HOME : ROUTES.SHOP_SORT,
+        url: {home:ROUTES.SHOP_HOME,sort:ROUTES.SHOP_SORT,label:ROUTES.LABEL_TEMPLATE}[key],
       });
     } catch (_) {}
   }
