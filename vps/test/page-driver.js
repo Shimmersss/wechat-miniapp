@@ -12,8 +12,12 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
   if (events) modules.set("utils/events", { exports: events });
   const requests = [], modals = [], navigation = [], toasts = [], previews = [], copied = [];
   const application = { globalData: { privacy }, setPrivacy(value) { this.globalData.privacy = value; } };
-  let page, error, component;
-  const widgets = new Map(), specs = new Map();
+  let definition, error, component;
+  const stack = [], transitions = [], specs = new Map(), definitions = new Map();
+  function routeEvent(type, options = {}) {
+    navigation.push(type === "back" ? "back" : options.url);
+    transitions.push({ type, options });
+  }
   const wx = {
     getStorageSync: key => storage.get(key),
     setStorageSync: (key, data) => storage.set(key, structuredClone(data)),
@@ -21,8 +25,9 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
     getWindowInfo: () => ({ windowWidth: 375, windowHeight: 752 }),
     setNavigationBarTitle() {}, pageScrollTo() {}, stopPullDownRefresh() {}, hideKeyboard() {}, showLoading() {}, hideLoading() {},
     showModal: options => modals.push(options), showToast: ({ title }) => toasts.push(title),
-    navigateTo: ({ url }) => navigation.push(url), redirectTo: ({ url }) => navigation.push(url),
-    navigateBack: () => navigation.push("back"), switchTab: ({ url }) => navigation.push(url), reLaunch: ({ url }) => navigation.push(url),
+    navigateTo: options => routeEvent("push", options), redirectTo: options => routeEvent("replace", options),
+    navigateBack: options => routeEvent("back", options), switchTab: options => routeEvent("tab", options),
+    reLaunch: options => routeEvent("launch", options),
     previewMedia: options => previews.push(options), previewImage: options => previews.push(options),
     setClipboardData: ({ data }) => copied.push(data),
     request({ method, url, header, data, success, fail }) {
@@ -41,21 +46,20 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
   };
   Object.assign(wx, platform);
   const context = vm.createContext({
-    wx, getApp: () => application, getCurrentPages: () => [...parents, page, ...children],
+    wx, getApp: () => application, getCurrentPages: () => [...parents, ...stack.map(entry => entry.page), ...children],
     setTimeout, setInterval, clearTimeout, clearInterval,
     Component(spec) { component = spec; },
-    Page(spec) {
-      page = { ...spec, route, options: query, selectComponent: key => widgets.get(key), setData(patch, done) {
-        for (const [key, value] of Object.entries(patch)) {
-          const parts = key.replace(/\[(\d+)]/g, ".$1").split(".");
-          let target = this.data;
-          for (const part of parts.slice(0, -1)) target = target[part] ??= {};
-          target[parts.at(-1)] = structuredClone(value);
-        }
-        if (done) queueMicrotask(() => done.call(this));
-      } };
-    }
+    Page(spec) { definition = spec; }
   });
+  function setData(patch, done) {
+    for (const [key, value] of Object.entries(patch)) {
+      const parts = key.replace(/\[(\d+)]/g, ".$1").split(".");
+      let target = this.data;
+      for (const part of parts.slice(0, -1)) target = target[part] ??= {};
+      target[parts.at(-1)] = structuredClone(value);
+    }
+    if (done) queueMicrotask(() => done.call(this));
+  }
   function load(id) {
     const file = path.posix.normalize(id.replace(/\.js$/, ""));
     if (file === "config/vps.local") return { httpBaseUrl: process.env.PUBLIC_ORIGIN };
@@ -74,7 +78,7 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
     return mod.exports;
   }
   // 挂载真实组件定义，复用页面的模块缓存、事件总线与 HTTP。属性由测试在页面更新后显式同步。
-  function mount(key, file, properties, handlers = {}) {
+  function mount(page, widgets, key, file, properties, handlers = {}) {
     if (!specs.has(file)) {
       component = null;
       load(file);
@@ -119,19 +123,71 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
     modal.complete?.(result);
     return modal;
   }
+  // 一个会话复用微信宿主、模块缓存和存储，保留上页实例；同一路由再次入栈有独立 data。
+  async function enter(path, options) {
+    if (!definitions.has(path)) {
+      definition = null;
+      load(path);
+      assert.ok(definition, path);
+      definitions.set(path, definition);
+    }
+    const spec = definitions.get(path);
+    const widgets = new Map();
+    const page = { ...spec, data: structuredClone(spec.data), route: path, options,
+      selectComponent: key => widgets.get(key), setData };
+    const frame = { page, wx, load, idle, storage, modals, confirm, navigation, requests, previews, toasts, copied, follow,
+      mount: (...args) => mount(page, widgets, ...args),
+      dispose() {
+        for (const widget of widgets.values()) widget.detach();
+        page.onUnload?.();
+      }
+    };
+    stack.push(frame);
+    const task = page.onLoad(options);
+    const show = page.onShow?.();
+    page.onReady?.();
+    await Promise.all([task, show]);
+    await idle();
+    return frame;
+  }
+  // 只跟随页面自己发出的导航，路由、查询参数和返回深度均来自原控制器。
+  async function follow(expectedRoute) {
+    await idle();
+    assert.equal(transitions.length, 1, "应有且仅有一次导航");
+    const {type, options} = transitions.shift();
+    const top = stack.at(-1).page;
+    if (type === "back") {
+      const distance = options.delta ?? 1;
+      assert.ok(Number.isInteger(distance) && distance > 0 && distance < stack.length);
+      for (let i=0; i<distance; i++) stack.pop().dispose();
+      assert.equal(stack.at(-1).page.route, expectedRoute);
+      await stack.at(-1).page.onShow?.();
+    } else {
+      const target = new URL(options.url, "https://miniprogram.invalid");
+      const path = target.pathname.slice(1);
+      assert.equal(path, expectedRoute);
+      if (type === "push") {
+        assert.ok(stack.length < 10);
+        top.onHide?.();
+      } else if (type === "replace") stack.pop().dispose();
+      else if (type === "launch") while (stack.length) stack.pop().dispose();
+      else if (type === "tab") {
+        while (stack.length > 1) stack.pop().dispose();
+        if (stack[0].page.route !== path) stack.pop().dispose();
+      }
+      if (type === "tab" && stack.length) await stack[0].page.onShow?.();
+      else await enter(path, Object.fromEntries(target.searchParams));
+    }
+    options.success?.({});
+    options.complete?.({});
+    await idle();
+    return stack.at(-1);
+  }
   load("utils/auth").saveSession({ token, user: await call("GET", "/auth/me", {}, token) });
-  load(route);
-  assert.ok(page, route);
   t.after(async () => {
-    for (const widget of widgets.values()) widget.detach();
-    page.onUnload?.();
+    while (stack.length) stack.pop().dispose();
     await idle();
   });
-  const task = page.onLoad(query);
-  const show = page.onShow?.();
-  page.onReady?.();
-  await Promise.all([task, show]);
-  await idle();
-  return { page, wx, load, idle, mount, storage, modals, confirm, navigation, requests, previews, toasts, copied };
+  return enter(route, query);
 }
 module.exports = { openPage, tap };
