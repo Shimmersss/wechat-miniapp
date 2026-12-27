@@ -2,9 +2,23 @@
 <import src="./parcel.wxml"/>
 <theme-shell wx:if="{{!accessBlocked}}">
   <view class="po-page details">
-    <view class="po-content">
+    <view class="po-content" wx:if="{{hold && !sheet}}">
+      <view class="po-panel hold-confirm">
+        <image mode="aspectFit" src="./inspect.svg" aria-hidden="true"/>
+        <view class="heading">{{work.label}}待核对</view>
+        <view class="small muted">{{work.time}} 提交<view wx:if="{{detail.no}}" class="num">{{detail.no}}</view></view>
+        <view class="hold-text">尚未收到服务器的处理结果。先核对这次提交，再继续操作这张采购单。</view>
+        <button class="btn btn-primary btn-block" bindtap="onCheckWork" disabled="{{saving}}" loading="{{saving}}">核对原提交</button>
+        <view class="tiny muted mt-sm">只查询原操作，不会再次提交</view>
+      </view>
+    </view>
+    <view class="po-content" wx:else>
       <view wx:if="{{error || stale}}" class="po-alert row">
         <text class="flex-1">{{error || historyError}}</text><button class="btn btn-sm btn-line" bindtap="onReload">刷新</button>
+      </view>
+      <view wx:if="{{work && !sheet}}" class="po-callout row">
+        <view class="flex-1">{{work.error||work.label+'待核对'}}<view class="tiny" wx:if="{{work.time}}">{{work.time}} 提交</view></view>
+        <button wx:if="{{!work.error}}" class="btn btn-line btn-sm" disabled="{{saving||loading}}" bindtap="onCheckWork" loading="{{saving}}">核对原提交</button>
       </view>
       <view wx:if="{{pending}}" class="po-callout row">
         <text class="flex-1">{{pending.error||pending.label+'待核对'}}</text><button wx:if="{{!pending.error}}" class="btn btn-line btn-sm" disabled="{{saving}}" bindtap="onCheck">核对结果</button>
@@ -89,7 +103,7 @@
         <view class="footer-space" wx:if="{{action}}"></view>
       </block>
     </view>
-    <view class="footer-bar" wx:if="{{action && !stale}}">
+    <view class="footer-bar" wx:if="{{action && !stale && !hold}}">
       <button class="btn btn-soft" wx:if="{{canEdit && action!=='edit'}}" disabled="{{saving||loading}}" bindtap="onEdit">编辑明细</button>
       <button class="btn btn-soft" wx:elif="{{tab!=='shipments' && action==='accept' && detail.signedCount<detail.shipments.length}}" data-value="shipments" disabled="{{saving||loading}}" bindtap="onTab">查看运单</button>
       <button class="btn btn-primary" wx:if="{{action==='add'}}" disabled="{{saving||loading}}" bindtap="onAddShipment">{{detail.shipments.length?'追加运单':'绑定运单'}}</button>
@@ -107,21 +121,26 @@
         <scroll-view class="po-sheet-scroll" scroll-y="{{true}}">
           <view class="po-sheet-main">
             <block wx:if="{{parcel}}">
-              <template is="parcelFields" data="{{parcel,carriers,saving,dark}}"/>
+              <template is="parcelFields" data="{{parcel,carriers,saving:saving||!!work,dark}}"/>
               <view class="small muted mt">同一采购单可分包到货，每件包裹分别登记签收。</view>
             </block>
             <block wx:elif="{{receiving}}">
               <view class="po-context">{{receiving.label}} · {{receiving.trackingNo}}</view>
-              <view class="field" wx:if="{{canReadNotes}}"><view class="field-label">签收备注</view><textarea class="textarea" placeholder="外包装、包裹件数等" value="{{note}}" bindinput="onNote" maxlength="500" cursor-spacing="100" disabled="{{saving||uploading}}"/></view>
+              <view class="field" wx:if="{{canReadNotes}}"><view class="field-label">签收备注</view><textarea class="textarea" placeholder="外包装、包裹件数等" value="{{note}}" bindinput="onNote" maxlength="500" cursor-spacing="100" disabled="{{saving||uploading||!!work}}"/></view>
               <view class="field-label">签收凭证（内部，可选）</view>
-              <view wx:if="{{photo}}" class="row"><image src="{{photo.url}}" mode="aspectFill" class="proof" bindtap="onPreview" data-source="upload"/><text class="po-link po-danger" bindtap="onRemovePhoto">移除照片</text></view>
-              <button wx:else class="btn btn-soft btn-block" disabled="{{uploading||saving}}" bindtap="onPhoto" loading="{{uploading}}">上传包裹照片</button>
+              <view wx:if="{{photo}}" class="row"><image src="{{photo.url}}" mode="aspectFill" class="proof" bindtap="onPreview" data-source="upload"/><text wx:if="{{!work}}" class="po-link po-danger" bindtap="onRemovePhoto">移除照片</text></view>
+              <button wx:else class="btn btn-soft btn-block" disabled="{{uploading||saving||!!work}}" bindtap="onPhoto" loading="{{uploading}}">上传包裹照片</button>
               <view class="small muted mt-sm">签收只记录包裹到店，设备通过验收后才入库。</view>
             </block>
           </view>
         </scroll-view>
         <view class="po-alert" wx:if="{{issue}}">{{issue}}</view>
-        <view class="po-sheet-end"><button class="btn btn-soft" disabled="{{saving||uploading}}" bindtap="onClose">取消</button><button class="btn btn-primary" disabled="{{saving||uploading}}" loading="{{saving}}" bindtap="onSaveShipment">{{parcel?'绑定运单':'确认签收'}}</button></view>
+        <view class="po-sheet-end">
+          <button class="btn btn-soft" disabled="{{saving||uploading}}" bindtap="onClose">{{work?'稍后核对':'取消'}}</button>
+          <button wx:if="{{work}}" class="btn btn-primary" disabled="{{saving||!!work.error}}" loading="{{saving}}" bindtap="onCheckWork">核对原提交</button>
+            <button wx:elif="{{conflict}}" class="btn btn-primary" disabled="{{saving}}" loading="{{saving}}" bindtap="onRefreshWork">刷新并保留</button>
+          <button wx:else class="btn btn-primary" disabled="{{saving||uploading}}" loading="{{saving}}" bindtap="onSaveShipment">{{parcel?'绑定运单':'确认签收'}}</button>
+        </view>
       </view>
     </block>
   </view>

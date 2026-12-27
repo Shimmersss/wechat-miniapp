@@ -28,7 +28,7 @@ createPage({
   },
   onResume() {
     try {
-      const rows=['create','accept'].map(k=>pending.read(this.data.user,k)).filter(Boolean);
+      const rows=['create','accept','receive'].map(k=>pending.read(this.data.user,k)).filter(Boolean);
       this.setData({pending:rows,pendingError:''});
     } catch(error) { this.setData({pendingError:error.message}); }
   },
@@ -82,8 +82,14 @@ createPage({
       const result=await pending.check(this.data.user,row);
       if (!this.__authOk || !this.__visible) return;
       this.onResume();
-      if (result) this.$go(ROUTES.PURCHASE_DETAIL,{id:row.poId||result.id});
-      else this.$toast('原提交未写入，可重新办理');
+      if (!result) return this.$toast('原提交未写入，可重新办理');
+      if (result.deleted) {
+        this.$toast('已确认删除采购单');
+        return await this.load(true);
+      }
+      const tab = ['receive','bind'].includes(row.kind) ? 'shipments' :
+        ['accept','reinspect','dispute','return'].includes(row.kind) ? 'journal' : 'lines';
+      this.$go(ROUTES.PURCHASE_DETAIL,{id:row.poId||result.id,tab});
     } catch(error) { this.$toast(error.message); }
     finally { if (this.__authOk) this.setData({saving:false}); }
   }

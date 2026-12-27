@@ -58,11 +58,11 @@ function withDrafts(todos, user) {
       });
     } catch (_) {}
   }
-  for (const kind of ["create", "accept"]) {
+  for (const kind of ["create", "accept", "receive"]) {
     try {
       const request = purchase.read(user, kind);
       if (request) local.push({
-        key: kind === "create" ? "pendingPurchase" : "pendingAcceptance",
+        key: kind === "create" ? "pendingPurchase" : kind === "accept" ? "pendingAcceptance" : "pendingHandling",
         text: "核对" + request.label + "结果", count: 1, urgent: true, url: ROUTES.PURCHASE_LIST,
       });
     } catch (_) {}

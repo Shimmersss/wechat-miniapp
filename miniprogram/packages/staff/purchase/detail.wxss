@@ -45,3 +45,7 @@
 .detail-note { font-size:27rpx; margin-top:8rpx; }
 .evidence { margin-top:12rpx; }
 .returned-row { padding-top:16rpx; }
+.hold-confirm { text-align:center; padding:44rpx 40rpx; }
+.hold-confirm image { width:230rpx; height:172rpx; margin:0 auto; }
+.hold-confirm .heading { margin:18rpx 0 8rpx; }
+.hold-text { margin:32rpx auto 44rpx; max-width:510rpx; font-size:28rpx; line-height:1.7; color:var(--c-ink-2); }

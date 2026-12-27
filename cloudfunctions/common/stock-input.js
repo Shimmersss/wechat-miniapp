@@ -113,7 +113,20 @@ function prepare(action, input, params, user) {
       d.requestKey=text(d.requestKey,'提交编号',80);
       if (action!=='acceptance.submit' && !/^[A-Za-z0-9_-]{10,80}$/.test(d.requestKey)) fail(400,'提交编号无效');
     }
-    if (action==='purchase.reconcile') choice(d.kind,['create','update','accept','reinspect'],'核对类型');
+    if (action==='purchase.reconcile') choice(d.kind,['create','update','accept','reinspect','bind','receive','void','return','dispute'],'核对类型');
+    if (d.requestKey && (['purchase.shipment','shipment.receive','purchase.void'].includes(action) ||
+        action==='acceptance.resolve' && d.action!=='reinspect')) {
+      if (d.version === undefined) fail(400,'请先读取最新采购单');
+      const fields = {
+        'purchase.shipment':['carrier','trackingNo'],
+        'shipment.receive':['reason','note','receiptFileId'],
+        'purchase.void':['reason'],
+        'acceptance.resolve':['action','reason']
+      };
+      if (Object.keys(d).some(k=>!['requestKey','version',...fields[action]].includes(k))) fail(400,'采购操作包含无关参数');
+      if (action==='shipment.receive') d.note=text(d.note,'签收备注',500,true);
+      if (action==='acceptance.resolve') d.reason=text(d.reason,'处理说明',500);
+    }
     if (/\.list$/.test(action)) {
       d.keyword=String(d.keyword || '').normalize('NFKC').trim();
       if (d.keyword.length>80) fail(400,'关键词最多 80 字');
@@ -162,7 +175,7 @@ function prepare(action, input, params, user) {
     }
     if (d.exceptionId!==undefined) uuid(d.exceptionId,'异常记录');
     if (action==='purchase.void') {
-      if (Object.keys(d).some(k=>!['reason','version'].includes(k))) fail(400,'删除参数无效');
+      if (Object.keys(d).some(k=>!['reason','version','requestKey'].includes(k))) fail(400,'删除参数无效');
       d.reason=text(d.reason,'删除原因',200);
     }
     if (action==='purchase.shipment') Object.assign(d,shipment(d));

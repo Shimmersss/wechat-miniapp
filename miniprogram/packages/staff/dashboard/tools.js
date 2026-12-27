@@ -37,6 +37,7 @@ const TODO_TOOL = {
   acceptance: 'purchase',
   pendingPurchase: 'purchase',
   pendingAcceptance: 'purchase',
+  pendingHandling: 'purchase',
   recheck: 'inventory',
   purchaseException: 'purchase',
   stocktake: 'stocktake',

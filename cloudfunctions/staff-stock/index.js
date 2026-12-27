@@ -50,6 +50,10 @@ function add(method,path,action,permissions) {
       await resolveFiles(result,user);
       return view(action,result,p,user);
     }
+    const handling = (action === 'purchase.reconcile' && ['bind','receive','void','return','dispute'].includes(d.kind)) ||
+      (d.requestKey && (['purchase.shipment','shipment.receive','purchase.void'].includes(action) ||
+        action === 'acceptance.resolve' && d.action !== 'reinspect'));
+    if (handling) return rpc('api_purchase_handling',{ p_action:action, p_params:p, p_data:d, p_user:user, p_request_id:ctx.requestId });
     if (action === 'acceptance.submit' || action === 'acceptance.resolve') {
       return rpc('api_acceptance_action', { p_action:action, p_params:p, p_data:d, p_user:user, p_request_id:ctx.requestId });
     }

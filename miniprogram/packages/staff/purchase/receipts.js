@@ -125,11 +125,13 @@ const methods={
   onDecision(e) {
     const action=e.currentTarget.dataset.value;
     if (!['return','dispute',''].includes(action) || this.data.saving) return;
-    this.setData({decision:action,note:'',issue:''});
+    if (action && this.hasWork()) return;
+    if (!action && this.data.note) return this.onClose();
+    this.setData({decision:action,note:'',issue:'',conflict:false});
   },
   async onResolve() {
     const {selected,decision,detail,note,evidence}=this.data;
-    if (!this.data.canAccept || this.data.saving || !selected?.pending || !evidence || !['return','dispute'].includes(decision)) return;
+    if (!this.data.canAccept || this.parcelLocked() || this.data.conflict || !selected?.pending || !evidence || !['return','dispute'].includes(decision)) return;
     if (decision==='dispute' && selected.resolution==='dispute') return;
     this.setData({saving:true,issue:''});
     try {
@@ -140,11 +142,9 @@ const methods={
           '“'+selected.modelName+'”继续占用串码，后续可复验或登记退货。'
       });
       if (!confirmed || !this.__authOk || !this.__visible) return;
-      await api.purchase.resolveAcceptance(selected.id,{action:decision,version:detail.version,reason:note.trim()||reason});
-      if (!this.__authOk) return;
-      this.close();
-      this.$toast(sendingBack?'已登记退货':'已登记争议','success');
-      await this.reload();
+      await this.writeWork(decision,requestKey=>api.purchase.resolveAcceptance(selected.id,{
+        requestKey,action:decision,version:detail.version,reason:note.trim()||reason
+      }));
     } catch(error) { this.failure(error); }
     finally { if (this.__authOk) this.setData({saving:false}); }
   }

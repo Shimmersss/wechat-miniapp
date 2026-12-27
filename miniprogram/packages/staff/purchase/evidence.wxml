@@ -20,7 +20,7 @@
       </view>
       <block wx:if="{{decision}}">
         <view class="field-label">{{decision==='return'?'退货说明':'争议说明'}}（选填）</view>
-        <textarea value="{{note}}" class="textarea" bindinput="onNote" disabled="{{saving}}" placeholder="{{decision==='return'?'如退回日期、运单号':'如供货方反馈、后续安排'}}" maxlength="500" cursor-spacing="110"/>
+        <textarea value="{{note}}" class="textarea" bindinput="onNote" disabled="{{saving||!!work}}" placeholder="{{decision==='return'?'如退回日期、运单号':'如供货方反馈、后续安排'}}" maxlength="500" cursor-spacing="110"/>
         <view class="small muted mt-sm">初验问题和照片仍会保留。</view>
       </block>
       <block wx:else>
@@ -54,8 +54,11 @@
   <view class="po-alert row" wx:if="{{issue}}"><text class="flex-1">{{issue}}</text><view wx:if="{{!evidence}}" class="po-link" bindtap="fetchEvidence">重试</view></view>
   <view class="po-sheet-end" wx:if="{{evidence && selected.pending && canAccept}}">
     <block wx:if="{{decision}}">
-      <button class="btn btn-soft" bindtap="onDecision" data-value="" disabled="{{saving}}">返回</button>
-      <button class="btn btn-primary" disabled="{{saving}}" bindtap="onResolve" loading="{{saving}}">{{decision==='return'?'登记退货':'确认争议'}}</button>
+      <button wx:if="{{work || conflict}}" class="btn btn-soft" bindtap="onClose" disabled="{{saving}}">{{work?'稍后核对':'关闭'}}</button>
+      <button wx:else class="btn btn-soft" bindtap="onDecision" data-value="" disabled="{{saving}}">返回</button>
+      <button wx:if="{{work}}" class="btn btn-primary" disabled="{{saving||!!work.error}}" loading="{{saving}}" bindtap="onCheckWork">核对原提交</button>
+            <button wx:elif="{{conflict}}" class="btn btn-primary" disabled="{{saving}}" loading="{{saving}}" bindtap="onRefreshWork">刷新并保留</button>
+      <button wx:else class="btn btn-primary" disabled="{{saving}}" bindtap="onResolve" loading="{{saving}}">{{decision==='return'?'登记退货':'确认争议'}}</button>
     </block>
     <block wx:else>
       <view class="po-link po-danger" bindtap="onDecision" data-value="return">登记退货</view>

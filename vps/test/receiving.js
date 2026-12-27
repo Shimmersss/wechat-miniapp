@@ -199,5 +199,6 @@ module.exports=async function receiving(t,context) {
     await decide(id,'return');
     assert.equal((await slots()).rows[0].n,0);
   });
+  await require('./purchase-handling')(t,{ ...context,order,detail,fail,submit,shipment,verify,post });
   await require('./receiving-page')(t,{ ...context, order, proof, again, detail, pass, submit, history });
 };

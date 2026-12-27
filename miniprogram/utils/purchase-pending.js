@@ -5,13 +5,20 @@ const { isStaff,can,accessKey } = require('./permission');
 const { PERM } = require('../constants/roles');
 const validId = id => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 const api = require('../api/index');
-const names = {create:'新建采购单',update:'更新采购单',accept:'到货验收',reinspect:'异常复验'};
-const group = kind => ['create','update'].includes(kind)?'order':'receipt';
+const names = {
+  create:'新建采购单',update:'更新采购单',accept:'到货验收',reinspect:'异常复验',
+  bind:'绑定运单',receive:'登记签收',void:'删除采购单',return:'异常退货',dispute:'登记争议'
+};
+function group(kind) {
+  if (['create','update'].includes(kind)) return 'order';
+  return ['accept','reinspect'].includes(kind) ? 'receipt' : 'handling';
+}
 let counter = 0;
 function keyFor(user,kind) {
   if (!user?.id || !isStaff(user) || !Object.keys(names).includes(kind)) return '';
-  if (group(kind)==='order' ? !(can(user,PERM.PURCHASE_MANAGE) && can(user,PERM.SUPPLIER_VIEW) &&
-      user.visibleFields?.includes('supplier')) : !can(user,PERM.ACCEPTANCE)) return '';
+  if (group(kind)==='order' && !(can(user,PERM.PURCHASE_MANAGE) && can(user,PERM.SUPPLIER_VIEW) && user.visibleFields?.includes('supplier'))) return '';
+  if (group(kind)==='receipt' && !can(user,PERM.ACCEPTANCE)) return '';
+  if (group(kind)==='handling' && !can(user,[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE])) return '';
   return ['purchase_pending_v1',config.env,config.backend,config.gatewayBaseUrl,user.id,group(kind)].map(encodeURIComponent).join(':');
 }
 function read(user,kind) {
@@ -62,6 +69,13 @@ function validResult(row,data) {
   if (!data) return false;
   if (group(row.kind)==='order') return validId(data.id) && (!row.poId || row.poId===data.id) && !!data.no && data.qty>0;
   if (data.poId!==row.poId) return false;
+  if (group(row.kind)==='handling') {
+    if (data.kind!==row.kind) return false;
+    if (row.kind==='bind') return validId(data.id);
+    if (row.kind==='receive') return data.received===true && validId(data.shipmentId);
+    if (row.kind==='void') return data.deleted===true && data.id===row.poId;
+    return data.resolved===true && validId(data.itemId);
+  }
   if (row.kind==='reinspect') return data.resolved && validId(data.unitId);
   return validId(data.batchId) && Number.isInteger(data.accepted) && Number.isInteger(data.rejected) &&
     data.accepted+data.rejected>0 && data.unitIds?.length===data.accepted && data.unitIds.every(validId);
@@ -72,8 +86,8 @@ function complete(user,row,result) {
     try { clearDraft(user,row.poId,row.draftAt); } catch (_) {}
   }
   finish(user,row);
-  events.emit('purchase:changed',{id:result.id||row.poId});
-  if (group(row.kind)==='receipt') events.emit('inventory:changed',result);
+  events.emit('purchase:changed',{id:row.poId||result.id});
+  if (group(row.kind)==='receipt' || ['return','void'].includes(row.kind)) events.emit('inventory:changed',result);
   return result;
 }
 async function check(user,row) {
