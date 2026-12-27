@@ -38,7 +38,14 @@ npm --prefix vps run backup:verify -- "$ARCHIVE_DIR"
 **手工检查演练库时单独配置连接。** `doctor` 读取 `vps/.env` 中的 `DATABASE_URL`，`migrate:status` 读取 `vps/.env.migration` 中的 `MIGRATION_DATABASE_URL`。两者都不读取 `vps/.env.restore`。只在无正式凭据的隔离目录和终端中运行，分别指向该副本的应用账号和迁移账号。勿将演练管理员凭据交给 API。
 
 1. 使用可信归档和新版恢复工具，保留快照对应的业务代码。准备与正式服务隔离的实例，PostgreSQL 主版本不得低于来源库。禁止真实客户连接、外发任务和维护定时器。归档内含原会话和敏感业务数据，即使在演练库也必须限制访问。只在这台隔离机器上提供演练管理员凭据。
-2. 参照[角色初始化脚本](sql/init-roles.sql)的角色和成员授权部分，建立同名的应用、迁移和服务角色，包括 `anon` 和 `authenticated`。预建 `erp_backup` 角色以便还原对象授权。口令独立设置。演练库的所有者角色名须与来源库一致，库名须与来源库不同且以 `_test` 结尾。授予应用账号 CONNECT。空库不执行迁移或备份授权脚本。以下示例仅适用于上述角色已经创建的隔离实例。
+   对比查询性能和列表顺序前，分别在来源库和演练库核对排序规则。可用下列只读查询检查，另应使用相同的排序提供方和版本。文本顺序、大小写处理和查询开销会受这些设置影响，即使归档行摘要完全匹配也可能不同。
+
+   ```sql
+   SELECT pg_encoding_to_char(encoding) AS encoding, datcollate, datctype, datlocprovider, datcollversion
+   FROM pg_database WHERE datname = current_database();
+   ```
+
+2. 参照[角色初始化脚本](sql/init-roles.sql)的角色和成员授权部分，建立同名的应用、迁移和服务角色，包括 `anon` 和 `authenticated`。预建 `erp_backup` 角色以便还原对象授权。口令独立设置。演练库的所有者角色名须与来源库一致，库名须与来源库不同且以 `_test` 结尾。授予应用账号 CONNECT。空库不执行迁移或备份授权脚本。以下示例适用于已创建上述角色且默认排序配置与来源相同的隔离实例。若来源使用 libc 的 `C` 排序而演练机默认不同，可在建库语句中显式指定 `TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'`。
 
 ```sql
 CREATE DATABASE erp_recovery_test OWNER erp_migration;
