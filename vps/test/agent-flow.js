@@ -36,9 +36,18 @@ module.exports = async function agentFlow(t, { call, app, owner, session, custom
     const data = { items: [{ unitId, channel: "agent", priceVersion: order.agentOrder.priceVersion }], customerRequestId: order.id };
     const plan = await call("POST", "/sales/quote", data, sales.token);
     assert.equal(plan.total, quote.sharePrice);
-    const sale = await call("POST", "/sales-orders", {
-      ...data, requestKey: randomUUID(), payMethod: "微信", paymentConfirmed: true,
+    const checkout = { ...data, payMethod: "微信" };
+    const review = await call("POST", "/sales/checkout", checkout, sales.token);
+    assert.equal(review.total, quote.sharePrice);
+    assert.equal(review.items[0].basePrice, quote.sharePrice);
+    assert.doesNotMatch(JSON.stringify(review), /markup|agentBase|internalNote/);
+    await call("POST", "/sales/checkout", { ...checkout, items: [{ ...data.items[0], price: 3 }] }, sales.token, 400);
+    await call("POST", "/sales/checkout", { ...checkout, items: [{ ...data.items[0], channel: "retail" }] }, sales.token, 400);
+    const created = await call("POST", "/sales-orders", {
+      ...checkout, requestKey: randomUUID(), paymentConfirmed: true, confirmed: true, reviewVersion: review.reviewVersion,
     }, sales.token);
+    const sale = await call("GET", "/sales-orders/" + created.id, {}, sales.token);
+    await call("POST", "/sales/checkout", checkout, sales.token, 409);
     assert.equal(sale.amount, quote.sharePrice);
     const sold = await orderList({ status: "sold", orderId: order.id }, provider);
     assert.equal(sold.list[0].earningStatus, "pending");

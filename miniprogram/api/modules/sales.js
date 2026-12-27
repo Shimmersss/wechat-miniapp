@@ -10,11 +10,13 @@ module.exports = {
   /** 当前销售单内匹配 1 至 100 个标识 → {list:[{position,state,itemId?}]}，仅可用于退款选机。 */
   match: (id,codes) => http.post(`/sales-orders/${id}/match`,{codes},{showError:false}),
   /** 库存多选 {unitIds} → 按选择顺序返回当前仍可售的设备、脱敏串码及报价版本，最多 100 台 */
-  candidates: unitIds => http.post('/sales/candidates', { unitIds }),
+  candidates: unitIds => http.post('/sales/candidates', { unitIds }, { showError: false }),
   /** {items:[{unitId,priceVersion,channel?,price?}]} → {total,items}；服务端校验状态、版本及成交改价权限 */
   quote: data => http.post('/sales/quote', data),
-  /** 开单 {requestKey,items,payMethod,paymentConfirmed:true,customer?,phone?,remark?,priceReason?,customerRequestId?} → 订单快照；改价需权限和原因 */
-  create: (data) => http.post('/sales-orders', data, { loading: true }),
+  /** {items,payMethod,customer?,phone?,remark?,receipts?,customerRequestId?} → 依选机顺序返回逐台原价和成交价、优惠、加价、合计与确认版本。 */
+  checkout: data => http.post('/sales/checkout', data, { showError: false }),
+  /** 上述核对内容加 {requestKey,paymentConfirmed:true,confirmed:true,reviewVersion,priceReason?} → {id,no,payMethod,amount,quantity}。 */
+  create: data => http.post('/sales-orders', data, { showError: false }),
   /** 核对本账号未收到回执的操作 {kind,requestKey,orderId?,reason} → 已入账及销售单编号，或封存未入账的提交编号 */
   reconcile: data => http.post('/sales/reconcile', data, { showError: false }),
   /** 销售单编号 → 小票预览，含退款笔数，不含顾客及员工资料 */

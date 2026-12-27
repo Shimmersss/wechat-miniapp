@@ -331,8 +331,14 @@ createPage({
       return this.$go(ROUTES.INVENTORY_LABEL,{batch:'1'});
     }
     if (this.data.pickMode !== 'sell') return;
+    if (getCurrentPages().length>=10) return this.$toast('页面层级已满，请从工作台打开收银台');
+    this.$go(ROUTES.POS,{batch:'1'});
+  },
+  saleSelection(userId) {
+    if (!this.__authOk || this.data.user.id!==userId || this.data.pickMode!=='sell') return [];
+    const ids=this.data.selectedRows.map(row=>row.id);
     this.finishPicking();
-    this.$go(ROUTES.POS, { unitIds: ids.join(',') });
+    return ids;
   },
   onEditTemplate() { if (this.data.canEditTemplate) this.$go(ROUTES.LABEL_TEMPLATE); },
   labelSelection() {

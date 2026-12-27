@@ -1,127 +1,65 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<import src="../sales/pending.wxml" />
+<import src="../sales/pending.wxml"/>
 <theme-shell wx:if="{{!accessBlocked}}">
-  <view class="container has-staff-tabbar">
-    <view class="row pos-head">
-      <view class="h1">{{order ? '收款完成' : '收银单'}}</view>
-      <view class="row-start gap-sm">
-        <view class="text-action" role="button" bindtap="togglePrivacy">{{privacy ? '显示金额' : '隐藏金额'}}</view>
-        <view class="history" role="button" bindtap="onHistory">销售记录</view>
+  <view class="container till {{stage==='pick'?'has-staff-tabbar':''}}">
+    <view class="row till-head">
+      <view class="h1">{{order?'收款完成':pending?'核对原单':stage==='pay'?'核对收款':cart.length?'收银单':'新开一单'}}</view>
+      <view class="row-start head-actions">
+        <view class="eye" aria-role="button" aria-label="{{privacy?'显示金额':'隐藏金额'}}" bindtap="onPrivacy">
+          <image src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/>
+        </view>
+        <view class="head-btn" wx:if="{{stage==='pay'}}" bindtap="onBackToPick" aria-role="button">返回选机</view>
+        <view class="head-btn" wx:elif="{{cart.length && !referral}}" bindtap="onHold" aria-role="button">暂时挂单</view>
+        <view class="head-btn" wx:else bindtap="onHistory" aria-role="button">销售记录</view>
       </view>
     </view>
-    <view wx:if="{{error}}" class="sales-error" role="alert">{{error}}</view>
-    <view wx:if="{{warning}}" class="notice">{{warning}}</view>
-    <template wx:if="{{pending}}" is="pending-submission" data="{{pending: pending, saving: saving}}" />
-    <view wx:elif="{{order}}" class="card finish">
-      <image class="finish-icon" src="/packages/staff/dashboard/tools/done.svg" />
-      <view class="h2">{{reconciled ? '已核对，原单已出库' : '已收款并出库'}}</view>
-      <view class="finish-total num">¥{{f.maskMoney(order.amount,privacy)}}</view>
-      <view class="sub">{{order.payMethod}}收款 · 共 {{order.quantity}} 台</view>
+
+    <view wx:if="{{pendingIssue || error}}" class="sales-error" role="alert">
+      {{pendingIssue || error}}
+      <button wx:if="{{pendingIssue}}" class="btn btn-line btn-sm mt" bindtap="onRetryPending">重读核对记录</button>
+      <button wx:elif="{{cart.length}}" class="btn btn-line btn-sm mt" bindtap="onRefresh" disabled="{{loading || saving}}">更新库存与价格</button>
+    </view>
+    <view wx:if="{{warning}}" class="till-note">{{warning}}</view>
+    <template wx:if="{{pending}}" is="pending-submission" data="{{pending,saving}}"/>
+    <view wx:elif="{{order}}" class="success">
+      <image src="/packages/staff/dashboard/tools/done.svg"/>
+      <view class="h2">{{reconciled?'已核对，原单已出库':'已收款并出库'}}</view>
+      <view class="num paid">{{f.currency(order.amount,privacy,2)}}</view>
+      <view>{{order.payMethod}}收款 · 共 {{order.quantity}} 台</view>
       <view class="order-no">{{order.no}}</view>
       <button class="btn btn-primary btn-block" bindtap="onTicket">开具销售小票</button>
       <view class="row gap-sm mt"><button class="btn btn-soft flex-1" bindtap="onOrder">查看销售单</button><button class="btn btn-soft flex-1" bindtap="onNew">再开一单</button></view>
     </view>
-    <button wx:elif="{{referralFailed}}" class="btn btn-primary btn-block" bindtap="onReloadReferral">重新核对意向</button>
-    <block wx:else>
-      <view wx:if="{{referral}}" class="notice">{{referral.kind === 'order' ? '已关联代理订单，锁定设备按分享价成交。' : '已关联顾客意向，按当前库存报价核算。'}}</view>
-      <view wx:if="{{!cart.length}}" class="card first-unit">
-        <view class="scan-surface" hover-class="press" bindtap="onScan" role="button" aria-label="扫码添加第一台设备">
-          <image class="scan-art" src="/packages/staff/dashboard/tools/scan.svg" mode="aspectFit" />
-          <view class="h2">{{loading ? '正在核对设备' : '扫码添加第一台设备'}}</view>
-          <view class="scan-hint">支持设备标签、IMEI 条码</view>
+    <view wx:elif="{{referralFailed}}">
+      <button class="btn btn-primary btn-block" bindtap="onReloadReferral">重新核对意向</button>
+      <button class="btn btn-soft btn-block mt" bindtap="onNew">另开一单</button>
+    </view>
+    <block wx:elif="{{!pendingIssue}}">
+      <view wx:if="{{referral}}" class="source">{{referral.kind==='order'?'代理订单 · 锁定设备按分享价成交':'已关联顾客意向 · 按当前报价核算'}}</view>
+      <view wx:if="{{scanReport && stage==='pick'}}" class="till-note">
+        <view class="row">
+          <view class="flex-1" bindtap="onReport" aria-role="button">加入 {{scanReport.added}} 台，{{scanReport.rejected.length}} 项未加入
+            <text wx:if="{{scanReport.rejected.length>2}}" class="strong">{{expandedReport?'收起':'展开'}}</text>
+          </view>
+          <view class="dismiss" aria-role="button" bindtap="onDismissReport">知道了</view>
         </view>
-        <button wx:if="{{canPick}}" class="btn btn-soft btn-block mt" bindtap="onPick" disabled="{{loading}}">从库存多选</button>
-        <view class="text-action manual-link" role="button" bindtap="onToggleManual">{{manual ? '收起手动输入' : '手动输入设备编号或串码'}}</view>
+        <block wx:for="{{scanReport.rejected}}" wx:key="position"><view wx:if="{{expandedReport || index<2}}" class="rejection">第 {{item.position}} 项 · {{item.label}}</view></block>
       </view>
-      <view wx:else class="add-bar">
-        <button class="btn btn-soft" bindtap="onScan" disabled="{{saving || loading || uploading}}">继续扫码</button>
-        <button wx:if="{{canPick}}" class="btn btn-soft" bindtap="onPick" disabled="{{saving || loading || uploading}}">库存多选</button>
-        <button class="btn btn-soft" bindtap="onToggleManual" disabled="{{saving || loading || uploading}}">{{manual ? '收起输入' : '手动添加'}}</button>
-      </view>
-      <view wx:if="{{manual}}" id="field-code" class="card">
-        <view class="row gap-sm">
-          <input class="input flex-1" value="{{code}}" data-field="code" focus="{{manual}}" bindinput="onInput" bindconfirm="onAdd" confirm-type="done" placeholder="设备编号或完整串码" disabled="{{saving || loading}}" />
-          <button class="btn btn-primary" bindtap="onAdd" loading="{{loading}}" disabled="{{saving || loading}}">添加</button>
-        </view>
-        <view wx:if="{{errors.code}}" class="field-error">{{errors.code}}</view>
-      </view>
-      <block wx:if="{{cart.length}}">
-        <view class="card cart">
-          <view class="row">
-            <view class="h3">已选设备 · {{cart.length}} 台</view>
-            <view class="text-action" role="button" bindtap="onRefresh">{{loading ? '正在核对' : '刷新库存与价格'}}</view>
-          </view>
-          <view wx:for="{{cart}}" wx:key="id" class="cart-line">
-            <view class="row gap-sm">
-              <view class="flex-1">
-                <view class="h3 unit-title">{{item.name}}</view>
-                <view class="sub">{{item.spec}}</view>
-              </view>
-              <view class="line-price num">
-                <text wx:if="{{item.unavailable}}" class="field-error">不可售</text>
-                <text wx:elif="{{quote}}">¥{{f.maskMoney(prices[item.id],privacy)}}</text>
-                <text wx:elif="{{item.price !== ''}}" class="sub">待核价</text>
-                <text wx:else>¥{{f.maskMoney(item.channel === 'agent' ? item.agentPrice : item.channel === 'wholesale' ? item.wholesale : item.retail,privacy)}}</text>
-              </view>
-            </view>
-            <view class="row line-footer">
-              <view class="sub flex-1">
-                <view>{{f.code(item)}}</view>
-                <text>{{item.channel === 'agent' ? '代理锁定价' : item.channel === 'wholesale' ? '批发价' : '零售价'}}{{item.price !== '' ? ' · 手动改价' : ''}}</text>
-              </view>
-              <view wx:if="{{item.channel !== 'agent' && !item.unavailable && (canPrice || item.wholesale !== undefined)}}" class="line-action" role="button" data-id="{{item.id}}" bindtap="onEdit">{{expanded === item.id ? '收起' : '调价'}}</view>
-              <view wx:if="{{!referral || item.id !== referral.unitId}}" class="line-action secondary" role="button" data-id="{{item.id}}" bindtap="onRemove">移除</view>
-            </view>
-            <view wx:if="{{expanded === item.id && item.channel !== 'agent'}}" class="line-options well" id="field-price-{{index}}">
-              <view wx:if="{{item.wholesale !== undefined}}" class="row">
-                <text class="small">按批发价 ¥{{f.maskMoney(item.wholesale,privacy)}} 成交</text>
-                <switch checked="{{item.channel === 'wholesale'}}" data-id="{{item.id}}" bindchange="onChannel" disabled="{{saving || loading}}" />
-              </view>
-              <block wx:if="{{canPrice}}">
-                <view class="small">{{privacy ? '显示金额后可手动改价' : '自定义成交价（元）'}}</view>
-                <input wx:if="{{!privacy}}" class="input" type="digit" value="{{item.price}}" data-id="{{item.id}}" bindinput="onPrice" placeholder="留空按当前渠道价成交" disabled="{{saving || loading}}" />
-                <view wx:if="{{errors['price-' + index]}}" class="field-error">{{errors['price-' + index]}}</view>
-              </block>
-            </view>
-          </view>
-        </view>
-        <view class="card payment">
-          <view class="h3">收款方式</view>
-          <view class="pay-options">
-            <view wx:for="{{payMethods}}" wx:key="*this" role="button" aria-pressed="{{payIndex === index}}" class="pay-option {{payIndex === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="onPayChange">{{item}}</view>
-          </view>
-          <view class="extra-header row" bindtap="onExtras" role="button">
-            <view>
-              <view class="h3">顾客、备注与凭证</view>
-              <view class="sub">{{customer || phone || remark ? '已填资料' : '选填'}}{{receipts.length ? ' · ' + receipts.length + ' 张凭证' : ''}}</view>
-            </view>
-            <text class="text-action">{{extras ? '收起' : '展开'}}</text>
-          </view>
-          <view wx:if="{{extras}}" class="extra-fields">
-            <view class="field"><view class="field-label">顾客姓名</view><input class="input" value="{{customer}}" data-field="customer" bindinput="onInput" maxlength="100" disabled="{{saving || loading}}" /></view>
-            <view class="field"><view class="field-label">联系电话</view><input class="input" value="{{phone}}" data-field="phone" bindinput="onInput" maxlength="30" disabled="{{saving || loading}}" /></view>
-            <view class="field"><view class="field-label">内部备注</view><textarea class="textarea" value="{{remark}}" data-field="remark" bindinput="onInput" maxlength="1000" disabled="{{saving || loading}}" /></view>
-            <view class="field-label">内部收款凭证 · 最多 9 张</view>
-            <view class="receipts">
-              <view wx:for="{{receipts}}" wx:key="fileId" class="receipt">
-                <image wx:if="{{!privacy}}" src="{{item.url}}" mode="aspectFill" />
-                <text wx:else class="small">凭证 {{index+1}}</text>
-                <view class="line-action" role="button" data-index="{{index}}" bindtap="onRemoveReceipt">移除</view>
-              </view>
-            </view>
-            <button class="btn btn-soft btn-block" bindtap="onReceipts" loading="{{uploading}}" disabled="{{saving || loading || uploading || receipts.length >= 9}}">添加截图或小票照片</button>
-          </view>
-        </view>
-        <view class="checkout-space" style="{{!privacy && total >= 1000000 ? 'height:260rpx' : ''}}"></view>
-      </block>
+      <block wx:if="{{stage==='pay'}}"><include src="./collection.wxml"/></block>
+      <block wx:else><include src="./selection.wxml"/></block>
+      <view wx:if="{{cart.length}}" class="pay-space {{!privacy && total>=1000000?'tall':''}}"></view>
     </block>
   </view>
-  <view wx:if="{{cart.length && !pending && !order}}" class="checkout {{!privacy && total >= 1000000 ? 'wide' : ''}}">
-    <view class="total-info">
-      <view class="sub">{{payMethods[payIndex]}} · 共 {{cart.length}} 台</view>
-      <view class="num checkout-amount">{{quote ? '¥' + f.maskMoney(total,privacy) : quoting ? '核价中' : '待核价'}}</view>
+
+  <view wx:if="{{cart.length && !pendingIssue && !pending && !order}}" class="pay-bar {{stage==='pay'?'final':''}} {{!privacy && total>=1000000?'long':''}}">
+    <view class="pay-total">
+      <view class="caption">{{stage==='pay'?payMethods[payIndex]+'收款':'应收'}} · {{cart.length}} 台</view>
+      <view class="num pay-due">{{quote?f.currency(total,privacy,2):quoting?'核价中':'待核价'}}</view>
     </view>
-    <button class="btn btn-primary" bindtap="onCheckout" loading="{{saving || quoting}}" disabled="{{saving || loading || quoting || uploading}}">{{quote ? '确认收款出库' : '核算报价'}}</button>
+    <button wx:if="{{privacy}}" class="btn btn-primary" bindtap="onPrivacy">显示金额</button>
+    <button wx:elif="{{stage==='pick'}}" class="btn btn-primary" bindtap="onToPay" loading="{{quoting || loading}}" disabled="{{saving || loading || quoting || scanning}}">{{quote?'去收款':'重新核对'}}</button>
+    <button wx:else class="btn btn-primary" bindtap="onCheckout" loading="{{saving}}" disabled="{{saving || loading || uploading}}">{{quote?'确认到账出库':'重新核价'}}</button>
   </view>
-  <staff-tabbar active="pos" />
+  <staff-tabbar wx:if="{{stage==='pick' && !panel}}" active="pos"/>
+  <include src="./sheets.wxml"/>
 </theme-shell>

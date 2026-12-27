@@ -39,6 +39,7 @@ const definitions = [
   ['POST', '/sales/scan', 'sales.scan', [PERM.SALES_CREATE]],
   ['POST', '/sales/candidates', 'sales.candidates', [PERM.SALES_CREATE]],
   ['POST', '/sales/quote', 'sales.quote', [PERM.SALES_CREATE]],
+  ['POST', '/sales/checkout', 'sales.checkout', [PERM.SALES_CREATE]],
   ['POST', '/sales/reconcile', 'sales.reconcile', [PERM.SALES_CREATE, PERM.REFUND]],
   ['POST', '/sales-orders', 'sales.create', [PERM.SALES_CREATE]],
   ['GET', '/sales-orders', 'sales.list', read],
@@ -56,6 +57,8 @@ const definitions = [
 const handler = createHandler([['GET', '/sales/units', listUnits], ...definitions.map(([method,path,action,permissions]) => [method,path,async ctx => {
   const user = await requireUser(ctx);
   if (!user.staffNo || !permissions.some(p => user.permissions.includes(p))) fail(403, '无权限执行该操作');
+  if (action==='sales.checkout' || action==='sales.create' && (ctx.data.reviewVersion!==undefined || ctx.data.confirmed!==undefined))
+    return require('./work').checkout(action,ctx,user);
   if (['sales.record','sales.contact','sales.refundPreview','sales.scan','sales.match'].includes(action)
     || action==='sales.refund' && (ctx.data.reviewVersion!==undefined || ctx.data.confirmed!==undefined))
     return require('./work').run(action,ctx,user);

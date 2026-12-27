@@ -1,0 +1,137 @@
+const api=require('../../../api/index');
+const {scan}=require('../../../utils/scan');
+const {ROUTES}=require('../../../utils/router');
+const {line,revalidate,codesFrom,merge}=require('./cart');
+
+const choose={
+  onPick() {
+    if (this.data.cart.length>=100) return this.$toast('每单最多 100 台');
+    if (this.idle() && this.data.canPick) this.$go(ROUTES.INVENTORY,{pick:'pos'});
+  },
+  inventoryExclusions() {return this.data.cart.map(unit=>unit.id);},
+  async loadReferral(id) {
+    if (!this.idle()) return;
+    this.setData({loading:true,error:'',referralFailed:''});
+    try {
+      const referral=await api.customerRequest.detail(id);
+      if (!this.active()) return;
+      if (!referral.canStartSale || !referral.unitId) throw new Error('意向暂时不能开单，请回顾客跟进核对');
+      const agent=referral.kind==='order';
+      const unit=await api.sales.lookup(referral.unitId,agent?id:undefined);
+      if (!this.active()) return;
+      const item=line(unit,agent?{channel:'agent'}:{});
+      this.setData({customerRequestId:id,referral:{kind:referral.kind,unitId:unit.id},
+        customer:referral.name||'',phone:referral.phone||'',cart:[item]});
+      await this.requote();
+    } catch (e) {
+      if (this.active()) this.setData({error:e.message,referralFailed:id});
+    } finally {if (this.active()) this.setData({loading:false});}
+  },
+  onReloadReferral() {return this.loadReferral(this.data.referralFailed);},
+  async addUnits(source) {
+    if (!this.idle()) return;
+    const ids=[...new Set(source.map(id=>String(id).trim().toLowerCase()).filter(Boolean))];
+    if (!ids.length) return this.setData({error:'当前选择已经失效，请重新选择设备'});
+    if (ids.length>100) return this.setData({error:'每单最多选 100 台设备'});
+    this.setData({loading:true,error:'',warning:'',scanReport:null});
+    try {
+      const {list}=await api.sales.candidates(ids);
+      if (!this.active()) return;
+      const found=new Map(list.map(item=>[item.id,item]));
+      return await this.receive(ids.map((id,i)=>({position:i+1,unit:found.get(id),
+        state:found.has(id)?'matched':'unavailable'})));
+    } catch (e) {if (this.active()) this.setData({error:e.message});}
+    finally {if (this.active()) this.setData({loading:false});}
+  },
+  onManual() {
+    if (!this.idle()) return;
+    if (this.data.cart.length===100) return this.$toast('每单最多 100 台');
+    this.setData({panel:'manual',manualError:'',code:''});
+  },
+  onCodes(e) {if (this.idle()) this.setData({code:e.detail.value,manualError:''});},
+  onPaste() {
+    if (!this.idle() || this.data.panel!=='manual') return;
+    const generation=this.viewSeq;
+    wx.getClipboardData({
+      success:({data})=>{
+        if (!this.idle() || this.data.panel!=='manual' || this.viewSeq!==generation) return;
+        if (data.length>6500) return this.setData({manualError:'输入太长，请分批粘贴'});
+        this.setData({code:data,manualError:''});
+      },
+      fail:()=>{if (this.active()) this.$toast('请在输入框内长按粘贴');}
+    });
+  },
+  async onScan() {
+    if (!this.idle()) return;
+    if (this.data.cart.length===100) return this.$toast('每单最多 100 台');
+    this.setData({scanning:true});
+    try {
+      const value=await scan();
+      if (!this.active()) return;
+      this.setData({scanning:false});
+      return await this.identify(value);
+    } catch (e) {
+      if (this.active() && !/cancel/i.test(e.errMsg||'')) {
+        this.setData({panel:'manual',manualError:'扫码未完成，可重新扫码或手动输入'});
+      }
+    } finally {if (this.active()) this.setData({scanning:false});}
+  },
+  onAdd() {return this.identify(this.data.code);},
+  async identify(raw) {
+    if (!this.idle()) return;
+    this.setData({loading:true,manualError:'',warning:'',scanReport:null,error:''});
+    try {
+      const codes=codesFrom(raw);
+      const {list}=await api.sales.scan(codes);
+      if (!this.active()) return;
+      if (list.length!==codes.length) throw new Error('识别结果不完整，请重试');
+      await this.receive(list);
+    } catch (e) {
+      if (this.active()) this.setData({panel:'manual',manualError:e.message||'读取失败，请重新输入'});
+    } finally {if (this.active()) this.setData({loading:false});}
+  },
+  async receive(rows) {
+    const {cart,added,rejected}=merge(this.data.cart,rows);
+    this.onClearFilter();
+    this.setData({cart,code:'',panel:'',manualError:'',scanReport:rejected.length?{added,rejected}:null,
+      expandedReport:false});
+    if (this.__visible) this.jumpToTop();
+    if (added) {
+      if (!rejected.length && this.__visible) this.$toast('已加入 '+added+' 台');
+      return this.requote();
+    }
+  },
+  onReport() {this.setData({expandedReport:!this.data.expandedReport});},
+  onDismissReport() {this.setData({scanReport:null});},
+  onRemove(e) {
+    const {id}=e.currentTarget.dataset;
+    if (!this.idle() || id===this.data.referral?.unitId) return;
+    const cart=this.data.cart.filter(u=>u.id!==id);
+    if (!cart.length) return this.reset();
+    this.onClearFilter();
+    this.setData({cart,panel:'',edit:null,warning:'',scanReport:null});
+    return this.requote();
+  },
+  async onRefresh() {
+    if (!this.idle() || !this.data.cart.length) return;
+    this.revision++;
+    const original=this.data.cart;
+    this.onClearFilter();
+    this.setData({loading:true,quoting:false,quote:null,total:null,stage:'pick',panel:'',edit:null,
+      warning:'',error:''});
+    try {
+      const regular=original.filter(u=>u.channel!=='agent').map(u=>u.id);
+      const agent=original.find(u=>u.channel==='agent');
+      const [{list},locked]=await Promise.all([
+        regular.length?api.sales.candidates(regular):{list:[]},
+        agent?api.sales.lookup(agent.id,this.data.customerRequestId):null
+      ]);
+      if (!this.active()) return;
+      if (locked) list.push(locked);
+      this.setData(revalidate(original,list));
+      if (!this.data.cart.some(unit=>unit.unavailable)) await this.requote();
+    } catch (e) {if (this.active()) this.setData({error:e.message});}
+    finally {if (this.active()) this.setData({loading:false});}
+  }
+};
+module.exports={choose};

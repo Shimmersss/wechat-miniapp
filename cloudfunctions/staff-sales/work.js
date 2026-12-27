@@ -1,5 +1,5 @@
 const {fail,rpc}=require('./shared/gateway');
-const {prepare,money,text}=require('./shared/stock-input');
+const {prepare,money,text,integer}=require('./shared/stock-input');
 
 function only(data,keys) {
   if (!data || typeof data!=='object' || Array.isArray(data) || Object.keys(data).some(k=>!keys.includes(k)))
@@ -40,4 +40,45 @@ async function run(action,ctx,user) {
   return rpc('api_sales_refund_work',{oid:p.id,mode_v:submit?'submit':'preview',
     d:{kind:d.kind,items,...fields},usr:user,req:ctx.requestId});
 }
-module.exports={run,confirmed,only};
+function id(value,label) {
+  const result=text(value,label,36).toLowerCase();
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(result)) fail(400,label+'无效');
+  return result;
+}
+
+function checkout(action,ctx,user) {
+  const submit=action==='sales.create';
+  const data=ctx.data;
+  only(data,['items','payMethod','customer','phone','remark','customerRequestId','receipts',
+    ...(submit?['priceReason','paymentConfirmed','requestKey','reviewVersion','confirmed']:[])]);
+  if (!['微信','支付宝','现金','银行卡','分期'].includes(data.payMethod)) fail(400,'收款方式无效');
+  if (submit && data.paymentConfirmed!==true) fail(400,'请先核实收款');
+  const {d:validated}=prepare('sales.quote',{items:data.items},{},user);
+  // 兼容版按设备 ID 排序。新版的核对、成交及后续打印用员工实际选机次序。
+  const normal=new Map(validated.items.map(item=>[item.unitId,item]));
+  const items=data.items.map(x=>{
+    only(x,['unitId','priceVersion','channel','price']);
+    const item=normal.get(id(x.unitId,'设备编号'));
+    if (item.price!==undefined) item.price=money(item.price);
+    item.priceVersion=integer(item.priceVersion,'价格版本',1,2147483647);
+    return item;
+  });
+  const payload={items,payMethod:data.payMethod};
+  for (const [field,label,max] of [['customer','顾客',100],['phone','电话',30],['remark','备注',1000]]) {
+    if (data[field]!==undefined) payload[field]=text(data[field],label,max,true);
+  }
+  if (data.customerRequestId!==undefined) payload.customerRequestId=id(data.customerRequestId,'意向编号');
+  if (data.receipts!==undefined) {
+    if (!Array.isArray(data.receipts)||data.receipts.length>9) fail(400,'收款凭证最多 9 张');
+    payload.receipts=data.receipts.map(row=>{
+      only(row,['fileId']);
+      return {fileId:id(row.fileId,'凭证编号')};
+    });
+  }
+  if (submit) {
+    Object.assign(payload,confirmed(data),{paymentConfirmed:true});
+    if (data.priceReason!==undefined) payload.priceReason=text(data.priceReason,'成交改价原因',500);
+  }
+  return rpc('api_sales_checkout',{mode_v:submit?'submit':'preview',d:payload,usr:user,req:ctx.requestId});
+}
+module.exports={run,confirmed,only,checkout};
