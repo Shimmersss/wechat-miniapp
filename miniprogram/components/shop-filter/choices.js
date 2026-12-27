@@ -45,7 +45,7 @@ function choices(preview, draft, previous = []) {
     }
     if (draft[field] && !options.some(item => item.value === draft[field])) {
       const label = field === 'batteryMin' ? '≥ ' + draft[field] + '%' : draft[field];
-      options.unshift({ value: draft[field], label, count: 0 });
+      options.unshift({ value: draft[field], label, count: preview?.total || 0 });
     }
     if (options.length) groups.push({ field, title, options });
   }

@@ -4,17 +4,50 @@
   <view class="lookup-head">
     <view class="field-search">
       <image class="magnifier" src="/assets/icons/ui-search{{shopDark ? '-light' : ''}}.svg" />
-      <input class="flex-1" confirm-type="search" bindinput="onInput" bindconfirm="onSearch" value="{{input}}" maxlength="100" placeholder="品牌、型号、容量，可组合搜索" placeholder-class="placeholder" />
+      <input class="flex-1" confirm-type="search" bindinput="onInput" bindconfirm="onSearch" value="{{input}}" maxlength="100" placeholder="搜型号、容量、成色或预算" placeholder-class="placeholder" aria-label="搜索现货" />
       <view wx:if="{{input}}" class="clear" bindtap="onClearInput" aria-role="button" aria-label="清空关键词"><image src="/assets/icons/ui-close{{shopDark ? '-light' : ''}}.svg" /></view>
       <view class="submit" bindtap="onSearch" aria-role="button">搜索</view>
     </view>
     <shop-filter id="search-filter" class="filters" value="{{filters}}" names="{{names}}" dark="{{shopDark}}" keyword="{{input}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
   </view>
-  <view wx:if="{{!input && !tags.length && history.length && !scoped}}" class="recent">
-    <view class="row"><view class="recent-title">最近搜索</view><view class="clear-history" bindtap="onClearHistory">清空记录</view></view>
-    <scroll-view class="recent-items" scroll-x="{{true}}" show-scrollbar="{{false}}">
-      <view class="recent-item" wx:for="{{history}}" wx:key="*this" data-value="{{item}}" bindtap="onHistoryTap">{{item}}</view>
-    </scroll-view>
+  <block wx:if="{{!input && !tags.length}}">
+    <view wx:if="{{budgets.length && !error}}" class="pocket">
+      <image class="coins" src="./budget.svg" mode="aspectFit" aria-hidden="{{true}}" />
+      <view class="pocket-title">{{scoped ? '在分享中按预算找' : '按预算逛'}}</view>
+      <view class="ranges">
+        <view wx:for="{{budgets}}" wx:key="label" class="range" data-index="{{index}}" bindtap="onBudget" aria-role="button">
+          <view>{{item.label}}</view><view class="range-total">{{item.count}} 款</view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{!scoped && (stored.length || history.length)}}" class="recent">
+      <block wx:if="{{stored.length}}">
+        <view class="row"><view class="recent-title">常用条件<text class="local">仅本机</text></view>
+          <view class="clear-history {{managing ? 'editing' : ''}}" bindtap="onManageSaved" aria-role="button">{{managing ? '完成' : '管理'}}</view>
+        </view>
+        <scroll-view class="recent-items saved-row" scroll-x="{{true}}" show-scrollbar="{{false}}">
+          <view wx:for="{{stored}}" wx:key="index" class="saved-query {{managing ? 'deleting' : ''}}" data-index="{{index}}" bindtap="onSaved" aria-role="button" aria-label="{{(managing ? '移除' : '搜索') + item.title + ' ' + item.subtitle}}">
+            <view class="row">
+              <view class="flex-1">
+                <view class="ellipsis title">{{item.title}}</view>
+                <view class="ellipsis sub">{{item.subtitle}}</view>
+              </view>
+              <image wx:if="{{managing}}" src="/assets/icons/ui-close{{shopDark ? '-light' : ''}}.svg" />
+              <image wx:else src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
+            </view>
+          </view>
+        </scroll-view>
+      </block>
+      <block wx:if="{{history.length}}">
+        <view class="row"><view class="recent-title">最近搜索</view><view class="clear-history" bindtap="onClearHistory" aria-role="button">清空记录</view></view>
+        <scroll-view class="recent-items" scroll-x="{{true}}" show-scrollbar="{{false}}">
+          <view class="recent-item" wx:for="{{history}}" wx:key="*this" data-value="{{item}}" bindtap="onHistoryTap" aria-role="button">{{item}}</view>
+        </scroll-view>
+      </block>
+    </view>
+  </block>
+  <view wx:if="{{restoreText}}" class="restore row" bindtap="onRestoreQuery" aria-role="button">
+    <text class="flex-1 ellipsis">原词「{{restoreText}}」</text><text class="undo">还原搜索</text>
   </view>
   <view class="active-tags" wx:if="{{tags.length}}">
     <view class="active-tag" wx:for="{{tags}}" wx:key="key" data-key="{{item.key}}" bindtap="onRemoveTag" aria-role="button" aria-label="移除{{item.label}}">
@@ -22,22 +55,60 @@
     </view>
   </view>
   <view class="filter-summary" wx:if="{{!error}}">
-    <text>{{loading && !list.length ? '正在查找…' : (scoped ? '分享内 ' : '找到 ') + total + ' 款现货'}}</text>
-    <view wx:if="{{tags.length}}" class="clear-filters" bindtap="onResetFilter">清空筛选</view>
-    <view wx:elif="{{!scoped}}" class="to-saved" bindtap="onOpenFavorites"><image src="/assets/icons/ui-heart{{shopDark ? '-light' : ''}}.svg" />我的收藏</view>
+    <text class="flex-1">{{loading && !list.length ? '正在查找…' : (scoped ? '分享内 ' : '找到 ') + total + ' 款现货'}}</text>
+    <view wx:if="{{tags.length}}" class="clear-filters" bindtap="onResetFilter" aria-role="button">清空筛选</view>
+    <view wx:if="{{canBookmark && !loading && (total || bookmarked)}}" class="to-saved {{bookmarked ? 'saved' : ''}}" bindtap="onBookmark" aria-role="button" aria-label="{{bookmarked ? '从常用条件移除' : '存为常用条件'}}">
+      <image wx:if="{{bookmarked}}" src="/assets/icons/ui-check-on{{shopDark ? '-light' : ''}}.svg" />
+      <image wx:else src="/assets/icons/ui-tag{{shopDark ? '-light' : ''}}.svg" />
+      {{bookmarked ? '已存常用' : '存为常用'}}
+    </view>
+    <view wx:elif="{{!scoped && !tags.length && !input}}" class="to-saved" bindtap="onOpenFavorites" aria-role="button"><image src="/assets/icons/ui-heart{{shopDark ? '-light' : ''}}.svg" />我的收藏</view>
   </view>
   <view wx:if="{{loading && !list.length}}" class="grid-2 feed">
     <view wx:for="{{[1,2,3,4]}}" wx:key="*this" class="skeleton-card"><view></view><view></view><view></view></view>
   </view>
-  <view class="grid-2 feed" wx:else>
+  <view class="grid-2 feed" wx:elif="{{list.length}}">
     <product-card wx:for="{{list}}" wx:key="id" unit="{{item}}" actions="{{!scoped}}" dark="{{shopDark}}" comparing="{{!!comparing[item.id]}}" bind:select="onUnitSelect" bind:favorite="onFavorite" bind:compare="onCompare" />
   </view>
   <view wx:if="{{error}}" class="load-error"><text class="flex-1">{{error}}</text><button class="btn btn-line btn-sm" bindtap="onRetry">重试</button></view>
-  <view wx:elif="{{!loading && !list.length}}" class="no-match">
-    <image src="/assets/icons/ui-search{{shopDark ? '-light' : ''}}.svg" />
-    <view class="h3">{{input || tags.length ? '没有找到匹配的设备' : '暂无在售设备'}}</view>
-    <view wx:if="{{input || tags.length}}" class="small muted">试试缩短关键词，或去掉一项筛选条件</view>
-    <button wx:if="{{input || tags.length}}" class="btn btn-line" bindtap="onResetAll">查看全部现货</button>
+  <view wx:elif="{{!loading && !list.length}}">
+    <view wx:if="{{discovering}}" class="seeking small muted">看看哪些条件还有现货…</view>
+    <view wx:elif="{{ideas.length || simpler.length}}" class="options">
+      <view class="options-heading">
+        <image class="coins" src="./budget.svg" mode="aspectFit" aria-hidden="{{true}}" />
+        <view class="h2">{{ideas.length ? '试试拆开找' : '放宽一个条件'}}</view>
+        <view class="option-info">{{ideas.length ? '用下面的条件找到了现货' : '其他条件不变，选一项移除'}}</view>
+      </view>
+      <view wx:for="{{ideas}}" wx:key="id" class="suggestion">
+        <view class="chip-list">
+          <view wx:for="{{item.chips}}" wx:for-item="chip" wx:key="key" class="term {{chip.key === 'keyword' ? 'keyword' : ''}}">{{chip.label}}</view>
+        </view>
+        <view wx:if="{{item.replacing}}" class="change-tip">将替换已有的同类筛选</view>
+        <view wx:if="{{samples.length}}" class="samples">
+          <view wx:for="{{samples}}" wx:for-item="unit" wx:key="id" class="sample row" data-id="{{unit.id}}" bindtap="onSample" aria-role="button">
+            <offer-cover class="picture" unit-id="{{unit.id}}" src="{{unit.cover}}" kind="{{unit.kind}}" size="mini" />
+            <view class="flex-1">
+              <view class="model">{{unit.name}}</view>
+              <view wx:if="{{unit.specs}}" class="specs">{{unit.specs}}</view>
+              <view class="sample-price row-start"><price-tag value="{{unit.price}}" /><text wx:if="{{unit.priceType === 'wholesale'}}">同行价</text></view>
+            </view>
+            <image class="arrow" src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
+          </view>
+        </view>
+        <button class="btn btn-primary apply" data-index="{{index}}" bindtap="onSuggestion">{{samples.length ? '应用条件' : '按条件查看'}} · {{item.count}} 款现货</button>
+      </view>
+      <view wx:for="{{simpler}}" wx:key="key" class="soften row" data-index="{{index}}" bindtap="onLoosen" aria-role="button">
+        <view class="flex-1"><view class="small muted">去掉</view><view class="label">{{item.label}}</view></view>
+        <text class="available">看 {{item.count}} 款</text>
+        <image src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
+      </view>
+    </view>
+    <view wx:else class="no-match">
+      <image src="/assets/icons/ui-search{{shopDark ? '-light' : ''}}.svg" />
+      <view class="h3">{{input || tags.length ? '没有找到匹配的设备' : '暂无在售设备'}}</view>
+      <view wx:if="{{input || tags.length}}" class="small muted">试试缩短关键词，或去掉一项筛选条件</view>
+    </view>
+    <view class="reset" wx:if="{{input || tags.length}}" bindtap="onResetAll" aria-role="button">{{scoped ? '查看分享内全部现货' : '查看全部现货'}}</view>
   </view>
   <view wx:elif="{{list.length && (loading || !hasMore)}}" class="small muted end">{{loading ? '正在更新现货…' : '已显示全部 ' + total + ' 款现货'}}</view>
   <compare-tray wx:if="{{!scoped && !filterVisible}}" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
