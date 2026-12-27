@@ -5,6 +5,7 @@ const stocktake = require("./stocktake-pending");
 const staff = require("./staff-pending");
 const showcase = require("./showcase-pending");
 const { print } = require("./label-pending");
+const { ticket } = require("./ticket-pending");
 const repair = require("./repair-pending");
 const loan = require("./loan-pending");
 const submissions = require("./sales-pending");
@@ -70,6 +71,10 @@ function withDrafts(todos, user) {
       });
     } catch (_) {}
   }
+  try {
+    const request=ticket.read(user);
+    if (request) local.push({key:"pendingTicket",text:"核对小票导出结果",count:1,urgent:true,url:ROUTES.SALES_TICKET+"?id="+request.id});
+  } catch (_) {}
   let pending;
   try { pending = inbound.read(user); } catch (_) {}
   if (pending) local.push({

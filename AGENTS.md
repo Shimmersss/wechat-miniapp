@@ -83,7 +83,7 @@ miniprogram/
     track.js                     UV/PV/事件批量上报
     permission.js                isStaff / isAgent / can / canSeeField
     confirm.js                   敏感操作二次确认（以弹窗标题记原因）
-    sales-pending.js / inbound-pending.js / purchase-pending.js / stocktake-pending.js / loan-pending.js / repair-pending.js / staff-pending.js  开单、退款、入库、采购、验收、盘点、借还、维修与员工管理先写核对编号。无回执只能核对原提交，禁止自动重发
+    sales-pending.js / ticket-pending.js / inbound-pending.js / purchase-pending.js / stocktake-pending.js / loan-pending.js / repair-pending.js / staff-pending.js  开单、退款、小票导出、入库、采购、验收、盘点、借还、维修与员工管理先写核对编号。无回执只能核对原提交，禁止自动重发
     format.js / filters.wxs      JS 与 WXML 两套格式化（金额、遮挡、百分比、IMEI 脱敏、状态 label/tone）
     theme.js                     主题管理（浅色 / 深色 / 零售绿），由 theme-shell 组件应用
     validate.js / scan.js / router.js / events.js
@@ -157,7 +157,7 @@ miniprogram/
 - [x] 库存：搜索/扫码查找、筛选、改价弹层、库存流水、分享开关（含批量代理转发）、手动/扫码出库、复检、盘点单（开单快照、边扫边勾、差异只记录不改库存，`staff/inventory/stocktake*`）、详情借还入口（`staff/inventory/*`）
 - [x] 设备标签（工作台、库存多选、单台详情）：核对后按顺序导出 60 × 40 毫米 PDF，支持 203 / 300 DPI。未收到回执只查原核对号。样式编辑共用 `staff/showcase` 发布与版本记录。老板在标签样式里可调整行顺序、左/中/右位置、字号、字段和文字前缀。默认有效官保优先，支持单独选择官保到期与店保期限。条码优先使用有权限查看的完整 IMEI，否则使用内部设备编号。旧版开关样式读取时自动转换。
 - [x] 收银与销售：顾客信息、优惠改价留痕、退款权限、收款凭证（开单可选上传/详情补传）、代理来源（`staff/pos`、`staff/sales/*`）
-- [x] 销售顾客联（`staff/sales/ticket`）：成交与退款快照，58 / 80 毫米 PDF 导出，导出前核实退款版本并记录审计。
+- [x] 销售顾客联（`staff/sales/ticket`）：成交与退款快照，58 / 80 毫米 PDF 导出，导出前核实退款版本并记录审计。销售总表和收银台可扫回原单。小票条码用 97 前缀，设备标签用 98 前缀，查单始终校验员工权限。临时挂单只在当前身份的运行内存里留选机与出价，不锁库存，不含顾客资料和凭证。
 - [ ] 收款码和蓝牙直打仍需门店收款配置及真实打印机验收（发票首期不做，已定案）。
 - [x] 经营统计：趋势图、维度拆分、库龄预警、代理收益对账（`staff/stats`）。报表的“销售与退款”内可展开按北京时间统计的逐台成交、退款与净收，趋势日期也可在同页打开对应明细。时段对照与曲线由服务端按北京时间生成，按实际区间去重 UV。动销率和期初可售库存与毛利同权限。导出时按确定的起止日期创建快照，只有本人在 15 分钟内可重新取用，每次重新校验权限。销售总表的“按销售单”按成交日归集后续退款，“按收退款”按收款和退款实际发生日统计，与经营报表净收一致。工作台点击净实收、成交单数分别进入对应视图。库存“已售设备”和“已归档”按单台最近一次成交筛选。老板可编辑已售设备的机况资料、归档和恢复，保留销售快照与审计。
 - [x] 员工与权限：入职与绑定、退出员工会话、停用与在修交接、岗位权限对照与变更影响核对（`staff/staff/*`）。操作日志（`staff/audit/index`、`staff/audit/detail`）使用内部员工编号筛选，支持追溯同次操作与原业务，日志编号在前后端保持十进制文本。审计明细只返回 `cloudfunctions/common/audit-view.js` 允许的字段。

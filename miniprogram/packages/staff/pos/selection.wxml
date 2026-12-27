@@ -3,7 +3,7 @@
     <image class="terminal" src="./terminal.svg" mode="aspectFit"/>
     <view class="till-copy">
       <view class="hero-heading">{{loading?'正在核对设备':scanning?'正在扫码':'扫码开单'}}</view>
-      <view class="caption">扫设备标签、IMEI 或序列号</view>
+      <view class="caption">扫设备加购，扫小票查原单</view>
       <view class="scan-start"><image src="/assets/icons/ui-scan-ink.svg"/>添加设备</view>
     </view>
   </view>

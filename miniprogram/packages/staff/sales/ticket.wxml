@@ -1,38 +1,98 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <theme-shell wx:if="{{!accessBlocked}}">
-  <view class="container">
-    <view wx:if="{{loading}}" class="small muted">读取成交快照…</view>
-    <view wx:if="{{error}}" class="sales-error">{{error}}<button class="btn btn-soft btn-sm mt" bindtap="load">重新加载</button></view>
-    <block wx:if="{{ticket}}">
-      <view class="row ticket-head">
-        <view class="h2">顾客联</view>
-        <view class="paper-switch">
-          <view wx:for="{{widths}}" wx:key="*this" class="paper {{item === width ? 'active' : ''}}" role="button" data-width="{{item}}" bindtap="onWidth">{{item}} mm</view>
-        </view>
+  <view class="container ticket-main">
+    <view wx:if="{{pending || pendingIssue}}" class="card">
+      <view class="h2">核对原小票</view>
+      <view class="ticket-hint">{{pendingIssue || pending.time+' 的小票尚未收到导出回执，请先核对原登记。'}}</view>
+      <button wx:if="{{pending}}" class="btn btn-primary btn-block mt" bindtap="onResolve" loading="{{saving}}" disabled="{{saving}}">
+        {{pending.id===id?'核对原登记':'前往原销售单核对'}}
+      </button>
+      <button wx:else class="btn btn-soft btn-block mt" bindtap="onLoadAgain">重新读取</button>
+    </view>
+    <block wx:else>
+      <view wx:if="{{notice}}" class="ticket-note">{{notice}}</view>
+      <view wx:if="{{error}}" class="sales-error" aria-role="alert">
+        <view>{{error}}</view>
+        <button class="btn btn-line btn-sm mt" bindtap="onLoadAgain" disabled="{{loading || busy || saving}}">重新读取</button>
       </view>
-      <view class="card slip {{width === 58 ? 'narrow' : ''}}">
-        <view class="slip-title">{{brand.name}}</view>
-        <view class="slip-label">销售小票</view>
-        <view class="rule"></view>
-        <view class="slip-no">{{ticket.no}}</view>
-        <view class="row sub"><text>{{ticket.soldAt}}</text><text>{{ticket.payMethod}}</text></view>
-        <view wx:for="{{ticket.items}}" wx:key="line" class="slip-line">
-          <view class="h3">{{item.line}}. {{item.name}}</view>
-          <view class="sub">{{item.spec}}</view>
-          <view class="row"><text>成交价</text><text class="num">¥{{f.maskMoney(item.price, privacy, 2)}}</text></view>
-          <view wx:if="{{item.returned || item.refunded}}" class="row sub"><text>{{item.returned ? '退货退款' : '退差价'}}</text><text class="num">¥{{f.maskMoney(item.refunded, privacy, 2)}}</text></view>
+      <view wx:if="{{loading}}" class="ticket-hint">正在核对成交和退款记录…</view>
+      <block wx:if="{{summary}}">
+        <view class="row ticket-top">
+          <view class="flex-1">
+            <view class="h1">销售顾客联</view>
+            <view class="ticket-info num">{{summary.time}} · {{summary.method}} · {{summary.qty}} 台</view>
+          </view>
+          <view class="eye" bindtap="onPrivacy" aria-role="button" aria-label="{{privacy?'显示金额':'隐藏金额'}}">
+            <image src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/>
+          </view>
         </view>
-        <view class="rule"></view>
-        <view class="row"><text>成交 {{ticket.items.length}} 台</text><text class="num">¥{{f.maskMoney(ticket.amount, privacy, 2)}}</text></view>
-        <view class="row"><text>累计退款</text><text class="num">¥{{f.maskMoney(ticket.refundAmount, privacy, 2)}}</text></view>
-        <view class="row net"><text>净实收</text><text class="num">¥{{f.maskMoney(ticket.netAmount, privacy, 2)}}</text></view>
-      </view>
-      <view class="ticket-note">仅含成交快照与退款金额。可在 PDF 预览中转发，打印时按实际尺寸选择纸宽。</view>
-      <view class="footer-space"></view>
+        <view class="paper-config">
+          <view>
+            <view class="setting">纸宽 · 毫米</view>
+            <view class="segmented" role="radiogroup">
+              <view wx:for="{{widths}}" wx:key="*this" class="choice {{width===item?'chosen':''}}" aria-role="radio" aria-checked="{{width===item}}" data-key="width" data-value="{{item}}" bindtap="onSetting">{{item}}</view>
+            </view>
+          </view>
+          <view>
+            <view class="setting">打印机 · DPI</view>
+            <view class="segmented" role="radiogroup">
+              <view wx:for="{{densities}}" wx:key="*this" class="choice {{dpi===item?'chosen':''}}" aria-role="radio" aria-checked="{{dpi===item}}" data-key="dpi" data-value="{{item}}" bindtap="onSetting">{{item}}</view>
+            </view>
+          </view>
+        </view>
+
+        <view class="paper-meta row">
+          <view class="ticket-info num">单号尾 {{summary.tail}}</view>
+          <view wx:if="{{summary.refundCount}}" class="refund-info">已退 {{summary.refundCount}} 笔 · {{f.currency(summary.refund,privacy)}}</view>
+          <view wx:else class="ticket-info">未退款</view>
+        </view>
+        <view wx:if="{{privacy}}" class="ticket-cover">
+          <image src="/assets/icons/ui-hidden{{dark?'-light':''}}.svg"/>
+          <view class="h3">小票已遮挡</view>
+          <view class="ticket-hint">显示金额后，可逐页预览和导出。</view>
+        </view>
+        <block wx:elif="{{sheet}}">
+          <view class="paper-roll" id="paper">
+            <view wx:if="{{count>1}}" class="pager">
+              <view class="flip {{!index?'unavailable':''}}" aria-role="button" aria-disabled="{{!index}}" data-index="{{index-1}}" bindtap="onPage">
+                <image class="prev" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>上页
+              </view>
+              <picker range="{{choices}}" value="{{index}}" bindchange="onPage" disabled="{{printing || busy || saving}}">
+                <view class="pages num">{{index+1}} / {{count}}<image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+              </picker>
+              <view class="flip {{index>=count-1?'unavailable':''}}" aria-role="button" aria-disabled="{{index>=count-1}}" data-index="{{index+1}}" bindtap="onPage">
+                下页<image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+              </view>
+            </view>
+            <view class="roll-info">
+              <text>{{sheet.label}}</text>
+              <text class="num">{{sheet.width}} × {{sheet.height}} 毫米</text>
+            </view>
+            <view class="roller"></view>
+            <view class="receipt {{width===58?'narrow':''}}">
+              <view class="paper-sizer" style="padding-top:{{sheet.ratio}}%;">
+                <image class="proof" src="{{sheet.src}}" mode="aspectFit" aria-label="顾客联第 {{index+1}} 页，共 {{count}} 页"/>
+              </view>
+            </view>
+            <view class="row paper-bottom" wx:if="{{count>1}}">
+              <view class="jump" data-index="0" aria-role="button" bindtap="onPage">回到首页</view>
+              <view class="jump" data-index="{{count-1}}" aria-role="button" bindtap="onPage">查看末页合计</view>
+            </view>
+          </view>
+          <view class="ticket-hint">{{summary.barcode?'收银台和销售总表可扫小票条码查原单。':''}}请按实际尺寸打印，关闭缩放。</view>
+        </block>
+        <view class="footer-space"></view>
+      </block>
     </block>
   </view>
-  <view wx:if="{{ticket}}" class="footer-bar">
-    <button wx:if="{{privacy}}" class="btn btn-primary" bindtap="togglePrivacy">显示金额后开具小票</button>
-    <button wx:else class="btn btn-primary" disabled="{{exporting}}" loading="{{exporting}}" bindtap="onPrint">导出 {{width}} mm 小票 PDF</button>
+  <view wx:if="{{summary && !pending && !pendingIssue}}" class="footer-bar ticket-bar {{summary.amount>=1000000 && !privacy?'stack':''}}">
+    <view class="due">
+      <view class="setting">净实收 · {{count}} 页</view>
+      <view class="due-value num">{{f.currency(summary.amount,privacy,2)}}</view>
+    </view>
+    <button wx:if="{{privacy}}" class="btn btn-primary" bindtap="onPrivacy">显示金额</button>
+    <button wx:else class="btn btn-primary" bindtap="onPrint" disabled="{{!sheet || busy || saving || loading}}" loading="{{saving || busy}}">
+      {{printing?'生成 '+progress+' / '+count:retryFile?'继续生成 PDF':'导出 PDF'}}
+    </button>
   </view>
 </theme-shell>

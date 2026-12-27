@@ -19,10 +19,12 @@ module.exports = {
   create: data => http.post('/sales-orders', data, { showError: false }),
   /** 核对本账号未收到回执的操作 {kind,requestKey,orderId?,reason} → 已入账及销售单编号，或封存未入账的提交编号 */
   reconcile: data => http.post('/sales/reconcile', data, { showError: false }),
-  /** 销售单编号 → 小票预览，含退款笔数，不含顾客及员工资料 */
-  ticketPreview: id => http.get(`/sales-orders/${id}/ticket`, {}, { showError: false }),
-  /** 导出单张销售小票 {width:58|80,refundCount,reason} → 只含成交快照、退款与净实收的顾客联 */
+  /** 销售单编号 → 有序小票快照、退款笔数和 reviewVersion，不含顾客及员工资料。 */
+  ticketPreview: id => http.get(`/sales-orders/${id}/ticket`, { view: 'work' }, { showError: false }),
+  /** {width:58|80,dpi:203|300,refundCount,reviewVersion,confirmed:true,requestKey,reason} → 顾客联导出登记与打印快照。 */
   ticket: (id, data) => http.post(`/sales-orders/${id}/ticket`, data, { showError: false }),
+  /** {operation:'ticket',requestKey} → 本人小票登记结果。过期或新增退款后只返回登记状态。 */
+  checkTicket: data => http.post('/sales/tickets/reconcile', data, { showError: false }),
   /** { mode: orders|events|sold|archived|day, from?, to?, keyword?, sellerId?, method?, status?, receipt?, page?, pageSize? }
    * → { list, total, page, pageSize, counts, summary: { qty, returned, gross, refund, net } }
    * orders 按成交日含后续退款，events 各按实际收退款日，day 的 from 和 to 须为同一成交日。 */

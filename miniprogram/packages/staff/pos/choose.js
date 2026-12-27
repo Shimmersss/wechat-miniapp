@@ -1,4 +1,5 @@
 const api=require('../../../api/index');
+const {readTicket}=require('../sales/ticket-code');
 const {scan}=require('../../../utils/scan');
 const {ROUTES}=require('../../../utils/router');
 const {line,revalidate,codesFrom,merge}=require('./cart');
@@ -69,6 +70,8 @@ const choose={
       const value=await scan();
       if (!this.active()) return;
       this.setData({scanning:false});
+      const id=readTicket(value);
+      if (id) return this.$go(ROUTES.SALES_DETAIL,{id});
       return await this.identify(value);
     } catch (e) {
       if (this.active() && !/cancel/i.test(e.errMsg||'')) {

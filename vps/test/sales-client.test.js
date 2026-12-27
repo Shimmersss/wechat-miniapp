@@ -117,3 +117,49 @@ test("两种小票纸宽都能分页打印长规格，每台价格及退款仅�
   }
   assert.throws(() => layoutTicket(ctx, ticket, 75, "数码门店"), /纸宽/);
 });
+
+test('小票、设备码互不混用，条码在纸带可打印区域内对齐打印点，长金额与两类退款不越界',()=>{
+  const {encodeTicket,readTicket}=require('../../miniprogram/packages/staff/sales/ticket-code');
+  const {encodeDeviceLabel,decodeDeviceLabel}=require('../../miniprogram/utils/device-label-code');
+  const id='00000000-0000-4000-8888-00001234abcd';
+  const no='SO'+id.replaceAll('-','');
+  const value=encodeTicket(no);
+  assert.match(value,/^97\d{40}$/);
+  assert.equal(readTicket(value),id);
+  assert.equal(readTicket(encodeDeviceLabel(id)),'');
+  assert.equal(readTicket('97'+'9'.repeat(40)),'');
+  assert.equal(encodeTicket('SO-demo'),'');
+  assert.equal(decodeDeviceLabel(value),value);
+  const ctx={measureText(text) {
+    const px=Number(this.font.match(/(\d+)px/)[1]);
+    return {width:Array.from(text).reduce((sum,c)=>sum+px*(c.charCodeAt(0)<128 ? .67 : 1),0)};
+  }};
+  const price=999999999999.99;
+  const data={no,barcode:true,soldAt:'2026-12-27 21:15',payMethod:'银行卡',
+    items:[{name:'平板电脑 256G',spec:'银色'.repeat(230),price,returned:true,adjustment:8.25,returnAmount:3.38,refunded:11.63}],
+    amount:price,refundAmount:11.63,netAmount:999999999988.36};
+  for (const width of [58,80]) for (const dpi of [203,300]) {
+    const pages=layoutTicket(ctx,data,width,'数码门店',dpi);
+    const texts=pages.flatMap(page=>page.ops.map(op=>op.text));
+    assert.equal(texts.filter(t=>t==='¥8.25').length,1);
+    assert.equal(texts.filter(t=>t==='¥3.38').length,1);
+    assert.equal(texts.filter(t=>t==='退货退款').length,1);
+    assert.equal(texts.filter(t=>t==='退差价').length,1);
+    assert.equal(texts.filter(t=>t==='净实收').length,1);
+    const edge=width===58?5:4;
+    for (const page of pages) {
+      assert.ok(page.height<=220);
+      const b=page.barcode;
+      const dot=25.4/dpi;
+      assert.ok(b.x>=edge && b.x+b.modules*b.dots*dot<=width-edge);
+      assert.ok(Math.abs(b.x/dot-Math.round(b.x/dot))<1e-7);
+      for (const op of page.ops.filter(o=>o.text)) {
+        ctx.font=Math.round(op.size*12)+'px';
+        const length=ctx.measureText(op.text).width/12;
+        const left=op.x-(op.align==='center'?length/2:op.align==='right'?length:0);
+        assert.ok(left>=edge-.05 && left+length<=width-edge+.05,op.text);
+        assert.ok(op.y<=page.height-2);
+      }
+    }
+  }
+});

@@ -73,5 +73,6 @@ module.exports=async(t,ctx)=>{
     assert.equal(rows.length,1);
     assert.equal((await owner.query('SELECT FROM inventory_ledger WHERE to_status=\'sold\' AND unit_id=ANY($1::uuid[])',[ids])).rowCount,4);
   });
+  await require('./ticket-page')(t,{...ctx,pick,sign,write});
   await require('./checkout-page')(t,{...ctx,pick,sign,write});
 };

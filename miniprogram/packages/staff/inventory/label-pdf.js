@@ -1,5 +1,5 @@
 const { imagePdf } = require('../print-pdf');
-const patterns = require('./vendor/jsbarcode-code128');
+const { dotSize, code128, placeBarcode, paintBarcode, barcodeOverlay } = require('../thermal-barcode');
 const { encodeDeviceLabel } = require('../../../utils/device-label-code');
 const { money } = require('../../../utils/format');
 const { SIZE_OPTIONS } = require('./label-template-config');
@@ -10,31 +10,9 @@ const H = 40;
 const PX = 12;
 const WIDTH = W * PX;
 const HEIGHT = H * PX;
-function dotSize(dpi = 203) {
-  if (![203,300].includes(dpi)) throw new Error('请选择 203 或 300 DPI');
-  return 25.4 / dpi;
-}
 const MARGIN = 2.5;
 const BATCH_LIMIT = 50;
 const FONT_SCALE = { small: 0.9, standard: 1, large: 1.12 };
-
-/** Code 128：纯数字用 C 集（奇数位最后一位切 B 集），其余用 B 集。 */
-function code128(value) {
-  const text = String(value);
-  if (!/^[\x20-\x7e]{1,48}$/.test(text)) throw new Error('条形码内容无效');
-  let symbols;
-  if (/^\d{2,}$/.test(text)) {
-    const even = text.length - text.length % 2;
-    symbols = [105, ...text.slice(0, even).match(/\d{2}/g).map(Number)];
-    if (even < text.length) symbols.push(100, text.charCodeAt(even) - 32);
-  } else {
-    symbols = [104, ...Array.from(text, char => char.charCodeAt(0) - 32)];
-  }
-  const checksum = symbols.reduce((sum, symbol, i) => sum + symbol * (i || 1), 0) % 103;
-  const bits = [...symbols, checksum, 106].map(symbol => String(patterns[symbol])).join('');
-  const bars = Array.from(bits.matchAll(/1+/g), match => [match.index, match[0].length]);
-  return { bars, modules: bits.length };
-}
 
 /** 条码优先编码完整 IMEI；没有 IMEI 或无权查看完整串码时编码内部设备编号，收银和盘点都能识别。 */
 function labelBarcode(label) {
@@ -45,16 +23,6 @@ function labelBarcode(label) {
     throw new Error('设备标签缺少有效的扫码编号');
   }
   return { value: encodeDeviceLabel(id), text: label.imeiMasked || label.serialMasked || '' };
-}
-
-/** 每个模块取整数个打印点（最多 4 点），两侧至少留 10 个模块空白，起点对齐点阵。 */
-function placeBarcode(code, top, height, dpi = 203) {
-  const dot = dotSize(dpi);
-  let dots = 4;
-  while (dots > 0 && (code.modules + 20) * dots * dot > W) dots--;
-  if (!dots) throw new Error('条形码超出标签宽度');
-  const left = Math.round((W - code.modules * dots * dot) / 2 / dot) * dot;
-  return { ...code, dots, dpi, x: left, y: top, h: height };
 }
 
 function plainText(value) {
@@ -225,7 +193,7 @@ function layoutLabel(ctx, label, config, brandName, options = {}) {
       y += block.height;
     } else {
       const height = Math.min(9, rest);
-      barcode = placeBarcode(code128(barcodeInfo.value), y + 0.3, height, options.dpi);
+      barcode = placeBarcode(code128(barcodeInfo.value), y + 0.3, height, options.dpi, W);
       y += height + 0.6;
       if (block.codeTextHeight) row(block.codeTextHeight, {
         center:{text:block.text,size:2.5,bold:false,private:true,protected:true,index:block.index}
@@ -276,11 +244,7 @@ function renderLabelPreview(label, config, brandName, options = {}) {
     ctx.textAlign='center';
     ctx.fillText('条码已遮挡',WIDTH/2,(barcode.y+barcode.h/2+1)*PX);
   } else if (barcode) {
-    const module = barcode.dots * dotSize(barcode.dpi);
-    ctx.fillStyle = '#000';
-    for (const [x, w] of barcode.bars) {
-      ctx.fillRect((barcode.x + x * module) * PX, barcode.y * PX, w * module * PX, barcode.h * PX);
-    }
+    paintBarcode(ctx,barcode,PX);
   }
   return canvas.toDataURL('image/png');
 }
@@ -288,18 +252,8 @@ function renderLabelPreview(label, config, brandName, options = {}) {
 /** items: [{ jpeg: Uint8Array, barcode }] → 每张标签一页的二进制 PDF；JPEG 原样嵌入，条形码为矢量。 */
 function makePdf(items) {
   if (!items.length) throw new Error('请先选择设备');
-  const pt = mm => (mm * 72 / 25.4).toFixed(5);
   return imagePdf(items.map(({ jpeg, barcode }) => {
-    let overlay = '';
-    if (barcode) {
-      const module = barcode.dots * dotSize(barcode.dpi);
-      // 部分无抗锯齿的驱动会把相交的整列涂黑，坐标舍入会吞掉单点白缝。
-      // 每侧退入 0.02 个打印点，保留原点阵宽度，避免触碰相邻列。
-      const inset = dotSize(barcode.dpi) * 0.02;
-      const bottom = H - barcode.y - barcode.h;
-      overlay = '0 g\n' + barcode.bars.map(([x, w]) =>
-        `${pt(barcode.x + x * module + inset)} ${pt(bottom)} ${pt(w * module - inset * 2)} ${pt(barcode.h)} re`).join('\n') + '\nf\n';
-    }
+    const overlay=barcodeOverlay(barcode,H);
     return { jpeg, width: W, height: H, pixels: { width: WIDTH, height: HEIGHT }, overlay };
   }));
 }

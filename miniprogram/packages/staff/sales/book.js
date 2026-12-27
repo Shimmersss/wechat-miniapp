@@ -2,6 +2,7 @@ const api = require('../../../api/index');
 const { PERM } = require('../../../constants/roles');
 const { can } = require('../../../utils/permission');
 const { ROUTES } = require('../../../utils/router');
+const { readTicket } = require('./ticket-code');
 const { scan, unitCode } = require('../../../utils/scan');
 const { storeTime } = require('../../../utils/format');
 const { ranges, rangeText } = require('../../../utils/store-dates');
@@ -159,7 +160,10 @@ function registerPage(devices) {
       if (this.scanning) return;
       this.scanning = true;
       try {
-        const code = unitCode(await scan());
+        const raw = await scan();
+        const receipt = readTicket(raw);
+        if (receipt && this.__authOk) return this.$go(ROUTES.SALES_DETAIL, {id:receipt});
+        const code = unitCode(raw);
         if (!code || code.length > 100) return this.$toast('未识别设备码');
         if (!this.__authOk) return;
         // 扫描原值只用于本页匹配，不写入视图、路由、剪贴板或历史。

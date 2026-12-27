@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {openPage,tap}=require('./page-driver');
 const {randomUUID}=require('node:crypto');
-const sharp=require('sharp');
+const {host}=require('./print-host');
 const dir='packages/staff/inventory/';
 
 async function confirm(d,fn,yes=true) {
@@ -18,31 +18,6 @@ function lose(d,path) {
     ...opts,success:reply=>reply.statusCode===200?opts.fail({errMsg:'request:fail timeout'}):opts.success(reply)
   }:opts);
   return ()=>{d.wx.request=request;};
-}
-
-// 这里只检查页面状态和文件生命周期。点阵精度由 label-layout.test.js 单独核对。
-async function host() {
-  const files=new Map(),opened=[];
-  const jpeg=await sharp({create:{width:720,height:480,channels:3,background:'white'}}).jpeg().toBuffer();
-  const platform={
-    env:{USER_DATA_PATH:'wxfile://usr'},
-    createOffscreenCanvas:()=>({
-      getContext:()=>({fillRect(){},fillText(){},measureText(value){return {width:String(value).length*14};}}),
-      toDataURL:type=>type==='image/jpeg'?'data:image/jpeg;base64,'+jpeg.toString('base64'):'data:image/png;base64,cGljdHVyZQ=='
-    }),
-    base64ToArrayBuffer:data=>Uint8Array.from(Buffer.from(data,'base64')).buffer,
-    getFileSystemManager:()=>({
-      writeFile({filePath,data,success}) {files.set(filePath,Buffer.from(data));success();},
-      unlink({filePath}) {files.delete(filePath);}
-    }),
-    openDocument({filePath,showMenu,fileType,success}){
-      assert.equal(showMenu,true);
-      assert.equal(fileType,'pdf');
-      opened.push(files.get(filePath).toString('latin1'));
-      success();
-    }
-  };
-  return {files,opened,platform};
 }
 
 module.exports=async(t,{app,call,boss,warehouse,owner,ids,read,count,sign,publish})=>{

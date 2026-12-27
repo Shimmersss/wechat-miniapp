@@ -39,7 +39,7 @@
         <image class="glass-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
         <input class="flex-1" value="{{keyword}}" maxlength="100" confirm-type="search" placeholder-class="placeholder" placeholder="{{scanned ? '已按扫码筛选' : devices ? '单号、型号或串码' : '单号、顾客、型号或串码'}}" bindinput="onInput" bindconfirm="onSearch" />
         <view class="reset" wx:if="{{keyword || scanned}}" bindtap="onClearSearch" aria-role="button" aria-label="清空搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
-        <view class="scan" bindtap="onScan" aria-role="button" aria-label="扫码查销售记录"><image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg" /></view>
+        <view class="scan" bindtap="onScan" aria-role="button" aria-label="扫设备标签或顾客小票"><image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg" /></view>
       </view>
       <view class="filters {{tags.length ? 'active' : ''}}" bindtap="onOpenFilter" aria-role="button">
         <image src="/assets/icons/ui-filter{{dark ? '-light' : '-ink'}}.svg" />筛选{{tags.length || ''}}
