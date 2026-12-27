@@ -30,8 +30,7 @@ createPage({
   warn(active) {
     if (active===this.warning) return;
     this.warning=active;
-    if (active) wx.enableAlertBeforeUnload?.({message:'本批验收尚未保存，离开后未暂存的内容会丢失。'});
-    else wx.disableAlertBeforeUnload?.();
+    this.$warnOnLeave(active ? '本批验收尚未保存，离开后未暂存的内容会丢失。' : '');
   },
   locked() {
     const d=this.data;

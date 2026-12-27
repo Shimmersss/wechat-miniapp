@@ -62,8 +62,7 @@ const common = {
     const next = active && !this.data.pending && !this.data.pendingIssue;
     if (next === !!this.protected || this.disposed) return;
     this.protected = next;
-    if (next) wx.enableAlertBeforeUnload?.({ message:'维修单还有未提交的内容，离开后不再保留。' });
-    else wx.disableAlertBeforeUnload?.();
+    this.$warnOnLeave(next ? '维修单还有未提交的内容，离开后不再保留。' : '');
   }
 };
 module.exports = { base, common, permission, describe, clock, stamp, codeOf, dayText, precedent, sources, moveTop };

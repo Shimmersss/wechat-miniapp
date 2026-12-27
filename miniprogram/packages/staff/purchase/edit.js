@@ -11,6 +11,7 @@ const { access, validId, spec, carrier, CARRIERS, validTracking, parcelMethods }
 let sequence=0;
 const key=()=>'line_'+(++sequence);
 const numeric=v=>/^\d{1,12}(\.\d{1,2})?$/.test(String(v));
+const lineState=row=>[row.modelId,String(row.quantity),String(row.unitCost),row.attributes];
 const rowView=row=>({ ...row, key:row.key||key(), spec:spec(row.attributes) });
 function validateLine(row) {
   if (!row?.modelId) return '请选择型号';
@@ -34,7 +35,7 @@ createPage({
     this.setData({...accessData,dates,id:query.id||''});
     if (!accessData.canCreate) return this.setData({blocked:true,error:'当前账号无权选择采购供应商'});
     this.offSupplier=events.on('purchase:supplier-selected',supplier=>{
-      if (this.selectionTarget() && !this.locked()) this.setData({supplier,issue:''});
+      if (this.selectionTarget() && !this.locked()) this.change({supplier,issue:''});
     });
     this.offModel=events.on('purchase:model-selected',model=>{
       if (this.selectionTarget() && !this.locked()) this.selectModel(model);
@@ -53,10 +54,28 @@ createPage({
     return loading||loadingModel||saving||!!plan||!!pending||!!saved||blocked||!this.__authOk;
   },
   parcelLocked() { return this.locked()||!!this.data.line; },
+  headerState() {
+    const {form,parcel,supplier}=this.data;
+    return JSON.stringify([form,parcel,supplier?.id]);
+  },
+  protect() {
+    const {line,lines,pending,saved}=this.data;
+    const original=line && lines.find(row=>row.key===line.key);
+    const editing=line && (!original || JSON.stringify(lineState(line))!==JSON.stringify(lineState(original)));
+    const dirty=editing || this.linesChanged || (this.baseline && this.headerState()!==this.baseline);
+    this.$warnOnLeave(!pending && !saved && dirty?'采购单还没有保存，离开后本次录入会丢失。':'');
+  },
+  change(patch) {
+    this.setData(patch);
+    // 成本与明细只在增删或保存行时核对，编辑备注不重复序列化整张单。
+    if (patch.lines) this.linesChanged=JSON.stringify(patch.lines.map(lineState))!==this.initialLines;
+    this.protect();
+  },
   readPending() {
     try {
       const row=pending.read(this.data.user,'create');
       this.setData({pending:row});
+      this.protect();
       return row;
     } catch(error) {
       this.setData({error:error.message,blocked:true});
@@ -86,6 +105,10 @@ createPage({
         if (!active) throw Error('供应商已停用，请选择其他供应商');
         this.setData({supplier:{id:sourceId,name,version}});
       }
+      this.baseline=this.headerState();
+      this.initialLines=JSON.stringify(this.data.lines.map(lineState));
+      this.linesChanged=false;
+      this.protect();
     } catch(error) {
       if (this.__authOk) this.setData(id?{error:error.message,blocked:true}:{issue:error.message});
     } finally { if (this.__authOk) this.setData({loading:false}); }
@@ -100,12 +123,12 @@ createPage({
   },
   onInput(e) {
     const field=e.currentTarget.dataset.field;
-    if (!this.locked() && ['freight','expectedAt','remark'].includes(field)) this.setData({['form.'+field]:e.detail.value,issue:''});
+    if (!this.locked() && ['freight','expectedAt','remark'].includes(field)) this.change({['form.'+field]:e.detail.value,issue:''});
   },
   onDate(e) {
-    if (!this.locked()) this.setData({'form.expectedAt':e.currentTarget.dataset.value,issue:''});
+    if (!this.locked()) this.change({'form.expectedAt':e.currentTarget.dataset.value,issue:''});
   },
-  onParcel(e) { if (!this.parcelLocked()) this.setData({parcel:e.detail.value?{carrier:'SF',trackingNo:''}:null,issue:''}); },
+  onParcel(e) { if (!this.parcelLocked()) this.change({parcel:e.detail.value?{carrier:'SF',trackingNo:''}:null,issue:''}); },
   onChooseSupplier() {
     if (!this.locked()) this.$go(ROUTES.SUPPLIERS,{select:'1',selected:this.data.supplier?.id});
   },
@@ -122,7 +145,7 @@ createPage({
   },
   async openLine(row) {
     if (this.locked()) return;
-    this.setData({loadingModel:true,issue:'',lineError:''});
+    this.change({loadingModel:true,issue:'',lineError:''});
     try {
       if (!this.templates.has(row.modelId)) {
         const form=await api.template.modelForm(row.modelId);
@@ -133,10 +156,10 @@ createPage({
       }
       const {name,fields}=this.templates.get(row.modelId);
       const line={...row,modelName:name||row.modelName,attributes:{...row.attributes},quantity:String(row.quantity)};
-      this.setData({line,fields,editing:this.data.lines.some(x=>x.key===row.key)});
+      this.change({line,fields,editing:this.data.lines.some(x=>x.key===row.key)});
     } catch(error) {
-      if (this.__authOk) this.setData(this.data.line?{lineError:error.message}:{issue:error.message});
-    } finally { if (this.__authOk) this.setData({loadingModel:false}); }
+      if (this.__authOk) this.change(this.data.line?{lineError:error.message}:{issue:error.message});
+    } finally { if (this.__authOk) this.change({loadingModel:false}); }
   },
   onEditLine(e) {
     const row=this.data.lines.find(l=>l.key===e.currentTarget.dataset.key);
@@ -162,37 +185,49 @@ createPage({
     this.updateLines(next);
   },
   updateLines(lines,undo=null) {
-    this.setData({lines,count:lines.reduce((n,r)=>n+Number(r.quantity),0),undo,line:null,fields:[],issue:'',lineError:''});
+    this.change({lines,count:lines.reduce((n,r)=>n+Number(r.quantity),0),undo,line:null,fields:[],issue:'',lineError:''});
   },
-  onLineClose() { if (!this.locked()) this.setData({line:null,fields:[],lineError:''}); },
+  async onLineClose() {
+    if (this.locked() || this.discarding || !this.data.line) return;
+    const {line,lines}=this.data;
+    const original=lines.find(row=>row.key===line.key);
+    if (original?JSON.stringify(lineState(line))!==JSON.stringify(lineState(original))
+        :line.unitCost!=='' || Number(line.quantity)!==1 || Object.keys(line.attributes).length) {
+      this.discarding=true;
+      const {confirmed}=await confirmSensitive({title:'放弃这行修改？',content:'其余采购明细会保留。',confirmText:'放弃'});
+      this.discarding=false;
+      if (!confirmed || !this.__visible || this.locked() || this.data.line?.key!==line.key) return;
+    }
+    this.change({line:null,fields:[],lineError:''});
+  },
   onLineInput(e) {
     const name=e.currentTarget.dataset.field;
     if (this.locked() || !this.data.line || !['quantity','unitCost'].includes(name)) return;
-    this.setData({['line.'+name]:e.detail.value,lineError:''});
+    this.change({['line.'+name]:e.detail.value,lineError:''});
   },
   onSpec(e) {
     if (!this.data.line || this.locked() || !this.data.fields.some(f=>f.key===e.detail.key)) return;
     const attributes={...this.data.line.attributes};
     if (e.detail.value==='' || e.detail.value==null) delete attributes[e.detail.key]; else attributes[e.detail.key]=e.detail.value;
-    this.setData({'line.attributes':attributes,lineError:''});
+    this.change({'line.attributes':attributes,lineError:''});
   },
-  onClearSpecs() { if (this.data.line && !this.locked()) this.setData({'line.attributes':{}}); },
+  onClearSpecs() { if (this.data.line && !this.locked()) this.change({'line.attributes':{}}); },
   onStep(e) {
     if (this.locked() || !this.data.line) return;
     const n=Number(this.data.line.quantity)||0;
-    this.setData({'line.quantity':String(Math.max(1,Math.min(1000,n+Number(e.currentTarget.dataset.delta)))),lineError:''});
+    this.change({'line.quantity':String(Math.max(1,Math.min(1000,n+Number(e.currentTarget.dataset.delta)))),lineError:''});
   },
   onKeepLine() {
     const {line}=this.data;
     if (this.locked() || !line) return;
     const error=validateLine(line);
-    if (error) return this.setData({lineError:error});
+    if (error) return this.change({lineError:error});
     const lines=this.data.lines.slice();
     const index=lines.findIndex(l=>l.key===line.key);
     const value=rowView({...line,quantity:Number(line.quantity)});
     if (index<0) lines.push(value); else lines[index]=value;
     if (lines.length>100 || lines.reduce((s,row)=>s+row.quantity,0)>10000)
-      return this.setData({lineError:'一张采购单最多 100 行、10000 台'});
+      return this.change({lineError:'一张采购单最多 100 行、10000 台'});
     this.updateLines(lines);
   },
   payload() {
@@ -252,7 +287,7 @@ createPage({
       else {
         this.setData({saving:false,plan:null});
         if (this.data.id && !this.data.version) await this.load();
-        this.setData({issue:'原提交未写入，可核对后重新保存'});
+        this.change({issue:'原提交未写入，可核对后重新保存'});
       }
     } catch(error) { if (this.__authOk) this.setData({issue:error.message}); }
     finally { if (this.__authOk) this.setData({saving:false}); }
@@ -260,6 +295,7 @@ createPage({
   savedResult(result) {
     this.setData({saved:{id:result.id,no:result.no,qty:result.qty,amount:result.amount},pending:null,issue:'',plan:null});
     this.previewPayload=null;
+    this.$warnOnLeave();
     wx.pageScrollTo({scrollTop:0,duration:0});
   },
   onOpenSaved() {

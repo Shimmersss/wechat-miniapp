@@ -60,8 +60,7 @@ function publishing({section,title,read,history,revision,preview,write}) {
       const active=this.data.dirty && !this.data.pending && !this.data.pendingIssue;
       if (this.disposed || this.protected===active) return;
       this.protected=active;
-      if (active) wx.enableAlertBeforeUnload?.({ message:'本次改动还没有发布，可先存为本机草稿。' });
-      else wx.disableAlertBeforeUnload?.();
+      this.$warnOnLeave(active ? '本次改动还没有发布，可先存为本机草稿。' : '');
     },
     valid(rev) { return this.alive() && rev===this.rev; },
     editable() { return this.data.allowed && this.idle() && !this.data.loading; },

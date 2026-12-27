@@ -20,6 +20,7 @@ module.exports=async(t,{app,call,owner,session,post,record,add,manager,boss,fixt
     p.onPrice(tap({},value));
     await p.onApplyPrice();
   };
+  await require('./leave-page')(t,{open,manager,pick,confirm,boss,call,app});
   await t.test('收银扫码与批量粘贴只识别一遍，定位到输入行，按同行价整单核算和端内筛选',async test=>{
     const first=await add('POS-CART-551');
     const items=await pick(5);

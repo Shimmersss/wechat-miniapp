@@ -54,6 +54,7 @@ createPage({
   onShow() {
     this.setData({holds:holds.summaries(this.actor),dark:theme.get()==='dark'});
     if (this.data.saving || this.readPending()) return;
+    this.protectOrder();
     if (!this.data.cart.length && !this.data.referral && !this.data.referralFailed && !this.data.loading && !this.data.scanning && !this.data.order) this.loadRecent();
     if (this.data.privacy && this.data.edit) this.onClose();
     if (this.refreshNeeded && this.idle()) {
@@ -99,6 +100,7 @@ createPage({
   reset(patch={}) {
     this.revision++;
     this.setData({...blank(),holds:holds.summaries(this.actor),...patch});
+    this.protectOrder();
     if (!this.data.cart.length && !this.data.pending && !this.data.order) this.loadRecent();
   },
   onPrivacy() {
@@ -188,20 +190,48 @@ createPage({
     this.setData({['cart['+index+']']:{...cart[index],channel:edit.channel,price,stale:false},edit:null,panel:''});
     return this.requote();
   },
-  async onHold() {
+  protectOrder() {
+    const {cart,referral,pending,order}=this.data;
+    const message=referral?'离开将丢失本单选机与未提交的更改，原意向仍可在顾客跟进中查看。'
+      :'本单还没有提交，离开会丢失选机及出价。需要保留请先挂单。';
+    this.$warnOnLeave(cart.length && !pending && !order?message:'');
+  },
+  async beforeStaffSwitch() {
+    const {cart,referral,pending,order}=this.data;
+    if (this.data.saving || this.data.uploading || this.data.scanning) return false;
+    if (pending || order || !cart.length) return true;
+    if (!this.idle() || this.data.quoting) {
+      this.$toast('请稍等，正在核对设备');
+      return false;
+    }
+    if (!referral) return this.holdCart(true);
+    const stamp=this.viewSeq;
+    this.setData({saving:true});
+    try {
+      const {confirmed}=await confirmSensitive({title:'离开这笔意向单？',
+        content:'当前选机、改价和凭证不会保留。原意向仍在顾客跟进中，离开不会取消意向或释放锁定。',confirmText:'离开'});
+      if (!confirmed || !this.current(stamp)) return false;
+      this.$warnOnLeave();
+      return true;
+    } finally {if (this.active()) this.setData({saving:false});}
+  },
+  onStaffSwitchFailed() {this.protectOrder();},
+  onHold() {return this.holdCart(false);},
+  async holdCart(leaving) {
     const {cart,total,referral,phone,customer,remark,receipts}=this.data;
-    if (!this.idle() || !cart.length || referral) return;
+    if (!this.idle() || !cart.length || referral) return false;
     const stamp=this.viewSeq;
     this.setData({saving:true});
     try {
       const extras=!!(phone || customer || remark || receipts.length);
-      const {confirmed}=await confirmSensitive({title:'暂存这 '+cart.length+' 台设备',
+      const {confirmed}=await confirmSensitive({title:leaving?'先挂单再切换？':'暂存这 '+cart.length+' 台设备',
         content:'仅本次使用期间保留选机和出价，不占库存。取回时重新核价。'+
-          (extras?'已填的顾客资料、备注和凭证会清除。':''),confirmText:'挂单'});
-      if (!confirmed || !this.current(stamp)) return;
+          (extras?'已填的顾客资料、备注和凭证会清除。':''),confirmText:leaving?'挂单离开':'挂单'});
+      if (!confirmed || !this.current(stamp)) return false;
       holds.save(this.actor,cart,total);
       this.reset();
       this.jumpToTop();
+      return true;
     } finally {if (this.active()) this.setData({saving:false});}
   },
   onRestore(e) {

@@ -61,8 +61,7 @@ const common = {
     const next = active && !this.data.pending && !this.data.pendingIssue;
     if (next === !!this.protected || this.disposed) return;
     this.protected = next;
-    if (next) wx.enableAlertBeforeUnload?.({ message:'还有未保存的员工或岗位变更。' });
-    else wx.disableAlertBeforeUnload?.();
+    this.$warnOnLeave(next ? '还有未保存的员工或岗位变更。' : '');
   },
   invalidate() {
     clearTimeout(this.timer);

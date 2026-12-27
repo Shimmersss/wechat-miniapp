@@ -68,9 +68,7 @@ createPage({
   protect() {
     if (!this.alive()) return;
     const { items, editor, form, photos:files, pending } = this.data;
-    if (!pending && (items.length || editor || files.length || Object.values(form).some(Boolean)))
-      wx.enableAlertBeforeUnload?.({ message:'尚有未提交的交接信息，离开后不再保留。' });
-    else wx.disableAlertBeforeUnload?.();
+    this.$warnOnLeave(!pending && (items.length || editor || files.length || Object.values(form).some(Boolean)) ? '尚有未提交的交接信息，离开后不再保留。' : '');
   },
   warn(error) {
     const message = error?.message || '暂时无法核对，请重试';
@@ -189,7 +187,7 @@ createPage({
     this.protect();
   },
   afterReceipt(receipt) {
-    wx.disableAlertBeforeUnload?.();
+    this.$warnOnLeave();
     this.devices = [];
     if (receipt.deleted) return redirect(ROUTES.LOANS);
     return redirect(ROUTES.LOAN_DETAIL,{id:receipt.id});

@@ -51,8 +51,7 @@ createPage({
   alert(dirty) {
     if (!!this.warn === !!dirty) return;
     this.warn = !!dirty;
-    if (dirty) wx.enableAlertBeforeUnload?.({ message: '模板还有未发布的修改，离开会丢失本次草稿。' });
-    else wx.disableAlertBeforeUnload?.();
+    this.$warnOnLeave(dirty ? '模板还有未发布的修改，离开会丢失本次草稿。' : '');
   },
   onPullDownRefresh() {
     if (this.data.dirty || this.data.editor || this.busy()) {

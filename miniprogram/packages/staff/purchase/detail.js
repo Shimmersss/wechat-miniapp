@@ -128,18 +128,26 @@ createPage({
     const receiving=this.data.detail.shipments.find(s=>s.id===e.currentTarget.dataset.id && !s.signed);
     if (receiving) this.setData({sheet:'receive',receiving,note:'',photo:null,issue:''});
   },
-  onNote(e) { if (!this.parcelLocked()) this.setData({note:e.detail.value}); },
+  parcelChanged() {
+    const {note,photo,parcel}=this.data;
+    return !!(note || photo || parcel?.trackingNo || (parcel && parcel.carrier!==CARRIERS[0].value));
+  },
+  change(patch) {
+    this.setData(patch);
+    this.$warnOnLeave(this.parcelChanged()?'运单或签收信息尚未保存，离开将丢失本次录入。':'');
+  },
+  onNote(e) { if (!this.parcelLocked()) this.change({note:e.detail.value}); },
   async onPhoto() {
     if (this.parcelLocked() || !this.data.receiving || this.data.photo) return;
     this.setData({uploading:true,issue:''});
     try {
       const [photo]=await media.pickAndUpload({count:1,scope:'internal',purpose:'acceptance_receipt'});
-      if (this.__authOk && photo?.fileId) this.setData({photo});
+      if (this.__authOk && photo?.fileId) this.change({photo});
     } catch(error) {
       if (this.__authOk && !String(error.errMsg||'').includes('cancel')) this.setData({issue:error.message||'凭证上传失败'});
     } finally { if (this.__authOk) this.setData({uploading:false}); }
   },
-  onRemovePhoto() { if (!this.parcelLocked()) this.setData({photo:null}); },
+  onRemovePhoto() { if (!this.parcelLocked()) this.change({photo:null}); },
   onPreview(e) {
     const {source,id,index}=e.currentTarget.dataset;
     const files=source==='upload'?[this.data.photo]:source==='parcel'?
@@ -147,8 +155,18 @@ createPage({
     const urls=files.map(f=>f?.url).filter(Boolean);
     if (urls.length) wx.previewImage({urls,current:urls[Number(index)||0],fail:()=>this.$toast('图片链接已失效，请刷新后重试')});
   },
-  onClose() { if (!this.parcelLocked()) this.close(); },
+  async onClose() {
+    if (this.parcelLocked() || this.discarding) return;
+    if (this.parcelChanged()) {
+      this.discarding=true;
+      const {confirmed}=await confirmSensitive({title:'放弃本次填写？',content:'尚未提交的运单和签收信息不会保留。',confirmText:'放弃'});
+      this.discarding=false;
+      if (!confirmed || !this.__visible || this.parcelLocked()) return;
+    }
+    this.close();
+  },
   close() {
+    this.$warnOnLeave();
     this.evidenceRev=(this.evidenceRev||0)+1;
     this.setData({sheet:'',parcel:null,receiving:null,note:'',issue:'',photo:null,evidence:null,selected:null,full:false,fetching:false});
   },

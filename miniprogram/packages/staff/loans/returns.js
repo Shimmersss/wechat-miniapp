@@ -19,8 +19,7 @@ function checkItem({condition,damage,photos}) {
 
 const returns = {
   protect() {
-    if (this.data.phase && !this.data.pending) wx.enableAlertBeforeUnload?.({message:'归还检查尚未提交，离开后不保留本次录入。'});
-    else wx.disableAlertBeforeUnload?.();
+    this.$warnOnLeave(this.data.phase && !this.data.pending ? '归还检查尚未提交，离开后不保留本次录入。' : '');
   },
   selectPhase(patch) {
     this.setData({error:'',...patch});

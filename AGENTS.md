@@ -106,6 +106,7 @@ miniprogram/
 ### 页面
 - 所有页面用 `createPage({...})`（`utils/page.js`），不要直接调用 `Page()`。
 - 每个页面的 WXML 用 `<theme-shell>` 包住全部内容，否则主题变量不生效。
+- 需要保护未提交表单时用 `this.$warnOnLeave(提示文字)`，保存或清空后用 `this.$warnOnLeave()` 取消。`utils/leave-guard.js` 在上传、切页和权限变更时统一管理原生提醒，页面不要直接开关原生提醒。
 - 工作台工具集中在 `staff/dashboard/tools.js`，图标放同目录 `tools/<key>.svg`。常用工具布局按账号存本机（`storageKeys.workbenchTools`），入口显示仍以权限点为准。
 - 员工页加 `requireStaff: true` + `permission: PERM.xxx`；代理页加 `requireAgent: true`。受限页面最外层使用 `<theme-shell wx:if="{{!accessBlocked}}">`，身份或权限变更时由页面工厂撤下内容、清理轮询并负责跳转。
 - 跳转用 `ROUTES` 常量 + `this.$go(path, query)`；WXML 里可用 `bindtap="onNavigate" data-url="..."`。

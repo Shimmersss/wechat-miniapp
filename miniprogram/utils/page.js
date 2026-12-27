@@ -8,7 +8,7 @@
  *   trackView     {boolean}         是否上报 PV，默认 true
  *
  * 注入的 data：user, privacy, brand
- * 注入的方法：$go(path, query)、$back()、$toast(title)、togglePrivacy()
+ * 注入的方法：$go(path, query)、$back()、$toast(title)、$warnOnLeave(message)、togglePrivacy()
  */
 const config = require('../config/index');
 const auth = require('./auth');
@@ -16,6 +16,7 @@ const router = require('./router');
 const track = require('./track');
 const theme = require('./theme');
 const events = require('./events');
+const leave = require('./leave-guard');
 const { isStaff, isAgent, can, accessKey } = require('./permission');
 const { PERM } = require('../constants/roles');
 
@@ -37,6 +38,7 @@ function exitWhenActive(page, delay = 0) {
 function blockAccess(page, requireStaff, reason) {
   if (!page.__authOk) return;
   page.__authOk = false;
+  leave.release(page);
   stopCheck(page);
   page.setData({ accessBlocked: true, user: null, privacy: true });
   page.__guardRedirect = () => {
@@ -99,6 +101,7 @@ function createPage(options) {
     if (tabBar && tabBar.sync) tabBar.sync(this.route);
     this.__visible = true;
     if (!this.__authOk) return exitWhenActive(this);
+    leave.show(this);
     if (protectedPage) {
       if (this.__access !== accessKey(auth.getCachedUser())) return blockAccess(this, requireStaff);
       const check = () => auth.verifySession().catch(() => null);
@@ -113,11 +116,13 @@ function createPage(options) {
   };
 
   pageOptions.onHide = function () {
+    leave.hide(this);
     this.__visible = false;
     stopCheck(this);
     if (this.__initialized && onHide) return onHide.call(this);
   };
   pageOptions.onUnload = function () {
+    leave.release(this);
     this.__visible = this.__authOk = false;
     stopCheck(this);
     if (this.__offAuth) this.__offAuth();
@@ -134,6 +139,9 @@ function createPage(options) {
     }
   }
 
+  pageOptions.$warnOnLeave = function (message = '') {
+    leave.draft(this, message);
+  };
   pageOptions.$go = function (path, query) {
     if (this.__authOk) return router.go(path, query);
   };

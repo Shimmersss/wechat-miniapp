@@ -31,6 +31,7 @@ const choose={
         shortNo:shortNo(id),phoneTail:referral.phone?.slice(-4)||''};
       this.setData({customerRequestId:id,referral:source,customer:referral.name||'',phone:referral.phone||'',
         cart:unit?[line(unit,agent?{channel:'agent'}:{})]:[]});
+      this.protectOrder();
       if (unit) await this.requote();
     } catch (e) {
       if (this.active()) this.setData({error:e.message,referralFailed:id});
@@ -106,6 +107,7 @@ const choose={
     this.onClearFilter();
     this.setData({cart,code:'',panel:'',messageOpen:false,manualError:'',scanReport:rejected.length?{added,rejected}:null,
       expandedReport:false});
+    this.protectOrder();
     if (this.__visible) this.jumpToTop();
     if (added) {
       if (!rejected.length && this.__visible) this.$toast('已加入 '+added+' 台');
@@ -121,6 +123,7 @@ const choose={
     if (!cart.length && !this.data.referral) return this.reset();
     this.onClearFilter();
     this.setData({cart,panel:'',edit:null,warning:'',scanReport:null});
+    this.protectOrder();
     return this.requote();
   },
   async onRefresh() {

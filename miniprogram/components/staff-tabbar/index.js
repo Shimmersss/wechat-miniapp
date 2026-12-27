@@ -59,11 +59,29 @@ Component({
         this.updateBadge(user.id, stats.todos || []);
       } catch (_) { this.updateBadge(user.id, []); }
     },
-    onTap(e) {
+    async onTap(e) {
+      if (this.switching || this.detached) return;
       const { key } = e.currentTarget.dataset;
       const tab = this.data.tabs.find(t => t.key === key);
       if (!tab || key === this.data.active || !can(auth.getCachedUser(), tab.perm)) return;
-      wx.redirectTo({ url: tab.url });
+      const pages = getCurrentPages();
+      const page = pages[pages.length - 1];
+      if (!page?.__visible || !page.__authOk) return;
+      this.switching = true;
+      let navigating = false;
+      try {
+        if (page.beforeStaffSwitch && !await page.beforeStaffSwitch()) return;
+        const stack = getCurrentPages();
+        if (this.detached || stack[stack.length - 1] !== page || !page.__visible || !page.__authOk ||
+            !can(auth.getCachedUser(), tab.perm)) return;
+        wx.redirectTo({ url: tab.url, complete: () => { this.switching = false; }, fail: () => {
+          if (page.__visible && page.__authOk) {
+            page.onStaffSwitchFailed?.();
+            page.$toast('切换失败，请重试');
+          }
+        } });
+        navigating = true;
+      } finally { if (!navigating) this.switching = false; }
     }
   }
 });

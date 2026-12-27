@@ -57,8 +57,7 @@ const methods = {
   markEditor(dirty) {
     if (this.editorDirty === dirty) return;
     this.editorDirty = dirty;
-    if (dirty) wx.enableAlertBeforeUnload?.({ message: '还有未保存的资料，离开将丢失修改。' });
-    else wx.disableAlertBeforeUnload?.();
+    this.$warnOnLeave(dirty ? '还有未保存的资料，离开将丢失修改。' : '');
   },
   edit(patch) {
     if (this.data.saving || !this.canEdit()) return;

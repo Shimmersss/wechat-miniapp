@@ -7,7 +7,12 @@ const { setImmediate: nextTurn } = require("node:timers/promises");
 const ROOT = path.resolve(__dirname, "../../miniprogram");
 const tap = (dataset = {}, value) => ({ currentTarget: { dataset }, detail: { value } });
 
-async function openPage(t, { app, call, token, route, query = {}, privacy = false, parents = [], children = [], events, storage = new Map(), platform = {} }) {
+// 每次 openPage 对应一个独立微信客户端。该客户端内的首次鉴权、所有页面和后续导航共享限流窗口。
+let clientId = 0;
+async function openPage(t, { app, token, route, query = {}, privacy = false, parents = [], children = [], events, storage = new Map(), platform = {} }) {
+  const client = clientId++;
+  const remoteAddress = "127.4." + Math.floor(client / 250) + "." + (1 + client % 250);
+  const inject = options => app.inject({ ...options, remoteAddress });
   const modules = new Map(), pending = new Set();
   if (events) modules.set("utils/events", { exports: events });
   const requests = [], modals = [], navigation = [], toasts = [], previews = [], copied = [];
@@ -37,7 +42,7 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
       const info = { method, url: target.pathname };
       requests.push(info);
       const input = method === "GET" ? { query: new URLSearchParams(data).toString() } : { payload: JSON.parse(JSON.stringify(data)) };
-      const action = app.inject({ method, url: info.url, headers: { ...header }, ...input }).then(res => {
+      const action = inject({ method, url: info.url, headers: { ...header }, ...input }).then(res => {
         info.status = res.statusCode;
         success({ statusCode: res.statusCode, data: res.json() });
       }).catch(err => { error = err; fail(err); }).finally(() => pending.delete(action));
@@ -183,7 +188,11 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
     await idle();
     return stack.at(-1);
   }
-  load("utils/auth").saveSession({ token, user: await call("GET", "/auth/me", {}, token) });
+  const login = await inject({ method: "GET", url: "/api/v1/auth/me", headers: { Authorization: "Bearer " + token } });
+  assert.equal(login.statusCode, 200, "页面测试会话应有效");
+  const { code, data: user } = login.json();
+  assert.equal(code, 0);
+  load("utils/auth").saveSession({ token, user });
   t.after(async () => {
     while (stack.length) stack.pop().dispose();
     await idle();

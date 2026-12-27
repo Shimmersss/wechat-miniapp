@@ -52,10 +52,10 @@ const validTracking = value => /^[A-Za-z0-9]{8,40}$/.test(value);
 const parcelMethods = {
   onCarrier(e) {
     const carrier=e.currentTarget.dataset.value;
-    if (!this.parcelLocked() && this.data.parcel && CARRIERS.some(c=>c.value===carrier)) this.setData({'parcel.carrier':carrier});
+    if (!this.parcelLocked() && this.data.parcel && CARRIERS.some(c=>c.value===carrier)) this.change({'parcel.carrier':carrier});
   },
   onTracking(e) {
-    if (!this.parcelLocked() && this.data.parcel) this.setData({'parcel.trackingNo':e.detail.value.trim()});
+    if (!this.parcelLocked() && this.data.parcel) this.change({'parcel.trackingNo':e.detail.value.trim()});
   },
   async onScanParcel() {
     if (!this.data.parcel || this.parcelLocked() || this.scanning) return;
@@ -65,7 +65,7 @@ const parcelMethods = {
       if (!this.__authOk || !this.__visible || !this.data.parcel || this.parcelLocked()) return;
       if (!validTracking(trackingNo)) return this.$toast('请扫描运单上的条形码');
       const carrier=/^SF/i.test(trackingNo)?'SF':/^JD/i.test(trackingNo)?'JD':this.data.parcel.carrier;
-      this.setData({parcel:{carrier,trackingNo}});
+      this.change({parcel:{carrier,trackingNo}});
     } catch (error) {
       if (!String(error.errMsg || '').includes('cancel')) this.$toast('扫码失败，可手动输入');
     } finally { this.scanning=false; }

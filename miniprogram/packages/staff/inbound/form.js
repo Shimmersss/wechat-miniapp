@@ -89,8 +89,7 @@ module.exports = function inboundPage(batch) {
     setDirty(value) {
       if (!!this.dirty === value) return;
       this.dirty = value;
-      if (value) wx.enableAlertBeforeUnload?.({ message: '还有未保存的入库内容，离开前可先存草稿。' });
-      else wx.disableAlertBeforeUnload?.();
+      this.$warnOnLeave(value ? '还有未保存的入库内容，离开前可先存草稿。' : '');
     },
     edited() {
       this.setDirty(true);

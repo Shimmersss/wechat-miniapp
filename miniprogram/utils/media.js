@@ -312,6 +312,8 @@ async function processAndUpload(
   return results.filter(Boolean);
 }
 
+const leave = require('./leave-guard');
+
 // 所有业务入口共享一个前台队列，避免多个页面同时把大量媒体读入内存。
 let active = false;
 async function pickAndUpload({ purpose, count, allowVideo = false, scope = 'internal' }) {
@@ -321,8 +323,9 @@ async function pickAndUpload({ purpose, count, allowVideo = false, scope = 'inte
     title: total > 1 ? '上传中 ' + done + '/' + total : '上传中',
     mask: true,
   });
+  let finish;
   try {
-    wx.enableAlertBeforeUnload?.({ message: '还有文件未上传完成，确定离开？' });
+    finish = leave.uploading();
     const { tempFiles, type } = await invoke(wx.chooseMedia, {
       count,
       mediaType: allowVideo ? ['image', 'video'] : ['image'],
@@ -354,7 +357,7 @@ async function pickAndUpload({ purpose, count, allowVideo = false, scope = 'inte
     });
   } finally {
     wx.hideLoading();
-    wx.disableAlertBeforeUnload?.();
+    finish?.();
     active = false;
   }
 }
