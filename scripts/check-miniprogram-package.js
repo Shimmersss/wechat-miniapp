@@ -84,6 +84,18 @@ function exercise(data, files, backend) {
   const settings = load('config/index.js');
   assert.equal(settings.backend, backend);
   assert.equal(settings.gatewayBaseUrl, 'https://stock.example.invalid');
+  // 校验微信编译后仍按需加载。逐域触发 getter，防止未在首页使用的模块被打包器误裁剪。
+  load(app.pages[0] + '.js');
+  const api = load('api/index.js');
+  const domains = files.filter(name => /^api\/modules\/[^/]+\.js$/.test(name));
+  assert.deepEqual(domains.filter(name => cache.has(name)), [], '首页注册阶段提前加载了业务模块');
+  assert.equal(typeof api.shop?.units, 'function', '编译后缺少商城列表接口');
+  assert.deepEqual(domains.filter(name => cache.has(name)), ['api/modules/shop.js'], '首次读取商城不应触发其他业务模块');
+  const registered = new Set(Object.values(api));
+  assert.equal(registered.size, domains.length, '编译后 API 入口与模块数量不符');
+  for (const file of domains) {
+    assert.ok(cache.has(file) && registered.has(cache.get(file).exports), '编译后 API 无法通过统一入口访问 ' + file);
+  }
   const components = names.filter(name => name.endsWith('.json') && JSON.parse(src(name)).component).map(n => n.slice(0, -5));
   for (const entry of [...pages, ...components]) {
     load(entry + '.js');

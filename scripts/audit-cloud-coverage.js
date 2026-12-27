@@ -4,6 +4,29 @@ const fs = require("fs"),
   path = require("path"),
   vm = require("vm");
 const root = path.resolve(__dirname, "..");
+
+// 只解析 API 聚合入口的真实导出关系。这里的 require 仅返回文件名，不执行各域代码。
+function apiEntries() {
+  const entry = { exports: {} };
+  vm.runInNewContext(fs.readFileSync("miniprogram/api/index.js", "utf8"), {
+    module: entry,
+    require(id) {
+      const match = /^\.\/modules\/([a-zA-Z0-9_-]+)$/.exec(id);
+      if (!match) throw Error("API 入口引用了未知模块 " + id);
+      return match[1] + ".js";
+    },
+  });
+  const aliases = new Map();
+  for (const [name, file] of Object.entries(entry.exports)) {
+    if (aliases.has(file)) throw Error("API 入口重复引用 " + file);
+    aliases.set(file, name);
+  }
+  const files = fs.readdirSync("miniprogram/api/modules").filter(f => f.endsWith(".js"));
+  for (const file of files) if (!aliases.has(file)) throw Error("API 入口未注册 " + file);
+  for (const file of aliases.keys()) if (!files.includes(file)) throw Error("API 模块不存在 " + file);
+  return files.map(file => ({ file, name: aliases.get(file) }));
+}
+
 function discover(backend = "cloud") {
   process.chdir(root);
   const methods = ["get", "post", "put", "patch", "delete"];
@@ -11,17 +34,8 @@ function discover(backend = "cloud") {
     methods.map((m) => [m, (url) => ({ method: m.toUpperCase(), path: url })]),
   );
   http.del = http.delete;
-  const aliases = Object.fromEntries(
-    [
-      ...fs
-        .readFileSync(path.join(root, "miniprogram/api/index.js"), "utf8")
-        .matchAll(/(\w+): require\('\.\/modules\/([^']+)'\)/g),
-    ].map((m) => [m[2], m[1]]),
-  );
   const apis = [];
-  for (const f of fs
-    .readdirSync("miniprogram/api/modules")
-    .filter((f) => f.endsWith(".js"))) {
+  for (const { file: f, name: domain } of apiEntries()) {
     const mod = { exports: {} };
     vm.runInNewContext(
       fs.readFileSync("miniprogram/api/modules/" + f, "utf8"),
@@ -39,12 +53,12 @@ function discover(backend = "cloud") {
       try {
         const d = fn(":id", ":id", ":id");
         apis.push({
-          module: aliases[f.replace(/\.js$/, "")] || f.replace(/\.js$/, ""),
+          module: domain,
           name,
           ...d,
         });
       } catch (e) {
-        apis.push({ module: f, name, error: e.message });
+        apis.push({ module: domain, name, error: e.message });
       }
     }
   }
