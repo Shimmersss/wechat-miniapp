@@ -57,6 +57,7 @@ createPage({
   onHide() { live.hide(this); },
   onResize() { this.setData(layout()); },
   onUnload() { this.clearPrivate(); },
+  onReconnect() { if (this.data.shareId && !this.disabled()) return this.recheck(); },
   onPullDownRefresh() { return this.load().finally(() => wx.stopPullDownRefresh()); },
   onUserChanged(user) {
     const next = accessKey(user);

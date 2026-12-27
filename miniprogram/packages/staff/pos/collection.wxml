@@ -48,7 +48,7 @@
 <view class="till-card pay-section">
   <view class="row section-title">
     <text>收款凭证</text>
-    <view wx:if="{{receipts.length<9 && !privacy}}" class="text-link" bindtap="onReceipts" aria-role="button">{{uploading?'上传中…':'添加图片'}}</view>
+    <view wx:if="{{receipts.length<9 && !privacy && !offline}}" class="text-link" bindtap="onReceipts" aria-role="button">{{uploading?'上传中…':'添加图片'}}</view>
     <view wx:else class="caption">{{receipts.length}} / 9</view>
   </view>
   <view class="proofs" wx:if="{{receipts.length && !privacy}}">

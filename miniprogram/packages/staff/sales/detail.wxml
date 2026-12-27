@@ -1,7 +1,7 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <import src="./pending.wxml"/>
 <import src="./refund.wxml"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" network-text="{{pending?'保留核对记录，请勿重复退款':'余额可能已变化，联网后请核对'}}">
   <view class="container sale-page">
     <view wx:if="{{pendingIssue || error}}" class="sales-error" role="alert">
       <view>{{pendingIssue || error}}</view>
@@ -10,13 +10,13 @@
       </button>
     </view>
     <view wx:if="{{note}}" class="sale-message">{{note}}</view>
-    <template wx:if="{{pending && pending.orderId===id}}" is="pending-submission" data="{{pending,saving}}"/>
+    <template wx:if="{{pending && pending.orderId===id}}" is="pending-submission" data="{{pending,saving,offline}}"/>
     <view wx:elif="{{pending}}" class="sale-warn">另一张销售单还有一笔退款待核对
       <button class="btn btn-soft btn-sm mt" bindtap="onReconcile">查看原单</button>
     </view>
     <view wx:if="{{loading && !detail}}" class="sale-wait">正在读取销售单…</view>
     <block wx:if="{{detail && (!pending || pending.orderId!==id) && !pendingIssue}}">
-      <template wx:if="{{editor}}" is="refund-form" data="{{detail,editor,preview,stale,privacy,showSelected,dark,saving,loading,busy,scanning}}"/>
+      <template wx:if="{{editor}}" is="refund-form" data="{{detail,editor,preview,stale,offline,privacy,showSelected,dark,saving,loading,busy,scanning}}"/>
       <block wx:else>
         <view class="sale-banner {{detail.wide && !privacy?'wide':''}}">
           <view class="row">
@@ -80,7 +80,7 @@
               <view class="row sale-kv" wx:if="{{canRefund && item.returnable}}"><text>可退余额</text><text class="num">¥{{f.maskMoney(item.remaining,privacy,2)}}</text></view>
               <view class="sale-more-links">
                 <view wx:if="{{canInventory}}" data-id="{{item.unitId}}" bindtap="onUnit" class="sale-link" role="button">库存档案</view>
-                <view wx:if="{{canRefund && item.returnable && !pending}}" data-id="{{item.id}}" bindtap="onRefund" class="sale-link" role="button">退这台</view>
+                <view wx:if="{{!offline && canRefund && item.returnable && !pending}}" data-id="{{item.id}}" bindtap="onRefund" class="sale-link" role="button">退这台</view>
               </view>
             </view>
           </view>
@@ -127,7 +127,7 @@
               </view>
               <view class="sale-link">查看原件</view>
             </view>
-            <button wx:if="{{canReceipt && detail.receipts.length<20 && !pending}}" class="btn btn-soft btn-block mt" bindtap="onAddReceipts" disabled="{{saving || busy || uploading || loading}}" loading="{{uploading}}">补传收款凭证</button>
+            <button wx:if="{{canReceipt && detail.receipts.length<20 && !pending}}" class="btn btn-soft btn-block mt" bindtap="onAddReceipts" disabled="{{offline || saving || busy || uploading || loading}}" loading="{{uploading}}">补传收款凭证</button>
           </block>
         </view>
         <block wx:else>
@@ -171,8 +171,8 @@
         <block wx:if="{{canReceipt && !pending}}">
           <view class="footer-space"></view>
           <view class="footer-bar">
-            <button class="btn {{canRefund && detail.eligible?'btn-soft':'btn-primary'}}" bindtap="onTicket" disabled="{{saving || loading || uploading || busy}}">开具小票</button>
-            <button wx:if="{{canRefund && detail.eligible}}" class="btn btn-primary" bindtap="onRefund" disabled="{{saving || loading || uploading || busy}}">办理退款</button>
+            <button class="btn {{canRefund && detail.eligible?'btn-soft':'btn-primary'}}" bindtap="onTicket" disabled="{{offline || saving || loading || uploading || busy}}">开具小票</button>
+            <button wx:if="{{canRefund && detail.eligible}}" class="btn btn-primary" bindtap="onRefund" disabled="{{offline || saving || loading || uploading || busy}}">办理退款</button>
           </view>
         </block>
       </block>

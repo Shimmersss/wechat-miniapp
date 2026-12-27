@@ -51,6 +51,7 @@ createPage({
   },
   onHide() { clearTimeout(this.typing); live.hide(this); this.returning = true; },
   onUnload() { clearTimeout(this.typing); this.revision++; selection.detach(this); live.hide(this); },
+  onReconnect() { if (this.data.user && !this.data.scoped) return this.load(true, true); },
   onPullDownRefresh() { return this.load(true).finally(() => wx.stopPullDownRefresh()); },
   onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.error) return this.load(false); },
   onShopIdentityChanged() {

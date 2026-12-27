@@ -47,6 +47,7 @@ createPage({
     this.setData({ share: null, list: [], keyword: '', sort: 0, canLogin: false });
     if (this.__visible) this.load();
   },
+  onReconnect() { return this.load(); },
   onPullDownRefresh() { return this.load().finally(() => wx.stopPullDownRefresh()); },
   async load() {
     const revision = ++this._rev;

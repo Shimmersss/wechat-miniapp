@@ -37,6 +37,7 @@ createPage({
       return this.load();
     }
   },
+  onReconnect() { return this.load(); },
   onPullDownRefresh() { this.load().finally(() => wx.stopPullDownRefresh()); },
   onUnload() { channel.close(this); selection.detach(this); live.hide(this); this._revision = (this._revision || 0) + 1; },
   onShopIdentityChanged() {
@@ -106,7 +107,7 @@ createPage({
     if (this.data.unit && !this.data.loading) this.$go(ROUTES.CONSULT, { unitId: this.data.id, mode: 'appointment' });
   },
   onOrder() {
-    if (this.data.unit?.priceType === 'agent' && !this.data.loading) {
+    if (!this.data.offline && this.data.unit?.priceType === 'agent' && !this.data.loading) {
       track.event('agent_order_click', { unitId: this.data.id });
       this.$go(ROUTES.CONSULT, { unitId: this.data.id, mode: 'order' });
     }

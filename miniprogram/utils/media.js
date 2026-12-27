@@ -53,7 +53,7 @@ async function jpegFromPng(src, width, height, quality) {
 function discard(file) {
   if (file?.managed) wx.getFileSystemManager().unlink({
     filePath: file.filePath,
-    fail: error => console.warn('[media] failed to remove temporary JPEG', error.errMsg),
+    fail: () => console.warn('[media] failed to remove temporary JPEG'),
   });
 }
 
@@ -86,7 +86,7 @@ async function compressImage(original, purpose) {
     }
   } catch (error) {
     discard(candidate);
-    console.warn('[media] image compression unavailable', error.errMsg || error.message);
+    console.warn('[media] image compression unavailable');
   }
   return best;
 }
@@ -106,7 +106,7 @@ async function compressVideo(original) {
     const outputMp4 = isMp4(extension(tempFilePath));
     if (size && outputMp4 && (!best || size < best.size)) best = { ...original, filePath: tempFilePath, size };
   } catch (error) {
-    console.warn('[media] video compression unavailable', error.errMsg || error.message);
+    console.warn('[media] video compression unavailable');
   }
   if (!best) throw new Error('该视频无法转为 MP4，请直接拍摄或换一段视频');
   if (best.size > 20 * MB) throw new Error(VIDEO_TOO_LARGE);
@@ -132,7 +132,7 @@ async function prepareFile(item, mediaType, purpose) {
         'unit_poster'
       );
     } catch (error) {
-      console.warn('[media] video poster unavailable', error.errMsg || error.message);
+      console.warn('[media] video poster unavailable');
     }
   }
   return file;

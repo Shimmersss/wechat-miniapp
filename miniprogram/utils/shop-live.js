@@ -2,6 +2,7 @@
 const api = require('../api/index');
 const channel = require('./channel');
 const events = require('./events');
+const network = require('./network');
 const INTERVAL = 10000;
 
 function stop(page) {
@@ -29,6 +30,7 @@ function watch(page, stamp, reload, sharedUnit) {
   const schedule = delay => { state.timer = setTimeout(check, delay); };
   async function check() {
     if (page._watch !== state) return;
+    if (network.offline()) return schedule(INTERVAL);
     try {
       const result = await api.shop.availability(shareId);
       if (page._watch !== state) return;

@@ -127,7 +127,7 @@ const choose={
     return this.requote();
   },
   async onRefresh() {
-    if (!this.idle() || !this.data.cart.length) return;
+    if (this.data.offline || !this.idle() || !this.data.cart.length) return;
     this.revision++;
     const original=this.data.cart;
     this.onClearFilter();

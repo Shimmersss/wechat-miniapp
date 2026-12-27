@@ -1,3 +1,8 @@
 <view class="{{themeClass}}">
+  <view wx:if="{{offline && !customNetwork}}" class="offline-strip" aria-role="alert">
+    <image class="offline-icon" src="/assets/icons/ui-offline{{dark?'-light':''}}.svg" aria-hidden="{{true}}" />
+    <view class="offline-info"><text class="offline-label">当前离线</text><text>{{networkText}}</text></view>
+    <view class="offline-action" bindtap="onCheckNetwork" aria-role="button">检查连接</view>
+  </view>
   <slot></slot>
 </view>

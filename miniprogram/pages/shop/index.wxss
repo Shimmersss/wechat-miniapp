@@ -79,3 +79,10 @@
 .poster-strip { border-radius: var(--radius-sm); padding: 0 20rpx; height: 72rpx; color: var(--hero-ink); background: var(--hero-bg); font-size: 25rpx; }
 .poster-open { font-weight: 650; color: var(--c-lime); }
 .poster-close { margin-top: 10rpx; text-align: right; padding: 12rpx 8rpx; font-weight: 620; font-size: 25rpx; color: var(--c-accent); }
+
+.no-network {
+  display: flex; flex: none; align-items: center; gap: 8rpx; padding: 0 18rpx; line-height: 58rpx;
+  font-size: 23rpx; font-weight: 630; border-radius: var(--radius-pill);
+  background: var(--c-orange-soft); color: var(--c-orange);
+}
+.no-network image { width: 30rpx; height: 30rpx; }

@@ -94,7 +94,8 @@
   <view class="footer-bar">
     <button class="btn btn-soft" wx:if="{{preview}}" bindtap="onEditRefund" disabled="{{saving || loading}}">返回修改</button>
     <button class="btn btn-soft" wx:else bindtap="onClose" disabled="{{saving || busy || loading || scanning}}">取消</button>
-    <button wx:if="{{stale}}" class="btn btn-primary" bindtap="onRetry" disabled="{{loading}}">更新余额</button>
+    <button wx:if="{{offline}}" class="btn btn-primary" disabled="{{true}}">等待联网</button>
+    <button wx:elif="{{stale}}" class="btn btn-primary" bindtap="onRetry" disabled="{{loading}}">更新余额</button>
     <button wx:elif="{{!privacy && preview}}" class="btn btn-primary" bindtap="onSubmitRefund" loading="{{saving}}" disabled="{{saving || loading}}">确认已退款</button>
     <button wx:elif="{{!privacy}}" class="btn btn-primary" bindtap="onReviewRefund" loading="{{busy}}" disabled="{{!editor.picked || saving || busy || loading || scanning}}">核对{{editor.picked?' '+editor.picked+' 台':''}}退款</button>
   </view>

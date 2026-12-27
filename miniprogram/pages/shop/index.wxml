@@ -1,12 +1,15 @@
 <wxs module="f" src="../../utils/filters.wxs" />
 <import src="../../templates/home-poster.wxml"/>
 <page-meta page-style="{{filterVisible || readingBanner ? 'overflow:hidden' : ''}}" />
-<theme-shell>
+<theme-shell custom-network="{{true}}">
 <view class="container has-tabbar home {{shortWindow ? 'short' : ''}}" style="--top-space:{{titleBottom}}px">
   <view class="mast">
     <view class="identity" style="margin-top:{{titleTop}}px;height:{{titleHeight}}px;padding-right:{{titleRight}}px">
       <image class="store-mark" src="/assets/icons/store-mark.svg" />
       <text class="store-name">{{brand.name}}</text>
+      <view wx:if="{{offline}}" class="no-network" bindtap="onCheckNetwork" aria-role="button" aria-label="当前离线，点击检查网络">
+        <image src="/assets/icons/ui-offline{{shopDark?'-light':''}}.svg" />离线 · 待更新
+      </view>
     </view>
     <view class="search-row">
       <view class="shop-search" hover-class="press" role="button" bindtap="onSearchTap" aria-label="搜索品牌、型号或容量">

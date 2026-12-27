@@ -83,6 +83,7 @@ async function drain() {
 }
 
 function flush() {
+  if (require('./network').offline()) return Promise.resolve();
   if (sending) { again = true; return sending; }
   if (!queue().length) return Promise.resolve();
   sending = (async () => {

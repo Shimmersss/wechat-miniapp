@@ -63,6 +63,7 @@ createPage({
     this.request = this.salesRequest = this.stockRequest = this.exportRequest = null;
     this.segmentRequest = this.rankRequest = this.gesture = null;
   },
+  onReconnect() { if (!this.data.exporting && !this.data.panel) return this.refresh(); },
   onPullDownRefresh() {
     return this.refresh().finally(() => wx.stopPullDownRefresh());
   },

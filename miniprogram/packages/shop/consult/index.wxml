@@ -1,5 +1,5 @@
 <wxs src="../../../utils/filters.wxs" module="f" />
-<theme-shell>
+<theme-shell network-text="{{pending?'保留原提交，联网后核对结果':'请联网核对价格和可约时间'}}">
   <view class="container contact">
     <view wx:if="{{result}}" class="card completed">
       <view class="done-mark"><image src="/assets/icons/ui-check-on{{dark ? '-light' : ''}}.svg" /></view>
@@ -23,7 +23,7 @@
       <view class="muted mt-sm">{{pending.label}} · {{pending.time}}</view>
       <view class="body-note">还没有收到完整回执。核对后会打开原记录，如果门店未收到，你可以再决定是否提交。</view>
       <view wx:if="{{error}}" class="problem">{{error}}</view>
-      <button class="btn btn-block btn-primary" disabled="{{checking}}" loading="{{checking}}" bindtap="onCheck">核对原提交</button>
+      <button class="btn btn-block btn-primary" disabled="{{checking || offline}}" loading="{{checking}}" bindtap="onCheck">{{offline?'联网后核对':'核对原提交'}}</button>
       <view class="return" bindtap="onHistory">查看我的记录</view>
     </view>
 
@@ -118,6 +118,6 @@
   </view>
   <view wx:if="{{!problem && !pending && !result && (!unitId || unit)}}" class="footer-bar">
     <view wx:if="{{mode === 'order' && options.lockMinutes}}" class="minutes">保留 {{options.lockMinutes}} 分钟</view>
-    <button class="btn btn-primary" loading="{{saving}}" disabled="{{saving || loading || (mode === 'appointment' && !options)}}" bindtap="onSubmit">{{mode === 'appointment' ? '提交预约意向' : mode === 'order' ? '确认下单' : '提交咨询'}}</button>
+    <button class="btn btn-primary" loading="{{saving}}" disabled="{{offline || saving || loading || (mode === 'appointment' && !options)}}" bindtap="onSubmit">{{offline ? '等待联网' : mode === 'appointment' ? '提交预约意向' : mode === 'order' ? '确认下单' : '提交咨询'}}</button>
   </view>
 </theme-shell>

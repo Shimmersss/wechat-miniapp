@@ -1,5 +1,6 @@
 const api=require('../../../api/index');
 const events=require('../../../utils/events');
+const network=require('../../../utils/network');
 const media=require('../../../utils/media');
 const {maskMoney}=require('../../../utils/format');
 const {confirmSensitive}=require('../../../utils/confirm');
@@ -7,6 +8,16 @@ const submissions=require('../../../utils/sales-pending');
 const {applyReview,intent}=require('./cart');
 
 const payment={
+  onDisconnect() {
+    if (this.data.cart.length && !this.data.pending && !this.data.order) {
+      this.setData({quote:null,total:null});
+    }
+  },
+  onReconnect() {
+    if (this.data.cart.length && !this.data.quote && !this.data.warning && !this.data.pending)
+      this.setData({warning:'连接已恢复，请先重新核价。核实到账前勿重复收款。'});
+    if (this.idle() && !this.data.cart.length && !this.data.referral && !this.data.referralFailed) return this.loadRecent();
+  },
   readPending() {
     try {
       const pending=submissions.read(this.actor,'sale');
@@ -58,12 +69,13 @@ const payment={
     const revision=++this.revision;
     const {cart}=this.data;
     this.setData({quote:null,total:null,quoting:false,error:''});
-    if (!cart.length) return;
+    if (!cart.length || this.data.offline) return;
+    const epoch=network.epoch();
     if (cart.some(u=>u.unavailable)) return this.setData({error:'请先处理已不可售的设备'});
     this.setData({quoting:true});
     try {
       const quote=await api.sales.checkout(intent(this.data));
-      if (this.active() && revision===this.revision) this.setData(applyReview(cart,quote));
+      if (this.active() && revision===this.revision && !network.changed(epoch)) this.setData(applyReview(cart,quote));
     } catch (e) {
       if (this.active() && revision===this.revision) this.setData({error:e.message||'核价未完成，请重试'});
     } finally {
@@ -71,7 +83,7 @@ const payment={
     }
   },
   onToPay() {
-    if (!this.idle() || !this.data.cart.length || this.data.quoting || this.readPending()) return;
+    if (this.data.offline || !this.idle() || !this.data.cart.length || this.data.quoting || this.readPending()) return;
     if (this.data.privacy) return this.$toast('请先显示金额核对');
     if (!this.data.quote) return this.onRefresh();
     this.setData({stage:'pay',panel:'',error:'',showLines:false});
@@ -84,18 +96,19 @@ const payment={
   },
   onLines() {this.setData({showLines:!this.data.showLines});},
   async onCheckout() {
-    if (!this.__visible || !this.idle() || this.data.stage!=='pay' || !this.data.cart.length ||
+    if (this.data.offline || !this.__visible || !this.idle() || this.data.stage!=='pay' || !this.data.cart.length ||
         this.data.quoting || this.readPending()) return;
     if (this.data.privacy) return this.$toast('请先显示金额核对');
     const {cart,total,quote}=this.data;
     const payload=intent(this.data);
+    const epoch=network.epoch();
     const stamp=this.viewSeq;
     this.setData({saving:true,error:''});
     let row;
     try {
       // 顾客、支付方式和附件可能在初次核价后才填写，提交前按完整内容复核。
       const review=await api.sales.checkout(payload);
-      if (!this.current(stamp)) return;
+      if (!this.current(stamp) || network.changed(epoch)) return;
       this.setData(applyReview(cart,review));
       if (!quote || review.total!==total || review.items.some((r,i)=>r.price!==cart[i].quoted || r.basePrice!==cart[i].base)) {
         this.setData({warning:'已重新核价，请核对金额后再确认。',showLines:true});
@@ -108,9 +121,9 @@ const payment={
         content:payload.payMethod+'到账 ¥'+maskMoney(total,false)+'，共 '+cart.length+' 台。'+
           (this.data.referral?'关联'+this.data.referral.label+' '+this.data.referral.shortNo+'。':'')+
           (changed?review.changeCount+' 台改价，':'')+'确认后记账并扣减库存。请先核实实际到账。',
-        needReason:changed,confirmText:'已收款'
+        needReason:changed,onlineOnly:true,confirmText:'已收款'
       });
-      if (!result.confirmed || !this.current(stamp) || this.data.privacy || this.readPending()) return;
+      if (!result.confirmed || network.changed(epoch) || !this.current(stamp) || this.data.privacy || this.readPending()) return;
       row=submissions.begin(this.actor,'sale');
       const order=await api.sales.create({...payload,requestKey:row.requestKey,
         reviewVersion:review.reviewVersion,paymentConfirmed:true,confirmed:true,
@@ -134,7 +147,7 @@ const payment={
     events.emit('inventory:changed',{saleId:order.id});
   },
   async onReconcile() {
-    if (!this.__visible || !this.active() || this.data.saving || !this.data.pending) return;
+    if (this.data.offline || !this.__visible || !this.active() || this.data.saving || !this.data.pending) return;
     const stamp=this.viewSeq;
     this.setData({saving:true,error:''});
     try {

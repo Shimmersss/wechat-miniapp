@@ -4,12 +4,22 @@ const {scan}=require('../../../utils/scan');
 const {confirmSensitive}=require('../../../utils/confirm');
 const submissions=require('../../../utils/sales-pending');
 const events=require('../../../utils/events');
+const network=require('../../../utils/network');
 const {editor,select,refundInput,review,refundPrompt,code,reasons}=require('./dossier');
 const top=()=>wx.pageScrollTo({scrollTop:0,duration:0});
 const report=(page,error)=>{page.setData({error});top();};
 
 const refund={
+  onDisconnect() {
+    if (!this.data.editor || this.data.pending) return;
+    this.intent=null;
+    this.setData({preview:null,stale:true,note:'已保留退款选择，请联网核对最新余额。'});
+  },
+  onReconnect() {
+    if (this.idle() && !this.data.pending && !this.data.pendingIssue) return this.load(!!this.data.editor);
+  },
   onRefund(e) {
+    if (this.data.offline) return this.$toast('请联网后核对可退余额');
     if (!this.ready() || !this.data.canRefund || !this.data.detail.eligible || this.readPending()) return;
     if (this.data.privacy) return this.$toast('请先显示金额，核实可退余额');
     if (this.data.stale) return this.onRetry();
@@ -100,13 +110,14 @@ const refund={
     if (this.data.stale) return this.load(true);
   },
   async onReviewRefund() {
-    if (!this.editing() || this.readPending()) return;
+    if (this.data.offline || !this.editing() || this.readPending()) return;
+    const epoch=network.epoch();
     const rev=++this.rev;
     this.setData({busy:true,error:'',note:''});
     try {
       const data=refundInput(this.data.editor);
       const plan=await sales.refundPreview(this.data.id,data);
-      if (!this.valid(rev) || this.data.privacy) return;
+      if (!this.valid(rev) || this.data.privacy || network.changed(epoch)) return;
       const preview=review(this.data.detail,plan);
       if (preview.balanceChanged) {
         this.setData({stale:true});
@@ -124,7 +135,7 @@ const refund={
   },
   async onSubmitRefund() {
     const {preview,id,privacy,stale}=this.data;
-    if (!this.ready() || privacy || stale || !preview || !this.intent || this.readPending()) return;
+    if (this.data.offline || !this.ready() || privacy || stale || !preview || !this.intent || this.readPending()) return;
     const rev=++this.rev;
     this.setData({saving:true,error:'',note:''});
     let pending,complete;
@@ -133,7 +144,7 @@ const refund={
         title:preview.kind==='return'?'确认已办理退货退款':'确认已办理差价退款',
         content:refundPrompt(preview),needReason:true,confirmText:'登记退款'
       });
-      if (!confirmed || !this.valid(rev) || this.data.privacy) return;
+      if (!confirmed || !this.valid(rev) || this.data.privacy || !this.intent || this.data.stale || this.data.offline) return;
       pending=submissions.begin(this.actor,'refund',id);
       const receipt=await sales.refund(id,{...this.intent,confirmed,reason,requestKey:pending.requestKey});
       if (receipt?.id!==id || !receipt.refundId || receipt.amount!==preview.total || receipt.kind!==preview.kind)
@@ -161,6 +172,7 @@ const refund={
     const {pending,id}=this.data;
     if (!this.idle() || !pending) return;
     if (pending.orderId!==id) return this.$go(ROUTES.SALES_DETAIL,{id:pending.orderId});
+    if (this.data.offline) return;
     const rev=++this.rev;
     this.setData({saving:true,error:''});
     let result;

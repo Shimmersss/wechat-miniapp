@@ -1,20 +1,34 @@
 const theme = require('./theme');
+const network = require('./network');
 
 /**
  * 敏感操作二次确认（框架文档 十一）：退款、改价、导出、代理收益标记转账、权限变更。
  * 点击操作后再点一次弹窗“确认”即可，不再要求手动输入文字。
  * needReason 的操作以弹窗标题作为原因随请求提交，由服务端写入审计日志。
+ * 需记录原因的业务默认要求联网，普通本机操作可在离线时确认。
  * @returns {Promise<{ confirmed: boolean, reason: string }>}
  */
-function confirmSensitive({ title = '请确认操作', content = '', needReason = false, confirmText = '确认' } = {}) {
+function confirmSensitive({ title = '请确认操作', content = '', needReason = false, confirmText = '确认', onlineOnly = needReason } = {}) {
+  const epoch = network.epoch();
   return new Promise((resolve) => {
+    const cancel = () => resolve({ confirmed:false, reason:'' });
+    const interrupted = () => {
+      if (!onlineOnly || !network.changed(epoch)) return false;
+      wx.showToast({title:network.offline() ? '请联网后再确认' : '连接已变化，请重新核对',icon:'none'});
+      cancel();
+      return true;
+    };
+    if (interrupted()) return;
     wx.showModal({
       title,
       content: needReason ? describe(content) : content,
       confirmText,
       confirmColor: theme.get() === 'retail' ? '#276339' : '#006C60',
-      success: (res) => resolve(res.confirm ? { confirmed: true, reason: needReason ? title : '' } : { confirmed: false, reason: '' }),
-      fail: () => resolve({ confirmed: false, reason: '' })
+      success: res => {
+        if (!res.confirm) return cancel();
+        if (!interrupted()) resolve({ confirmed:true, reason:needReason ? title : '' });
+      },
+      fail: cancel
     });
   });
 }

@@ -87,6 +87,8 @@ createPage({
     this._offShop?.();
     this._units = (this._units || 0) + 1;
   },
+  onCheckNetwork() { return require('../../utils/network').retry(); },
+  onReconnect() { return this.refresh(true); },
   onPullDownRefresh() { return this.refresh().finally(() => wx.stopPullDownRefresh()); },
   refresh(keepPosition = false) {
     this._dirty = false;

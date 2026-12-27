@@ -6,6 +6,7 @@
  */
 const config = require('../config/index');
 const channel = require('./channel');
+const network = require('./network');
 const events = require('./events');
 
 const { storageKeys } = config;
@@ -112,21 +113,18 @@ function responseError(res) {
   if (typeof body?.code === 'number' && body.code !== 0 && typeof body.message === 'string' && body.message) {
     return new ApiError(res.statusCode, body.message, body.data);
   }
-  if (res.statusCode >= 500) console.warn('[request] HTTP', res.statusCode, body?.message || '');
+  if (res.statusCode >= 500) console.warn('[request] HTTP', Number(res.statusCode));
   return new ApiError(res.statusCode, httpErrorMessage(res.statusCode));
 }
 
 async function transportError(err) {
   const detail = String(err?.errMsg || err?.message || err || '');
-  console.warn('[request]', detail);
+  // 原生错误可能包含请求地址、文件签名或输入内容，不能原样写入日志。
   if (/-505005|FUNCTIONS_NOT_FOUND/i.test(detail)) return new ApiError(-1, '后端接口未部署');
   if (/domain list|合法域名/i.test(detail)) return new ApiError(-1, config.backendLabel + '未加入小程序的 request 合法域名');
   if (err?.statusCode >= 500) return new ApiError(err.statusCode, httpErrorMessage(err.statusCode));
-  const network = await new Promise(resolve => {
-    if (typeof wx.getNetworkType !== 'function') return resolve();
-    wx.getNetworkType({ success: resolve, fail: () => resolve() });
-  });
-  if (network?.networkType === 'none') return new ApiError(-1, '当前没有网络');
+  await network.check();
+  if (network.offline()) return new ApiError(-1, '当前没有网络');
   if (/timeout|timed out/i.test(detail)) return new ApiError(-1, '连接服务器超时，请稍后重试');
   return new ApiError(-1, '网络不稳定，请检查网络后重试');
 }
@@ -152,12 +150,14 @@ function callGateway({ url, method, data, headers }) {
     if (!name) return Promise.reject(new ApiError(501, '请求的服务暂不可用'));
     target = { url: base + '/xiamu-' + name, method: 'POST', data: { path, method, data: params } };
   }
+  const epoch = network.epoch();
   return new Promise((resolve, reject) => {
     wx.request({
       ...target,
       header: headers,
       timeout: config.timeout,
       success: (res) => {
+        if (res.data?.code === 0) network.received(epoch);
         if (res.statusCode >= 400 && res.data?.code === undefined)
           return reject(responseError(res));
         try {
@@ -194,7 +194,7 @@ function clean(data) {
 function unwrap(body) {
   if (!body || typeof body !== 'object') throw new ApiError(-1, '响应格式错误');
   if (body.code === -505005 || /FUNCTIONS_NOT_FOUND/.test(body.message || '')) {
-    console.warn('[request]', body.message || String(body.code));
+    console.warn('[request] 服务未部署');
     throw new ApiError(body.code, '后端接口未部署');
   }
   if (body.code !== 0) throw new ApiError(body.code, body.message, body.data);
@@ -210,7 +210,7 @@ async function upload(options) {
     return await uploadToGateway(options);
   } catch (err) {
     if (err.code === 401) throw err;
-    console.warn('[upload]', err.errMsg || err.message);
+    console.warn('[upload] 上传未完成');
     throw new ApiError(err.code, '上传未完成，请重试');
   }
 }

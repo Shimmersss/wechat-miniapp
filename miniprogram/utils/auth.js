@@ -7,6 +7,7 @@
  */
 const config = require('../config/index');
 const events = require('./events');
+const network = require('./network');
 const { ROLE_PERMISSIONS } = require('../constants/roles');
 
 const { storageKeys } = config;
@@ -114,13 +115,14 @@ function logout() {
 /** 仅复核现有会话，绝不在经营端自动切换到顾客身份。 */
 function verifySession(force = false) {
   const token = wx.getStorageSync(storageKeys.token);
-  if (!token) return Promise.resolve(null);
-  if (activeCheck?.token === token) return activeCheck.promise;
+  if (!token || network.offline()) return Promise.resolve(null);
+  const epoch = network.epoch();
+  if (activeCheck?.token === token && activeCheck.epoch === epoch) return activeCheck.promise;
   if (!force && Date.now() - lastCheck < 60000) return Promise.resolve(getCachedUser());
-  const check = activeCheck = { token };
+  const check = activeCheck = { token, epoch };
   const revision = sessionRevision;
   check.promise = require('../api/index').auth.me().then(user => {
-    if (revision !== sessionRevision || token !== wx.getStorageSync(storageKeys.token)) return null;
+    if (network.changed(epoch) || revision !== sessionRevision || token !== wx.getStorageSync(storageKeys.token)) return null;
     lastCheck = Date.now();
     if (JSON.stringify(user) !== JSON.stringify(getCachedUser())) saveSession({ user });
     return user;
@@ -128,6 +130,7 @@ function verifySession(force = false) {
   return check.promise;
 }
 
+network.listen(offline => { if (offline) lastCheck = 0; });
 events.on('auth:expired', () => endSession('expired'));
 events.on('auth:verify', () => verifySession(true).catch(() => null));
 

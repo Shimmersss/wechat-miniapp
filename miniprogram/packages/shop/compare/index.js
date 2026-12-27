@@ -32,6 +32,7 @@ createPage({
   },
   onHide() { this.revision++; this.returning = true; live.hide(this); },
   onUnload() { this.revision++; live.hide(this); selection.detach(this); },
+  onReconnect() { return this.load(); },
   onPullDownRefresh() { this.load().finally(() => wx.stopPullDownRefresh()); },
   onShopIdentityChanged() {
     this.reset();

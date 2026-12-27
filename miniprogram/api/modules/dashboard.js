@@ -12,6 +12,7 @@ events.on('auth:changed', () => {
   snapshots = {};
 });
 events.on('business:changed', () => { snapshots = {}; });
+events.on('network:changed', () => { session++; snapshots = {}; });
 
 function retrieve(view, refresh, retry = true) {
   const userId = getCachedUser()?.id;

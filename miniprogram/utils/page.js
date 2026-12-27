@@ -16,6 +16,7 @@ const router = require('./router');
 const track = require('./track');
 const theme = require('./theme');
 const events = require('./events');
+const network = require('./network');
 const leave = require('./leave-guard');
 const { isStaff, isAgent, can, accessKey } = require('./permission');
 const { PERM } = require('../constants/roles');
@@ -52,12 +53,25 @@ function blockAccess(page, requireStaff, reason) {
   exitWhenActive(page);
 }
 
+// 只有显式声明的只读刷新参与联网恢复。离开页面、再次断网或失权都会取消后续动作。
+async function reconnect(page, protectedPage, refresh) {
+  const epoch = network.epoch();
+  const visit = page.__visit;
+  const active = () => page.__authOk && page.__visible && visit === page.__visit && !network.changed(epoch);
+  try {
+    if (protectedPage && !await auth.verifySession(true)) return;
+    if (refresh && active()) await refresh.call(page);
+  } catch (_) {
+    if (active()) page.$toast('未能刷新，请联网后再试');
+  }
+}
+
 function createPage(options) {
   const { requireStaff = false, requireAgent = false, permission = null, trackView = true, ...pageOptions } = options;
-  const { onLoad, onReady, onShow, onHide, onUnload } = pageOptions;
+  const { onLoad, onReady, onShow, onHide, onUnload, onDisconnect, onReconnect } = pageOptions;
   const protectedPage = !!(requireStaff || requireAgent || permission);
 
-  pageOptions.data = { user: null, privacy: false, brand: config.brand, ...(pageOptions.data || {}), accessBlocked: protectedPage };
+  pageOptions.data = { offline: false, user: null, privacy: false, brand: config.brand, ...(pageOptions.data || {}), accessBlocked: protectedPage };
 
   pageOptions.onLoad = function (query) {
     const user = auth.getCachedUser();
@@ -83,7 +97,14 @@ function createPage(options) {
       this.setData({ user: u });
       if (pageOptions.onUserChanged) pageOptions.onUserChanged.call(this, u, reason);
     });
-    this.setData({ user, privacy: getApp().globalData.privacy, accessBlocked: false });
+    this.__offNetwork = network.listen(offline => {
+      if (!this.__authOk) return;
+      this.setData({ offline });
+      if (offline) {
+        if (onDisconnect) onDisconnect.call(this);
+      } else if (this.__visible) reconnect(this, protectedPage, onReconnect);
+    });
+    this.setData({ user, offline: network.offline(), privacy: getApp().globalData.privacy, accessBlocked: false });
     if (onLoad) return onLoad.call(this, query);
   };
 
@@ -100,6 +121,7 @@ function createPage(options) {
     const tabBar = typeof this.getTabBar === 'function' ? this.getTabBar() : null;
     if (tabBar && tabBar.sync) tabBar.sync(this.route);
     this.__visible = true;
+    this.__visit = (this.__visit || 0) + 1;
     if (!this.__authOk) return exitWhenActive(this);
     leave.show(this);
     if (protectedPage) {
@@ -126,6 +148,7 @@ function createPage(options) {
     this.__visible = this.__authOk = false;
     stopCheck(this);
     if (this.__offAuth) this.__offAuth();
+    if (this.__offNetwork) this.__offNetwork();
     if (this.__initialized && onUnload) return onUnload.call(this);
   };
 

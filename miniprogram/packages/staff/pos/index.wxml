@@ -1,6 +1,6 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <import src="../sales/pending.wxml"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" network-text="{{pending?'保留核对记录，请勿重复收款':order?'请联网后查看原单或开具小票':cart.length?'选机还在，联网后核价再收款':'请联网核价，核实到账后再出库'}}">
   <view class="container till {{stage==='pick'?'has-staff-tabbar':''}}">
     <view class="row till-head">
       <view class="h1">{{order?'收款完成':pending?'核对原单':stage==='pay'?'核对收款':cart.length?'收银单':referral?'到店选机':'新开一单'}}</view>
@@ -17,17 +17,17 @@
     <view wx:if="{{pendingIssue || error}}" class="sales-error" role="alert">
       {{pendingIssue || error}}
       <button wx:if="{{pendingIssue}}" class="btn btn-line btn-sm mt" bindtap="onRetryPending">重读核对记录</button>
-      <button wx:elif="{{cart.length}}" class="btn btn-line btn-sm mt" bindtap="onRefresh" disabled="{{loading || saving}}">更新库存与价格</button>
+      <button wx:elif="{{cart.length}}" class="btn btn-line btn-sm mt" bindtap="onRefresh" disabled="{{offline || loading || saving}}">更新库存与价格</button>
     </view>
     <view wx:if="{{warning}}" class="till-note">{{warning}}</view>
-    <template wx:if="{{pending}}" is="pending-submission" data="{{pending,saving}}"/>
+    <template wx:if="{{pending}}" is="pending-submission" data="{{pending,saving,offline}}"/>
     <view wx:elif="{{order}}" class="success">
       <image src="/packages/staff/dashboard/tools/done.svg"/>
       <view class="h2">{{reconciled?'已核对，原单已出库':'已收款并出库'}}</view>
       <view class="num paid">{{f.currency(order.amount,privacy,2)}}</view>
       <view>{{order.payMethod}}收款 · 共 {{order.quantity}} 台</view>
       <view class="order-no">{{order.no}}</view>
-      <button class="btn btn-primary btn-block" bindtap="onTicket">开具销售小票</button>
+      <button class="btn btn-primary btn-block" bindtap="onTicket" disabled="{{offline}}">开具销售小票</button>
       <view class="row gap-sm mt"><button class="btn btn-soft flex-1" bindtap="onOrder">查看销售单</button><button class="btn btn-soft flex-1" bindtap="onNew">再开一单</button></view>
     </view>
     <view wx:elif="{{referralFailed}}">
@@ -64,7 +64,8 @@
       <view class="caption">{{stage==='pay'?payMethods[payIndex]+'收款':'应收'}} · {{cart.length}} 台</view>
       <view class="num pay-due">{{quote?f.currency(total,privacy,2):quoting?'核价中':'待核价'}}</view>
     </view>
-    <button wx:if="{{privacy}}" class="btn btn-primary" bindtap="onPrivacy">显示金额</button>
+    <button wx:if="{{offline}}" class="btn btn-primary" disabled="{{true}}">等待联网</button>
+    <button wx:elif="{{privacy}}" class="btn btn-primary" bindtap="onPrivacy">显示金额</button>
     <button wx:elif="{{stage==='pick'}}" class="btn btn-primary" bindtap="onToPay" loading="{{quoting || loading}}" disabled="{{saving || loading || quoting || scanning}}">{{quote?'去收款':'重新核对'}}</button>
     <button wx:else class="btn btn-primary" bindtap="onCheckout" loading="{{saving}}" disabled="{{saving || loading || uploading}}">{{quote?'确认到账出库':'重新核价'}}</button>
   </view>

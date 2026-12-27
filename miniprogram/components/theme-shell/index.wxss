@@ -1,6 +1,16 @@
-/* 主题外壳只负责撑满并承接变量，不产生任何视觉。
+/* 主题外壳承接主题变量。离线提示放在内容之前，不覆盖导航与操作栏。
  * 具体配色由 styles/theme.wxss 里的 .theme-root / .theme-dark 提供。 */
 :host {
   display: block;
   min-height: 100%;
 }
+
+.offline-strip {
+  display: flex; align-items: center; gap: 16rpx; padding: 14rpx var(--gutter);
+  color: var(--c-orange); background: var(--c-orange-soft);
+}
+.offline-icon { width: 40rpx; height: 40rpx; flex: none; }
+.offline-info { flex: 1; min-width: 0; font-size: 24rpx; line-height: 1.45; }
+.offline-label { display: block; font-weight: 700; font-size: 27rpx; }
+.offline-action { flex: none; font-size: 26rpx; font-weight: 650; line-height: 76rpx; padding: 0 10rpx; }
+.offline-action:active { opacity: .68; }

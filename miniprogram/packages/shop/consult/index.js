@@ -1,6 +1,7 @@
 const { createPage } = require('../../../utils/page');
 const api = require('../../../api/index');
 const live = require('../../../utils/shop-live');
+const network = require('../../../utils/network');
 const channel = require('../../../utils/channel');
 const auth = require('../../../utils/auth');
 const { ROUTES } = require('../../../utils/router');
@@ -42,6 +43,7 @@ createPage({
   },
   onHide() { live.hide(this); this.revision++; },
   onUnload() { live.hide(this); this.identity++; this.revision++; },
+  onReconnect() { if (!this.locked()) return this.load(true); },
   onPullDownRefresh() {
     return (this.locked() ? Promise.resolve() : this.load()).finally(() => wx.stopPullDownRefresh());
   },
@@ -144,7 +146,7 @@ createPage({
   },
   top() { if (this.__visible) wx.pageScrollTo({ scrollTop: 0, duration: 0 }); },
   async onSubmit() {
-    if (!this.__visible || this.locked() || this.data.loading || this.data.problem) return;
+    if (this.data.offline || !this.__visible || this.locked() || this.data.loading || this.data.problem) return;
     const alerts = fields.errors(this.data);
     const field = Object.keys(alerts)[0];
     if (field) {
@@ -153,6 +155,7 @@ createPage({
     }
     const identity = this.identity;
     const { mode, sourceShareId, unit, changed, options } = this.data;
+    const epoch = network.epoch();
     live.stop(this);
     this.setData({ saving: true, error: '' });
     let row, actor;
@@ -164,12 +167,13 @@ createPage({
           content: unit.name + ' · ' + this.data.priceLabel + ' ¥' + money(unit.price) + '。' +
             (mode === 'order' ? (options?.lockMinutes ? '可保留 ' + options.lockMinutes + ' 分钟。' : '下单后短时保留。') +
               '由门店联系收款，当前不会扣款。' : '价格或渠道有变化。咨询和预约不会锁定设备或价格。'),
-          confirmText: '确认提交'
+          confirmText: '确认提交', onlineOnly:true
         });
         if (!result.confirmed || !this.__visible || this.identity !== identity) return;
       }
       await auth.ensureWechatSession();
       if (!this.__visible || this.identity !== identity || !this.__authOk) return;
+      if (network.changed(epoch)) throw Error('连接已变化，请先核对当前设备和预约时间');
       actor = auth.getCachedUser();
       row = receipt.begin(actor, mode);
       const record = await api.shop[mode](fields.body(this.data, row.requestKey), sourceShareId);
@@ -201,7 +205,7 @@ createPage({
     this.top();
   },
   async onCheck() {
-    if (this.data.saving || this.data.checking || !this.data.pending || !this.__visible) return;
+    if (this.data.offline || this.data.saving || this.data.checking || !this.data.pending || !this.__visible) return;
     const identity = this.identity;
     this.setData({ checking: true, error: '' });
     try {

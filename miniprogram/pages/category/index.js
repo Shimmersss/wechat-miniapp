@@ -26,6 +26,7 @@ createPage({
     this.setData({ categories: [], groups: [], models: 0, total: 0 });
     if (!this._shopHidden) this.load();
   },
+  onReconnect() { return this.load(); },
   onPullDownRefresh() { this.load().finally(() => wx.stopPullDownRefresh()); },
   async load() {
     live.stop(this);

@@ -75,6 +75,7 @@ createPage({
     this.readSaved();
     if (!this._shopHidden) return this.load(true);
   },
+  onReconnect() { return this.load(true, true); },
   onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
   onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.filterVisible && !this.data.error) this.load(false); },
   onSelectionUnavailable() { return this.load(true, true); },

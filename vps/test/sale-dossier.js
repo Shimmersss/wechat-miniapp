@@ -160,6 +160,7 @@ module.exports=async function(t,{app,call,owner,session,boss,sales,warehouse,cus
   });
   await require('./checkout')(t,{app,call,owner,session,boss,manager,sales,warehouse,post,record,add,receipt,fixturePhone});
   await require('./store-journey')(t,{app,call,owner,session,boss,add,fixturePhone});
+  await require('./network-flow')(t,{app,call,owner,session,boss,add,fixturePhone});
   await require('./service-progress')(t,{app,call,owner,session,boss,sales,post,add,record,sign,submit,fixturePhone});
   await require('./sale-dossier-page')(t,{app,call,finance,manager,sales,fixturePhone,record,sell,sign,submit,receipt,post});
 };

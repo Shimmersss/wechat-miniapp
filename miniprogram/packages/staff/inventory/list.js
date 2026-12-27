@@ -105,6 +105,7 @@ createPage({
     clearTimeout(this.typing);
     if (this.offModel) this.offModel();
   },
+  onReconnect() { if (!this.data.panel && !this.data.saving) return this.load(true, true); },
   onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
   onReachBottom() { if (!this.data.panel && this.data.hasMore && !this.data.loading && !this.data.error) this.load(false); },
 

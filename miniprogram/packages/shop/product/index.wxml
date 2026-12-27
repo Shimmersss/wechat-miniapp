@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
+<theme-shell network-text="联网后将重新核对机况和报价">
   <view wx:if="{{!unit && loading}}" class="container" aria-label="正在读取机况">
     <view class="loading-gallery"></view>
     <view class="loading-info"></view>
@@ -112,7 +112,7 @@
       <button class="quick" open-type="share"><image class="quick-icon" src="/assets/icons/ui-send.svg" /><text>转发</text></button>
       <block wx:if="{{unit.priceType === 'agent'}}">
         <button class="btn btn-soft" disabled="{{loading}}" bindtap="onConsult">咨询</button>
-        <button class="btn btn-primary" disabled="{{loading}}" bindtap="onOrder">立即下单</button>
+        <button class="btn btn-primary" disabled="{{offline || loading}}" bindtap="onOrder">{{offline?'等待联网':'立即下单'}}</button>
       </block>
       <block wx:else>
         <button class="btn btn-soft" disabled="{{loading}}" bindtap="onAppointment">预约到店</button>

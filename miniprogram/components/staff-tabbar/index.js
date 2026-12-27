@@ -1,6 +1,7 @@
 /** 员工导航。只展示本账号有权进入的页面，待办角标在本机核对记录变化时立即更新。 */
 const theme = require('../../utils/theme');
 const auth = require('../../utils/auth');
+const network = require('../../utils/network');
 const api = require('../../api/index');
 const events = require('../../utils/events');
 const todoState = require('../../utils/dashboard-todos');
@@ -19,6 +20,11 @@ Component({
       this.unsub = [
         theme.onChange(({ theme: name }) => this.setData({ dark: name === 'dark' })),
         events.on('auth:changed', () => this.syncUser()),
+        network.listen(offline => {
+          clearTimeout(this.todoTimer);
+          this.currentRequest = null;
+          if (!offline) this.scheduleTodos(450);
+        }),
         events.on('inbound:pending', id => this.updateBadge(id)),
         events.on('sales:pending', id => this.updateBadge(id)),
         events.on('work:pending', id => this.updateBadge(id)),
@@ -61,14 +67,14 @@ Component({
     },
     scheduleTodos(ms) {
       clearTimeout(this.todoTimer);
-      if (this.showing && !this.detached && this.data.active !== 'dashboard') {
+      if (!network.offline() && this.showing && !this.detached && this.data.active !== 'dashboard') {
         this.todoTimer = setTimeout(() => this.refreshTodos(), ms);
       }
     },
     async refreshTodos() {
       clearTimeout(this.todoTimer);
       const user = auth.getCachedUser();
-      if (!this.showing || this.detached || this.data.active === 'dashboard' || !can(user, PERM.DASHBOARD_VIEW)) return;
+      if (network.offline() || !this.showing || this.detached || this.data.active === 'dashboard' || !can(user, PERM.DASHBOARD_VIEW)) return;
       const current = this.currentRequest = {};
       this.updateBadge(user.id);
       try {

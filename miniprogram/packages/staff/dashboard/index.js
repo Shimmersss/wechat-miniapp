@@ -58,7 +58,7 @@ createPage({
   onHide() { clearTimeout(this.refreshTimer); },
   schedule() {
     clearTimeout(this.refreshTimer);
-    if (!this.__visible || !this.__authOk) return;
+    if (!this.__visible || !this.__authOk || this.data.offline) return;
     const untilMidnight = 86400000 - ((Date.now()+28800000)%86400000);
     this.refreshTimer = setTimeout(() => {
       if (!this.__visible || !this.__authOk) return;
@@ -99,6 +99,8 @@ createPage({
     this.$go(ROUTES.STAFF_GUIDE);
   },
 
+  onDisconnect() { clearTimeout(this.refreshTimer); },
+  onReconnect() { return this.load(true); },
   onPullDownRefresh() {
     this.load(true).finally(() => wx.stopPullDownRefresh());
   },

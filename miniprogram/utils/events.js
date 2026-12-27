@@ -15,7 +15,7 @@ function emit(name, payload, context) {
     try {
       fn(payload, context);
     } catch (e) {
-      console.error(`[events] ${name} handler error`, e);
+      console.error(`[events] ${name} handler error`);
     }
   });
 }
