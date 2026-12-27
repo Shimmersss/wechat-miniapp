@@ -34,7 +34,7 @@ const emptyFilter = { model: null, ageingOver: '', minPrice: '', maxPrice: '', n
 const pickTypes = {
   sell: { title: '手动出库', hint: '确认收款后扣减库存', submit: '去收银', limit: 100 },
   pos: { title: '添加到收银单', hint: '仅显示在库可售设备', submit: '加入收银单', limit: 100 },
-  pin: { title: '置顶设备', hint: '按勾选顺序追加到置顶列表', submit: '加入置顶', limit: PIN_LIMIT },
+  pin: { title: '置顶设备', hint: '按勾选顺序添加，发布后生效', submit: '加入编排', limit: PIN_LIMIT },
   repair: { title: '选择本店送修设备', hint: '仅可送修在库自有设备', submit: '送修此台', limit: 1 },
   loan: { title: '选择出借设备', hint: '仅可出借在库自有设备', submit: '加入出借单', limit: 50 },
   label: { title: '打印标签', hint: '每台一页，按勾选顺序排列', submit: '导出 PDF', limit: BATCH_LIMIT },

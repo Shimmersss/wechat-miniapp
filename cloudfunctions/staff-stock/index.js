@@ -7,7 +7,6 @@ const stocktake = require('./stocktake');
 const { view, canSee } = require('./view');
 const { resolveFiles, resolveThumbnails } = require('./files');
 const { normalizeLabelTemplate, normalizeLegacyLabelTemplate } = require('./shared/label-template');
-const { normalizeShopSort, normalizePins } = require('./shared/shop-sort');
 const publish = require('./publish');
 // 每个内层数组表示一组可替代权限；外层数组中的每组都必须满足。
 const readModels=[PERM.TEMPLATE_MANAGE,PERM.INBOUND,PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE,PERM.INVENTORY_VIEW];
@@ -24,6 +23,7 @@ function add(method,path,action,permissions) {
     if(action.startsWith('suppliers.')||['purchase.create','purchase.update','purchase.preview'].includes(action)||(action==='purchase.list'&&ctx.data.supplierId)) {
       if(!user.permissions.includes(PERM.SUPPLIER_VIEW)||!canSee(user,'supplier'))fail(403,'无权限查看供应商');
     }
+    if (action.startsWith('shopSort.')) return publish.run('sort',action.split('.')[1],ctx,user);
     if (action.startsWith('shopHome.')) return publish.run('home',action.split('.')[1],ctx,user);
     const {d,p}=prepare(action,ctx.data,ctx.params,user);
     if (stocktake.handles(action,d)) return stocktake.run(action,p,d,user,ctx.requestId);
@@ -68,14 +68,6 @@ function add(method,path,action,permissions) {
     if (action === 'units.labels.export') return rpc('api_stock_label_export', {
       p_ids: d.unitIds, p_user: user, p_request_id: ctx.requestId, p_reason: d.reason
     });
-    if (action.startsWith('shopSort.')) {
-      if (user.role !== 'boss') fail(403, '仅老板账号可以设置商城排序');
-      const op = action.split('.')[1];
-      const data = op === 'save'
-        ? { config: normalizeShopSort(d.config), version: Number.isSafeInteger(d.version) && d.version >= 0 ? d.version : fail(400, '排序设置版本无效') }
-        : op === 'pins' ? { unitIds: normalizePins(d.unitIds) } : null;
-      return rpc('api_shop_sort', { p_action: op, p_data: data, p_user: user, p_request_id: ctx.requestId });
-    }
     if (action === 'labelTemplate.get' || action === 'labelTemplate.save') {
       const save = action === 'labelTemplate.save';
       if (save && user.role !== 'boss') fail(403, '仅老板账号可以修改标签样式');
@@ -229,6 +221,11 @@ add('PUT','/label-template','labelTemplate.save',[PERM.LABEL_PRINT]);
 add('GET','/shop-sort','shopSort.get',[PERM.SHARE]);
 add('PUT','/shop-sort','shopSort.save',[PERM.SHARE]);
 add('PUT','/shop-sort/pins','shopSort.pins',[PERM.SHARE]);
+add('POST','/shop-sort/selection','shopSort.selection',[PERM.SHARE,PERM.INVENTORY_VIEW]);
+add('POST','/shop-sort/preview','shopSort.preview',[PERM.SHARE]);
+add('POST','/shop-sort/reconcile','shopSort.reconcile',[PERM.SHARE]);
+add('GET','/shop-sort/history','shopSort.history',[PERM.SHARE]);
+add('GET','/shop-sort/history/:version','shopSort.revision',[PERM.SHARE]);
 add('GET','/shop-home','shopHome.get',[PERM.SHARE]);
 add('PUT','/shop-home','shopHome.save',[PERM.SHARE]);
 add('POST','/shop-home/preview','shopHome.preview',[PERM.SHARE]);

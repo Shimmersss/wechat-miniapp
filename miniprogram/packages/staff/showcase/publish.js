@@ -235,12 +235,12 @@ function publishing({section,title,read,history,revision,preview,write}) {
       return this.refresh(true);
     },
     onPreview() {
-      if (!this.data.dirty || this.data.stale) return;
+      if ((!this.data.dirty && !this.canPreviewLive) || this.data.stale) return;
       return this.guard(async rev=>{
         const payload={...this.payload(this.state),version:this.storedVersion};
         const plan=await preview(payload);
         if (!this.valid(rev)) return;
-        this.proposal={...payload,reviewVersion:plan.reviewVersion};
+        this.proposal=this.data.dirty?{...payload,reviewVersion:plan.reviewVersion}:null;
         this.setData({screen:'review',review:this.previewState(plan),notice:''});
         top();
       });
@@ -255,7 +255,7 @@ function publishing({section,title,read,history,revision,preview,write}) {
       top();
     },
     onPublish() {
-      if (!this.proposal || !this.data.review || this.data.stale) return;
+      if (!this.data.dirty || !this.proposal || !this.data.review || this.data.stale) return;
       return this.guard(async rev=>{
         const {confirmed}=await confirmSensitive({title:'发布'+title,content:this.data.review.prompt,confirmText:'确认发布'});
         if (!confirmed || !this.valid(rev) || !this.proposal) return;

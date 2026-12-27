@@ -12,11 +12,11 @@ const DEFAULT_SHOP_SORT = {
 };
 
 const RULE_META = {
-  pinned: { label: '手动置顶', hint: '置顶设备按下方列表的先后排在最前' },
+  pinned: { label: '手动置顶', hint: '按置顶列表的顺序展示' },
   newest: { label: '上架时间', dirs: [{ value: 'desc', label: '新上架在前' }, { value: 'asc', label: '库龄长在前' }] },
-  brand: { label: '品牌顺序', hint: '按下方品牌先后排列，未列出的品牌排在后面' },
+  brand: { label: '品牌顺序', hint: '未指定的品牌排在指定品牌之后' },
   views: { label: '浏览热度', hint: '近期商品页被看得多的排前面' },
-  price: { label: '价格', dirs: [{ value: 'asc', label: '低价在前' }, { value: 'desc', label: '高价在前' }] }
+  price: { label: '渠道价格', dirs: [{ value: 'asc', label: '低价在前' }, { value: 'desc', label: '高价在前' }] }
 };
 
 const VIEW_DAY_OPTIONS = [3, 7, 14, 30];

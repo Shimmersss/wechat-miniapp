@@ -99,4 +99,5 @@ module.exports=async function storefront(t,ctx) {
     assert.ok(!JSON.stringify(raw.rows).includes('imageUrl'));
   });
   await require('./home-page')(t,{app,call,boss,second,sales,customer,get,commit,previewed});
+  await require('./shop-ranking')(t,{app,owner,session,call,boss,second,sales,customer});
 };

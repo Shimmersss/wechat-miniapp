@@ -12,5 +12,6 @@ function receipt(section,title,reconcile) {
   });
 }
 module.exports={
+  sort:receipt('sort','发布商城排序',data=>api.inventory.checkShopSort(data)),
   home:receipt('home','发布首页海报',data=>api.inventory.checkShopHome(data))
 };

@@ -41,12 +41,20 @@ module.exports = {
   labelTemplate: () => http.get('/label-template', { layout: 2 }),
   /** 保存标签样式（仅老板） { config, version } → { config, version } */
   saveLabelTemplate: (data) => http.put('/label-template', data, { loading: true }),
-  /** 商城综合排序设置（仅老板） → { config, version, brands: [{ value, label }], pins: [{ unitId, name, storage, color, status, imeiMasked }] } */
+  /** 当前排序 → { config, version, updatedAt, brands, unitIds, pins }，置顶按勾选顺序 */
   shopSort: () => http.get('/shop-sort'),
-  /** 保存排序规则 { config: { rules, brandOrder, viewDays }, version } → { config, version } */
-  saveShopSort: (data) => http.put('/shop-sort', data),
-  /** 替换置顶设备列表（按先后，最多 20 台） { unitIds } → { pinned } */
-  saveShopPins: (unitIds) => http.put('/shop-sort/pins', { unitIds }),
+  /** 置顶草稿设备编号 → { pins }，只读取当前可见渠道、状态、脱敏串码和图片 */
+  shopPinSelection: (unitIds) => http.post('/shop-sort/selection',{unitIds},{showError:false}),
+  /** { config, unitIds, version } → { reviewVersion, channels, pins, now }，返回各渠道线上与试排的前十台 */
+  previewShopSort: (data) => http.post('/shop-sort/preview',data,{showError:false}),
+  /** 发布 { config, unitIds, version, reviewVersion, confirmed, requestKey } → { operation, version } */
+  saveShopSort: (data) => http.put('/shop-sort',data,{showError:false}),
+  /** { requestKey, operation:'sort' } → 核对排序发布回执或封存未写入的编号 */
+  checkShopSort: (data) => http.post('/shop-sort/reconcile',data,{showError:false}),
+  /** { page, pageSize } → 当前排序发布记录分页 */
+  shopSortHistory: (params) => http.get('/shop-sort/history',params),
+  /** 历史版本号 → 规则与按当前库存更新过的置顶列表 */
+  shopSortVersion: (version) => http.get(`/shop-sort/history/${version}`),
   /** 首页海报（仅老板） → { config: { blocks }, version, updatedAt, now }，图片地址临时签发 */
   shopHome: () => http.get('/shop-home'),
   /** 发布海报 { config, version, reviewVersion, confirmed, requestKey } → { operation, version }，图片仅提交 fileId */

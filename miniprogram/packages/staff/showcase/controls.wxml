@@ -98,7 +98,7 @@
   </view>
   <view class="footer-bar pub-foot" wx:else>
     <button class="btn btn-soft" disabled="{{busy}}" bindtap="onBack">返回编辑</button>
-    <button wx:if="{{screen==='review'}}" class="btn btn-primary" disabled="{{busy || stale || imageError}}" bindtap="onPublish">{{saving?'发布中':'确认发布'}}</button>
+    <button wx:if="{{screen==='review' && dirty}}" class="btn btn-primary" disabled="{{busy || stale || imageError}}" bindtap="onPublish">{{saving?'发布中':'确认发布'}}</button>
     <button wx:if="{{screen==='conflict'}}" class="btn btn-primary" disabled="{{unresolved || busy}}" bindtap="onCombine">合并选择</button>
   </view>
 </template>

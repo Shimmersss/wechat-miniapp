@@ -14,6 +14,7 @@ function normalizeShopSort(input) {
   const cleanRules = rules.map((rule) => {
     if (!rule || typeof rule !== 'object' || !keys.includes(rule.key) || seen.has(rule.key)) fail(400, '排序规则无效');
     seen.add(rule.key);
+    if (Array.isArray(rule) || Object.keys(rule).some(k => !['key','enabled','dir'].includes(k))) fail(400, '排序规则字段无效');
     if (typeof rule.enabled !== 'boolean') fail(400, '排序规则开关无效');
     const dirs = RULE_DIRS[rule.key];
     if (dirs && !dirs.includes(rule.dir)) fail(400, '排序方向无效');
@@ -21,17 +22,17 @@ function normalizeShopSort(input) {
     return dirs ? { key: rule.key, enabled: rule.enabled, dir: rule.dir } : { key: rule.key, enabled: rule.enabled };
   });
   if (!Array.isArray(brandOrder) || brandOrder.length > 30
-    || brandOrder.some(v => typeof v !== 'string' || !v.trim() || v.length > 60)
-    || new Set(brandOrder).size !== brandOrder.length) fail(400, '品牌顺序无效（最多 30 个，不能重复）');
+    || brandOrder.some(v => typeof v !== 'string' || !v.trim() || v.length > 60 || /[\u0000-\u001f\u007f]/.test(v))
+    || new Set(brandOrder.map(v=>v.trim())).size !== brandOrder.length) fail(400, '品牌顺序无效（最多 30 个，不能重复）');
   if (!Number.isSafeInteger(viewDays) || viewDays < 1 || viewDays > 90) fail(400, '热度统计天数需为 1～90');
   return { rules: cleanRules, brandOrder: brandOrder.map(v => v.trim()), viewDays };
 }
 
 function normalizePins(unitIds) {
   if (!Array.isArray(unitIds) || unitIds.length > 20) fail(400, '置顶设备最多 20 台');
-  if (unitIds.some(id => typeof id !== 'string' || !UUID.test(id)) || new Set(unitIds).size !== unitIds.length)
+  if (unitIds.some(id => typeof id !== 'string' || !UUID.test(id)) || new Set(unitIds.map(id=>id.toLowerCase())).size !== unitIds.length)
     fail(400, '置顶设备无效或重复');
-  return unitIds;
+  return unitIds.map(id=>id.toLowerCase());
 }
 
 module.exports = { normalizeShopSort, normalizePins };
