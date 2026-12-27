@@ -7,7 +7,7 @@ function scan({ onlyFromCamera = true, scanType = ['barCode', 'qrCode'] } = {}) 
     wx.scanCode({
       onlyFromCamera,
       scanType,
-      success: (res) => resolve((res.result || '').trim()),
+      success: (res) => resolve(typeof res?.result === 'string' ? res.result.trim() : ''),
       fail: reject
     });
   });

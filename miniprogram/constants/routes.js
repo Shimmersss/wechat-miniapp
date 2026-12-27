@@ -73,5 +73,6 @@ module.exports = {
   AUDIT: '/packages/staff/audit/index',
   AUDIT_DETAIL: '/packages/staff/audit/detail',
   STAFF_GUIDE: '/packages/staff/guide/index',
+  STAFF_LOOKUP: '/packages/staff/lookup/index',
   STAFF_PROFILE: '/packages/staff/profile/index'
 };

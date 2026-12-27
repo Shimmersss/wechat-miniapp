@@ -5,6 +5,7 @@
 const { PERM } = require('../../../constants/roles');
 const ROUTES = require('../../../constants/routes');
 const { can, isStaff } = require('../../../utils/permission');
+const lookup = require('../lookup/rules');
 
 /** 顺序即默认优先级；图标文件为 tools/<key>.svg */
 const TOOLS = [
@@ -29,7 +30,8 @@ const TOOLS = [
   { key: 'agentSettle', text: '代理收益', url: ROUTES.AGENT_SETTLEMENT, perm: [PERM.AGENT_SETTLE, PERM.AGENT_REVIEW] },
   { key: 'staff', text: '员工权限', url: ROUTES.STAFF, perm: PERM.STAFF_MANAGE },
   { key: 'parcels', text: '批量签收', url: ROUTES.PURCHASE_PARCELS, perm: [PERM.PURCHASE_MANAGE, PERM.ACCEPTANCE] },
-  { key: 'audit', text: '操作日志', url: ROUTES.AUDIT, perm: PERM.AUDIT_VIEW }
+  { key: 'audit', text: '操作日志', url: ROUTES.AUDIT, perm: PERM.AUDIT_VIEW },
+  { key: 'lookup', text: '快捷查单', url: ROUTES.STAFF_LOOKUP, perm: lookup.permission }
 ];
 
 /** 待办归属的工具：角标显示对应待办之和；库龄预警是提醒不是待办，不计入 */
@@ -125,14 +127,14 @@ function workFocus(user, allow) {
 }
 
 const GROUPS = [
-  ['销售与服务', ['scan','sales','consult','share']],
+  ['销售与服务', ['lookup','scan','sales','consult','share']],
   ['库存与采购', ['inventory','inbound','purchase','parcels','stocktake','levels','labels','suppliers','template']],
   ['维修与借还', ['repair','loans']],
   ['代理合作', ['agentOrders','agentReview','agentSettle']],
   ['门店管理', ['shopHome','shopSort','staff','audit']]
 ];
 const MATCH = {
-  scan:'开单 挂单 收款', sales:'销售单 退款 退货 小票 顾客联 成交 明细',
+  lookup:'扫码 查找 单号 尾号 记录', scan:'开单 挂单 收款', sales:'销售单 退款 退货 小票 顾客联 成交 明细',
   purchase:'到货 运单 物流 快递 签收 收货', inventory:'设备 查询 复检 改价 串码 imei sn 已售',
   parcels:'包裹 到货 快递 运单 扫码 收货', stocktake:'盘盈 差异 盘亏', levels:'缺货 断货 低库存 预警 最低', inbound:'批量 扫码 入仓',
   consult:'咨询 预约 到店 联系', repair:'维修工单 检修 结单', loans:'出借 归还 逾期',

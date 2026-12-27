@@ -48,6 +48,8 @@ function retrieve(view, refresh, retry = true) {
 }
 
 module.exports = {
+  /** {mode:exact|tail|ticket|label,value,kind?,page?,pageSize?} → {list,total,counts,page,pageSize}，仅返回可打开的单据摘要。 */
+  lookup: data => http.post('/staff/dashboard/lookup',data,{ showError:false }),
   /** {refresh?} → { day, asOf, sales?, inventory?, visits?, counts }。按岗位返回本日可见数据。 */
   overview: ({ refresh = false } = {}) => retrieve('work',refresh),
   /** 底栏只取当前账号有权处理的待办数量，复用 15 秒内的经营快照。 */

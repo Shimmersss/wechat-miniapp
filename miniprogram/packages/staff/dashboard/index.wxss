@@ -5,10 +5,19 @@
 .identity-left { min-width: 0; gap: 18rpx; }
 .store-icon { width: 76rpx; height: 76rpx; flex: none; }
 .identity-label { min-width: 0; }
-.identity-name, .identity-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.identity-sub { display: flex; min-width: 0; align-items: baseline; }
+.identity-role { flex: none; white-space: pre; }
+.identity-name, .identity-user { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .identity-name { font-size: 35rpx; font-weight: 780; line-height: 1.35; }
 .identity-sub, .identity-date { font-size: 24rpx; color: var(--c-muted); }
 .identity-date { flex: none; }
+.quick-access { flex: none; background: var(--c-surface); border-radius: var(--radius-pill); box-shadow: var(--e1); overflow: hidden; }
+.lookup-link { height: 78rpx; padding: 0 26rpx; gap: 10rpx; font-weight: 650; font-size: 27rpx; }
+.lookup-link image { width: 33rpx; height: 33rpx; }
+.quick-divider { width: 2rpx; height: 34rpx; background: var(--c-line); }
+.quick-scan { display: flex; align-items: center; justify-content: center; height: 78rpx; width: 87rpx; }
+.quick-scan image { width: 40rpx; height: 40rpx; }
+.quick-scan:active, .lookup-link:active { background: var(--c-well); }
 .hero { position: relative; overflow: hidden; padding: 14rpx 32rpx 28rpx; margin-bottom: var(--gap); border-radius: var(--radius-lg); background: var(--hero-bg); color: var(--hero-ink); box-shadow: var(--e2); }
 .hero-deco { position: absolute; right: -28rpx; top: -42rpx; width: 320rpx; height: 238rpx; opacity: .62; pointer-events: none; }
 .hero-head { min-height: 78rpx; position: relative; justify-content: space-between; }

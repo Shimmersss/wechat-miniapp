@@ -107,7 +107,7 @@ module.exports = async function guidePage(t, {app,boss,session,sales,warehouse,o
     const {PERM} = d.load('constants/roles');
     const catalog = d.load('packages/staff/guide/catalog');
     const custom = {...d.page.data.user,visibleFields:[],permissions:[PERM.PURCHASE_MANAGE,PERM.SUPPLIER_VIEW,PERM.STOCKTAKE,PERM.LABEL_PRINT]};
-    assert.deepEqual(Array.from(tools.forUser(custom),t=>t.key).sort(),['parcels','purchase']);
+    assert.deepEqual(Array.from(tools.forUser(custom),t=>t.key).sort(),['lookup','parcels','purchase']);
     assert.ok(catalog.available(custom).every(t=>!['order','label','supplier','count','inspect','agenda'].includes(t.id)));
     custom.visibleFields=['supplier'];
     assert.ok(catalog.available(custom).some(t=>t.id==='order'));

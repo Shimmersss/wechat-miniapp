@@ -12,11 +12,12 @@ const journal = require('./receipts');
 createPage({
   requireStaff:true,permission:[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE],...journal.methods,...handling.methods,...parcelMethods,
   data:{ ...journal.state,...handling.state,id:'',detail:null,loading:false,saving:false,uploading:false,
-    tab:'lines',error:'',issue:'',stale:false,action:'',sheet:'',expanded:false,pending:null,
+    tab:'lines',shipmentId:'',error:'',issue:'',stale:false,action:'',sheet:'',expanded:false,pending:null,
     parcel:null,carriers:CARRIERS,receiving:null,photo:null,note:'',canEdit:false,canRemove:false },
   onLoad(query) {
     const tab=['lines','shipments','journal'].includes(query.tab)?query.tab:'lines';
-    this.setData({...access(this.data.user),id:query.id||'',tab,kind:query.kind==='todo'?'todo':'all'});
+    const shipmentId=tab==='shipments' && validId(query.shipmentId) ? query.shipmentId : '';
+    this.setData({...access(this.data.user),id:query.id||'',tab,shipmentId,kind:query.kind==='todo'?'todo':'all'});
   },
   onShow() {
     this.readPending();
@@ -74,6 +75,15 @@ createPage({
       if (rev!==this.rev || !this.__authOk) return;
       const canEdit=this.data.canCreate && detail.status==='pending_ship' && detail.supplierId && detail.freight!==undefined;
       const action=this.actionFor(this.data.tab,detail,canEdit);
+      const match=this.data.shipmentId;
+      if (match) {
+        const hit=detail.shipments.find(x=>x.id===match);
+        if (hit) detail.shipments=[hit,...detail.shipments.filter(x=>x!==hit)];
+        else {
+          this.setData({shipmentId:''});
+          this.$toast('原运单已变化，请重新核对');
+        }
+      }
       this.setData({detail,canEdit:!!canEdit,canRemove:!!detail.canVoid && this.data.boss,action,counts:null});
       if (this.data.tab==='journal') await this.loadHistory();
     } catch(error) {

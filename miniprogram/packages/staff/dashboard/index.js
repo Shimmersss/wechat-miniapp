@@ -25,7 +25,7 @@ createPage({
   requireStaff: true,
   permission: PERM.DASHBOARD_VIEW,
   data: {
-    roleLabel: '', greeting: '', dateText: '', displayName: '',
+    canLookup:false, roleLabel: '', greeting: '', dateText: '', displayName: '',
     focus: null, stats: null, agenda: [], todos: [], urgent: [], todoKinds: 0, badges: {}, loading: false, error: '',
     amountSize: '', updatedAt: '', taskCount: 0, stockFocus: false, canViewSales: false, canViewInventory: false,
     pinned: [], more: [], moreOpen: false, groups: [], toolWord: '', dark: false, expanded: false, shownTodos: [],
@@ -39,6 +39,7 @@ createPage({
     this.tools = tools.forUser(user);
     this.storageKey = `${config.storageKeys.workbenchTools}:${user.id}`;
     this.setData({
+      canLookup:this.tools.some(t=>t.key==='lookup'),
       roleLabel: ROLE_LABELS[user.role],
       focus: tools.workFocus(user, perm => can(user,perm)),
       displayName: user.name || user.nickname || ROLE_LABELS[user.role],
@@ -50,6 +51,7 @@ createPage({
   },
 
   onShow() {
+    this.openingLookup = false;
     this.setData({ dark:theme.get() === 'dark' });
     return this.load(this.day !== today());
   },
@@ -68,6 +70,14 @@ createPage({
   onHeroTap() { return this.data.stockFocus ? this.onAvailable() : this.onReport(); },
   onInventoryStatus(e) {
     if (this.data.canViewInventory) this.$go(ROUTES.INVENTORY, { status: e.currentTarget.dataset.status });
+  },
+  onLookup(e) {
+    if (!this.data.canLookup || this.openingLookup) return;
+    this.openingLookup = true;
+    this.$go(ROUTES.STAFF_LOOKUP,e.currentTarget.dataset.scan==='1'?{scan:'1'}:undefined,()=>{
+      this.openingLookup = false;
+      if (this.__authOk && this.__visible) this.$toast('未能打开，请重试');
+    });
   },
   onReport() { this.$go(ROUTES.STATS); },
   onVisits() { this.$go(ROUTES.STATS,{section:'visits', range:'day'}); },

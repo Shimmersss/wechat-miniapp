@@ -79,6 +79,7 @@
         "audit/detail",
         "profile/index",
         "guide/index",
+        "lookup/index",
         "inventory/stocktake",
         "inventory/stocktake-run",
         "inventory/stocktake-result",

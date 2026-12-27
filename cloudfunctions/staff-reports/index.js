@@ -19,6 +19,7 @@ const definitions = [
     "agent-earnings",
   ].map((a) => ["GET", "/stats/" + a, a]),
   ["GET", "/staff/dashboard", "dashboard"],
+  ["POST", "/staff/dashboard/lookup", "lookup"],
   ["GET", "/audit-logs/filters", "audit.filters"],
   ["GET", "/audit-logs", "audit.list"],
   ["GET", "/audit-logs/:id", "audit.detail"],
@@ -34,6 +35,8 @@ exports.main = require("./shared/startup-timing")(
       async (ctx) => {
         const u = await requireUser(ctx);
         if (!u.staffNo) fail(403, "仅员工可操作");
+        // 查询沿用各原单的权限与可见范围。单独授权的岗位也可从员工中心使用。
+        if (a === "lookup") return require("./lookup")(ctx.data, u);
         const has = (...ps) => ps.some((p) => u.permissions.includes(p));
         if (
           a.startsWith("audit.")

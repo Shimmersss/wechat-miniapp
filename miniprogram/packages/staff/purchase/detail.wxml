@@ -84,7 +84,8 @@
         </block>
         <block wx:elif="{{tab==='shipments'}}">
           <view class="row shipping-caption" wx:if="{{detail.shipments.length}}"><text>已签收 {{detail.signedCount}} 件</text><text>还有 {{detail.shipments.length-detail.signedCount}} 件在途</text></view>
-          <view wx:for="{{detail.shipments}}" wx:key="id" class="po-panel parcel-card">
+          <view wx:for="{{detail.shipments}}" wx:key="id" class="po-panel parcel-card {{item.id===shipmentId?'found-parcel':''}}">
+            <view wx:if="{{item.id===shipmentId}}" class="found-caption">查单匹配的包裹</view>
             <view class="row">
               <view class="row-start pair"><image class="ico" src="/assets/icons/ui-box{{dark?'-light':''}}.svg"/><text class="h3">{{item.label}}</text></view>
               <status-pill text="{{item.signed?'已签收':'在途'}}" tone="{{item.signed?'green':'blue'}}"/>

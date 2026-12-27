@@ -7,10 +7,19 @@
       <image class="store-icon" src="/assets/icons/store-mark.svg" />
       <view class="identity-label">
         <view class="identity-name">{{brand.name}}</view>
-        <view class="identity-sub">{{displayName}}{{displayName === roleLabel ? '' : ' · ' + roleLabel}}</view>
+        <view class="identity-sub"><text class="identity-user">{{displayName}}</text><text wx:if="{{displayName !== roleLabel}}" class="identity-role"> · {{roleLabel}}</text></view>
       </view>
     </view>
-    <view class="identity-date">{{dateText}}</view>
+    <view wx:if="{{canLookup}}" class="quick-access row-start">
+      <view class="lookup-link row-start" bindtap="onLookup" aria-role="button" aria-label="快捷查单">
+        <image src="/assets/icons/ui-search{{dark?'-light':'-ink'}}.svg" />查单
+      </view>
+      <view class="quick-divider"></view>
+      <view class="quick-scan" bindtap="onLookup" data-scan="1" aria-role="button" aria-label="扫码查单">
+        <image src="/assets/icons/ui-scan{{dark?'-light':'-ink'}}.svg" />
+      </view>
+    </view>
+    <view wx:else class="identity-date">{{dateText}}</view>
   </view>
 
   <block wx:if="{{!editing}}">
@@ -132,7 +141,7 @@
     </section-card>
 
     <view wx:if="{{stats}}" class="refresh-line" role="button" bindtap="onRefresh">
-      {{loading ? '正在更新' : '更新于 ' + updatedAt + ' · 刷新'}}
+      {{loading ? '正在更新' : dateText + '　更新于 ' + updatedAt + ' · 刷新'}}
     </view>
   </block>
 

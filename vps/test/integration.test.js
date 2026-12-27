@@ -1236,4 +1236,5 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   await require("./label-flow")(t,{app,call,owner,session,boss,sales,customer,warehouse});
   await require("./sale-dossier")(t,{app,call,owner,session,boss,sales,customer,warehouse,upload,fixturePhone});
   await require("./workspace-flow")(t,{app,call,owner,session,boss,sales,warehouse,customer,today});
+  await require("./staff-lookup")(t,{app,call,owner,session,boss,sales,warehouse,customer,today,fixturePhone});
 });
