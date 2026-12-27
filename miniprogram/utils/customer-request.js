@@ -4,6 +4,7 @@ const { storeTime } = require('./format');
 const { shortNo, expiryDelay } = require('./agent-order');
 const theme = require('./theme');
 const sources = { natural: '自然访问', customer: '顾客分享', peer: '同行分享', agent: '代理分享' };
+const saleLabels = { sold: '已成交', adjusted: '已退差价', partial_return: '部分退货', returned: '已退货' };
 const actions = { contacted: '标记已联系', confirmed: '确认预约', completed: '标记已到店', closed: '结束跟进', cancelled: '取消记录' };
 const roles = internal => internal ? { requireStaff: true, permission: PERM.CONSULT_MANAGE } : {};
 
@@ -18,15 +19,19 @@ function display(row, internal) {
   const icon = booked ? 'calendar' : order ? 'record' : 'chat';
   const specs = row.unit ? [row.unit.storage, row.unit.ram && '运行内存 ' + row.unit.ram, row.unit.color].filter(Boolean).join(' · ') : '';
   const slot = slotText(row.timeSlot);
-  const status = row.saleRecorded || order?.status === 'sold' ? 'sold' : row.status;
-  const label = status === 'sold' ? '已成交' : status === 'new' && booked ? '待确认预约'
+  const progress = row.saleProgress;
+  const sold = row.saleRecorded || order?.status === 'sold';
+  const status = sold ? progress?.state || 'sold' : row.status;
+  const label = sold ? saleLabels[status] || saleLabels.sold : status === 'new' && booked ? '待确认预约'
     : status === 'new' && !internal ? '等待门店联系' : LABELS[status] || '请查看进度';
-  const tone = ['closed', 'cancelled'].includes(status) ? 'gray' : status === 'new' ? 'orange'
-    : status === 'contacted' ? 'blue' : 'green';
+  const tone = ['closed', 'cancelled', 'returned'].includes(status) ? 'gray' : status === 'new' ? 'orange'
+    : ['contacted', 'adjusted', 'partial_return'].includes(status) ? 'blue' : 'green';
   const lockText = order?.status === 'locked' ? storeTime(order.lockExpiresAt, 'MM-DD HH:mm') : '';
   const hint = order?.status === 'released' && !['cancelled', 'closed'].includes(status) ? '保留已结束，请联系门店核实库存' : '';
   return {
-    ...row, slot, label, tone, title, icon, specs, lockText, hint, shortNo: shortNo(row.id),
+    ...row, slot, label, tone, title, icon, specs, lockText, hint,
+    lastSale: progress?.latestAt ? (progress.state === 'sold' ? '成交登记' : '退款登记') + ' · ' + storeTime(progress.latestAt) : '',
+    shortNo: shortNo(row.id),
     kindLabel: KIND_LABELS[row.kind], sourceLabel: sources[row.source] || '',
     createdLabel: storeTime(row.createdAt), priceLabel: order ? '代理分享价' : '提交时价格',
     amount: order?.sharePrice ?? row.unit?.price ?? null

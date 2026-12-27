@@ -40,7 +40,7 @@
         </view>
       </view>
       <view wx:if="{{detail.unit}}" class="row gap-sm snapshot">
-        <text class="small muted">{{detail.priceLabel}}{{detail.kind === 'order' ? '' : ' · 不锁价'}}</text>
+        <text class="small muted">{{detail.priceLabel}}{{detail.saleRecorded ? ' · 成交以小票为准' : detail.kind === 'order' ? '' : ' · 不锁价'}}</text>
         <price-tag size="sm" value="{{detail.amount}}" privacy="{{internal && privacy}}" />
       </view>
       <view wx:if="{{detail.content}}" class="request-text user-copy">{{detail.content}}</view>

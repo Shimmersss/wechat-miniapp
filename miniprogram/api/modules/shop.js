@@ -45,9 +45,9 @@ module.exports = {
   order: (data, shareId) => submit('/shop/orders', data, shareId),
   /** 只核对本人提交编号，已提交返回 {state:'committed',id,kind}，未收到的编号封存后返回 closed */
   reconcileContact: requestKey => http.post('/shop/requests/reconcile', { requestKey }, { showError: false, requireSession: true }),
-  /** {kind?,status?,keyword?,focus?,date?,view?:'cards',page?,pageSize?} → 本人分页，卡片含范围汇总 */
+  /** {kind?,status?,keyword?,focus?,date?,view?:'cards',page?,pageSize?} → 本人分页，卡片含范围汇总。sold、refund 只查本人意向范围的成交、退款 */
   requests: params => http.get('/shop/requests', params, { requireSession: true, showError: false }),
-  /** id → 本人记录和公开时间线，其他账号 404 */
+  /** id → 本人记录、公开时间线和关联成交、退款进度，其他账号 404 */
   request: id => http.get(`/shop/requests/${id}`, undefined, { requireSession: true, showError: false }),
   /** {requestKey,version,reason} → {id,status,version}。结果未知时原样重试 */
   cancelRequest: (id, data) => http.patch(`/shop/requests/${id}/cancel`, data, { showError: false })

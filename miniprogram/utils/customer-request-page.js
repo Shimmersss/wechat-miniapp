@@ -8,7 +8,8 @@ const filters = [
   { value: '', label: '全部' }, { value: 'consult', label: '咨询' },
   { value: 'appointment', label: '预约' }, { value: 'order', label: '下单' }
 ];
-const states = [{ value: '', label: '全部状态' }, ...Object.keys(LABELS).map(value => ({ value, label: LABELS[value] }))];
+const states = [{ value: '', label: '全部状态' }, ...Object.keys(LABELS).map(value => ({ value, label: LABELS[value] })),
+  { value: 'sold', label: '有成交' }, { value: 'refund', label: '有退款' }];
 const scope = internal => [
   internal ? { value: 'new', label: '待跟进' } : { value: 'active', label: '进行中' },
   { value: 'today', label: '今日到店' }, { value: 'locked', label: '设备保留中' }

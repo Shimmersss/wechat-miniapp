@@ -150,6 +150,7 @@ function prepare(action, input, params = {}, headers = {}) {
         "contacted",
         "confirmed",
         "completed",
+        ...(d.view === "cards" ? ["sold", "refund"] : []),
         "closed",
         "cancelled",
       ].includes(d.status)

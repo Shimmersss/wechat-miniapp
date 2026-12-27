@@ -3,9 +3,9 @@ const { http } = require('../../utils/request');
 const options = { showError: false };
 
 module.exports = {
-  /** {kind?,status?,keyword?,focus?,date?,view?:'cards',page?,pageSize?} → 授权记录分页，卡片含范围汇总 */
+  /** {kind?,status?,keyword?,focus?,date?,view?:'cards',page?,pageSize?} → 授权记录分页，卡片含范围汇总。sold 按关联成交、refund 按关联退款时间查找 */
   list: params => http.get('/customer-requests', params, options),
-  /** id → 联系方式、内部跟进时间线、可执行状态、是否可开单及到店选机资格 */
+  /** id → 联系方式、内部跟进时间线、可执行状态、到店选机资格、关联成交和退款登记进度 */
   detail: id => http.get(`/customer-requests/${id}`, { view: 'work' }, options),
   /** {page,pageSize} → 员工专用跟进备注分页，不进入顾客时间线 */
   notes: (id, params) => http.get(`/customer-requests/${id}/notes`, params, options),

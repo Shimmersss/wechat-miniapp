@@ -12,7 +12,7 @@
 .slot { font-weight: 650; font-size: 29rpx; margin-top: 4rpx; word-break: break-all; }
 .product-line { gap: 20rpx; }
 .user-copy { word-break: break-all; white-space: pre-wrap; }
-.snapshot { margin: 22rpx 0 16rpx; }
+.snapshot { margin: 22rpx 0 16rpx; flex-wrap: wrap; overflow-wrap: anywhere; }
 .request-text {
   background: var(--c-well); color: var(--c-ink-2); font-size: 28rpx; line-height: 1.6;
   padding: 18rpx 22rpx; border-radius: var(--radius-sm); margin: 0 0 18rpx;

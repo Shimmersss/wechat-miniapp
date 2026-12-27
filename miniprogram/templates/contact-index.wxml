@@ -66,7 +66,8 @@
       </view>
       <image class="chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
     </view>
-    <view wx:if="{{item.date}}" class="event-time">{{item.date === today ? '今天' : item.date}} · {{item.slot}}</view>
+    <view wx:if="{{item.lastSale}}" class="event-time {{item.saleProgress.state === 'sold' ? '' : 'reserved'}}">{{item.lastSale}}</view>
+    <view wx:elif="{{item.date}}" class="event-time">{{item.date === today ? '今天' : item.date}} · {{item.slot}}</view>
     <view wx:elif="{{item.lockText}}" class="event-time reserved">设备保留至 {{item.lockText}}</view>
     <view wx:elif="{{item.hint}}" class="event-time ended">{{item.hint}}</view>
     <view class="row gap-sm entry-end">

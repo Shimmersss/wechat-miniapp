@@ -45,5 +45,5 @@
 .entry-main { gap: 20rpx; margin: 20rpx 0; }
 .chevron { width: 32rpx; height: 32rpx; }
 .excerpt { color: var(--c-ink-2); margin-top: 6rpx; }
-.entry-end { font-size: 24rpx; color: var(--c-muted); padding: 17rpx 0; margin-top: 20rpx; border-top: 1rpx solid var(--c-line); }
+.entry-end { flex-wrap: wrap; font-size: 24rpx; color: var(--c-muted); padding: 17rpx 0; margin-top: 20rpx; border-top: 1rpx solid var(--c-line); }
 @media (max-height: 440px) { .service-tools { position: static; } }

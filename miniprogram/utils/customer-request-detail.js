@@ -15,7 +15,15 @@ const reset = {
 };
 
 function description(detail, internal) {
-  if (detail.saleRecorded) return internal ? '已经关联销售单，不能再次开单。' : '这笔记录已成交。';
+  if (detail.saleRecorded) {
+    const progress = detail.saleProgress;
+    if (progress && progress.state !== 'sold') {
+      const scope = detail.unit ? '仅显示这台设备的售后进度。' : '这里显示本次到店订单的售后进度。';
+      if (internal) return scope + (detail.salesOrderId ? '可在关联销售单中核对收退款。' : '收退款明细请向经办人确认。');
+      return scope + '如有退款，请核对实际到账。';
+    }
+    return internal ? '已经关联销售单，不能再次开单。' : '门店已登记成交，可凭销售小票核对收款明细。';
+  }
   if (detail.status === 'cancelled') return '本次' + detail.kindLabel + '已取消。';
   if (detail.status === 'closed') return '这次跟进已结束。';
   if (detail.hint) return detail.hint;
@@ -31,6 +39,18 @@ function description(detail, internal) {
   return internal ? '联系顾客后可标记进度，并留下跟进备注。' : '门店将通过预留的手机号联系你。';
 }
 
+function milestones(progress) {
+  if (!progress) return [];
+  const summary = (key, at, count, label) => !count ? null : {
+    id: key, label, actor: '门店登记', time: storeTime(at), stamp: Date.parse(at),
+    note: count > 1 ? '共 ' + count + ' 次，显示最近一次' : ''
+  };
+  return [
+    summary('return', progress.returnedAt, progress.returns, progress.state === 'partial_return' ? '已办理部分退货' : '已办理退货'),
+    summary('adjustment', progress.adjustedAt, progress.adjustments, '已办理差价退款')
+  ].filter(Boolean).sort((a, b) => b.stamp - a.stamp);
+}
+
 function record(row, internal) {
   const item = display(row, internal);
   const timeline = (row.timeline || []).map((entry, index) => ({
@@ -38,8 +58,9 @@ function record(row, internal) {
     actor: internal ? entry.actor === '门店' ? entry.operator || '门店员工' : '顾客' : entry.actor,
     time: storeTime(entry.time), note: entry.note || ''
   })).reverse();
+  if (row.saleRecorded && timeline.length) timeline[0].label = '已登记成交';
   return {
-    ...item, description: description(item, internal), timeline,
+    ...item, description: description(item, internal), timeline: milestones(row.saleProgress).concat(timeline),
     phoneMasked: String(item.phone || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'),
     images: item.unit?.images || []
   };

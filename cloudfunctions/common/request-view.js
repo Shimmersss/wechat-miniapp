@@ -21,11 +21,21 @@ function unitView(r, u) {
     unit = { id: unit.id, name: unit.name, imeiMasked: unit.imeiMasked };
   return unit;
 }
+// 只提供本意向范围内的登记状态和时间，不包含销售单上的其他设备、收款、退款说明或经手人。
+function progress(row) {
+  const data = row.sale_progress;
+  if (!data || !["sold", "adjusted", "partial_return", "returned"].includes(data.state)) return {};
+  const { state, soldAt, latestAt, returnedAt, adjustedAt, returns, adjustments } = data;
+  return { saleProgress: { state, soldAt, latestAt,
+    ...(returns ? { returnedAt, returns } : {}),
+    ...(adjustments ? { adjustedAt, adjustments } : {})
+  } };
+}
 function card(r, u, internal) {
   const unit = unitView(r, u);
   return {
     id: r.id, kind: r.kind, status: r.status, createdAt: r.created_at, excerpt: r.excerpt,
-    date: r.appointment_date || null, timeSlot: r.time_slot || null, saleRecorded: !!r.sale_recorded,
+    date: r.appointment_date || null, timeSlot: r.time_slot || null, saleRecorded: !!r.sale_recorded, ...progress(r),
     ...(unit ? { unit: {
       name: unit.name, storage: unit.storage, ram: unit.ram, color: unit.color,
       cover: unit.cover, priceType: unit.priceType, price: unit.price,
@@ -37,7 +47,8 @@ function card(r, u, internal) {
   };
 }
 function request(r, u, internal, work = false) {
-  const pickAtCounter = internal && work && r.pick_at_counter === true && !r.unit_id && !r.share_id;
+  const pickAtCounter = internal && work && r.pick_at_counter === true && !r.unit_id && !r.share_id
+    && ACTIVE.includes(r.status) && !r.sale_order_id && u.permissions.includes("sales:create");
   const state = TRANSITIONS[r.kind]?.[r.status] || [];
   const agent = r.kind === "order" ? r.agent_order : null;
   const unit = unitView(r, u);
@@ -60,6 +71,7 @@ function request(r, u, internal, work = false) {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     saleRecorded: !!r.sale_order_id,
+    ...progress(r),
     ...(agent
       ? {
           agentOrder: {
@@ -84,7 +96,7 @@ function request(r, u, internal, work = false) {
           shareOwnerId: r.share_owner_id,
           shareOwnerName: r.share_owner_name || null,
           actions: state,
-          ...(pickAtCounter && u.permissions.includes('sales:create') ? { pickAtCounter: true } : {}),
+          ...(pickAtCounter ? { pickAtCounter: true } : {}),
           canStartSale:
             ACTIVE.includes(r.status) &&
             !r.sale_order_id &&
@@ -106,7 +118,7 @@ function request(r, u, internal, work = false) {
       time: e.created_at,
       actor: e.actor_kind === "staff" ? "门店" : "本人",
       ...(internal
-        ? { operator: e.nickname, note: e.note }
+        ? { operator: e.nickname, note: r.sale_order_id && e.request_key === "sale_" + r.sale_order_id ? "" : e.note }
         : e.actor_kind === "customer"
           ? { note: e.note }
           : {}),
