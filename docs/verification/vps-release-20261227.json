@@ -1,0 +1,154 @@
+{
+  "date": "2026-12-27",
+  "sourceCommit": "116f5106d61e3029630dad2b9e7b93962434dccd",
+  "localChecks": {
+    "node": "v26.0.0",
+    "postgresql": "17.11",
+    "trackedFilesMatched": 1560,
+    "source": {
+      "tests": 349,
+      "pass": 349,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "packed": {
+      "tests": 223,
+      "pass": 223,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "recovery": {
+      "tests": 11,
+      "pass": 11,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "builds": [
+      {
+        "compiler": "miniprogram-ci@2.1.31",
+        "backend": "cloud",
+        "compiledFiles": 938,
+        "modulesLoaded": 290,
+        "pages": 68,
+        "components": 16,
+        "compiledBytes": {
+          "main": 567906,
+          "packages/shop": 177892,
+          "packages/agent": 67425,
+          "packages/staff": 1516927
+        }
+      },
+      {
+        "compiler": "miniprogram-ci@2.1.31",
+        "backend": "vps",
+        "compiledFiles": 938,
+        "modulesLoaded": 290,
+        "pages": 68,
+        "components": 16,
+        "compiledBytes": {
+          "main": 567906,
+          "packages/shop": 177892,
+          "packages/agent": 67425,
+          "packages/staff": 1516927
+        }
+      }
+    ],
+    "coverage": {
+      "cloud": {
+        "pages": 68,
+        "demoPages": 0,
+        "apiMethods": 260,
+        "utilityRoutes": 2,
+        "cloudRoutes": 269,
+        "missing": 0,
+        "unknownPages": 0
+      },
+      "vps": {
+        "pages": 68,
+        "demoPages": 0,
+        "apiMethods": 260,
+        "utilityRoutes": 2,
+        "vpsRoutes": 256,
+        "missing": 0,
+        "unknownPages": 0
+      }
+    }
+  },
+  "restoreRepeat": {
+    "tables": 111,
+    "rows": 16059,
+    "mediaFiles": 43,
+    "mediaBytes": 23436920,
+    "migrations": 155,
+    "added": 0,
+    "originalDataMatched": true,
+    "applicationReady": true,
+    "productionWeChatVerified": false
+  },
+  "homepage": {
+    "scope": "本机回环 HTTP，单客户端顺序请求，计时从发起请求到读完响应并解析 JSON。未计入图片下载、网络延迟与终端渲染。只代表本轮测试条件。",
+    "fixture": "同一 PostgreSQL 数据库升级前后分别执行 ANALYZE。一个型号，10,000 台在售测试设备，成色相同，容量、颜色、电池健康和价格有差异，未设置商品封面。",
+    "inventory": 10000,
+    "firstPage": 20,
+    "withCovers": 0,
+    "feedWarmup": 1,
+    "roundsPerBuild": 21,
+    "order": "每轮先请求首页，再请求库存版本。P95 取从小到大第 20 个值。样本数组保留原顺序。响应体大小为首页 JSON 字节数。",
+    "stampPath": "/api/v1/shop/availability",
+    "stampMatchedEachRound": true,
+    "orderedRowsMatchedOn": [
+      "id",
+      "name",
+      "storage",
+      "color",
+      "grade",
+      "price"
+    ],
+    "before": {
+      "commit": "138baf4c8adb524f406876e73e328ebb77ae4ef8",
+      "migrations": 75,
+      "path": "/api/v1/shop/units?page=1&pageSize=20&includeHome=true",
+      "feedMs": {
+        "median": 1653.38,
+        "p95": 1805.81,
+        "samples": [658.238125, 660.405167, 642.436458, 658.287625, 1654.020916, 1722.883542, 1805.809542, 1631.673708, 1653.377834, 1639.70725, 1638.53575, 1709.744042, 1717.257292, 1669.235, 1693.419208, 1852.449042, 1632.970291, 1677.352542, 1629.937625, 1668.72375, 1650.237125]
+      },
+      "availabilityMs": {
+        "median": 15.68,
+        "p95": 15.98,
+        "samples": [14.890875, 15.982667, 15.894458, 15.782792, 14.245125, 15.939, 16.055458, 14.94825, 15.314042, 15.813667, 15.325625, 15.949709, 14.224417, 15.827375, 15.680708, 15.684792, 15.049042, 11.424666, 12.593541, 13.772084, 15.762583]
+      },
+      "bodyBytes": {
+        "median": 8547,
+        "p95": 8547,
+        "samples": [8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547, 8547]
+      }
+    },
+    "after": {
+      "commit": "116f5106d61e3029630dad2b9e7b93962434dccd",
+      "migrations": 155,
+      "path": "/api/v1/shop/units?page=1&pageSize=20&includeHome=true&view=cards",
+      "feedMs": {
+        "median": 11.77,
+        "p95": 12.32,
+        "samples": [10.581875, 11.761875, 12.321208, 12.996042, 11.881167, 9.2885, 11.875667, 8.260125, 11.540792, 12.280375, 11.986167, 8.622292, 12.216, 12.324667, 11.290917, 12.085083, 11.479583, 10.98075, 11.816792, 11.772584, 11.740125]
+      },
+      "availabilityMs": {
+        "median": 0.88,
+        "p95": 1.51,
+        "samples": [1.859291, 1.511708, 1.386834, 1.406667, 0.900291, 0.896375, 0.85275, 0.885542, 0.884083, 1.030625, 0.96275, 0.821041, 0.846417, 0.834, 0.86975, 0.850292, 0.82025, 0.812458, 0.967875, 0.833791, 0.845416]
+      },
+      "bodyBytes": {
+        "median": 4709,
+        "p95": 4709,
+        "samples": [4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709, 4709]
+      }
+    }
+  }
+}
