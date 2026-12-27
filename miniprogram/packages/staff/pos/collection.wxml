@@ -9,17 +9,28 @@
     <view wx:if="{{quote.discount}}" class="row caption"><text>优惠</text><text class="num">{{f.currency(quote.discount,privacy)}}</text></view>
     <view wx:if="{{quote.surcharge}}" class="row caption"><text>加价</text><text class="num">{{f.currency(quote.surcharge,privacy)}}</text></view>
   </block>
-  <view wx:if="{{showLines}}" class="review-list">
-    <view wx:for="{{cart}}" wx:key="id" class="row gap-sm pay-row">
+  <view wx:if="{{quote.repriced}}" class="row pay-updates" bindtap="onShowUpdates" aria-role="button" aria-expanded="{{showUpdates}}">
+    <view class="flex-1">
+      <view>{{quote.repriced}} 台应收有变化</view>
+      <view wx:if="{{priorTotal !== null && !privacy}}" class="previous num">上次合计 {{f.currency(priorTotal,privacy,2)}}</view>
+    </view>
+    <text class="line-toggle">{{showUpdates?'收起变动':'只看变动'}}</text>
+  </view>
+  <view wx:if="{{showLines || (showUpdates && quote.repriced)}}" class="review-list">
+    <block wx:for="{{cart}}" wx:key="id">
+    <view wx:if="{{showLines || item.repriced}}" class="row gap-sm pay-row">
       <view class="flex-1">
         <view>{{index+1}}. {{item.name}}</view>
-        <view class="caption">{{f.code(item)}} · 尾 {{item.tail}}</view>
+        <view wx:if="{{item.spec}}" class="caption">{{item.spec}}</view>
+        <view class="caption">{{f.code(item)}} · 编号尾 {{item.tail}}</view>
       </view>
       <view class="review-price num">
-        <view wx:if="{{item.changed && quote && !privacy}}" class="source-price">{{f.currency(item.base,privacy)}}</view>
+        <view wx:if="{{item.repriced && quote && !privacy}}" class="previous">上次 <text class="source-price">{{f.currency(item.previousPrice,privacy)}}</text></view>
+        <view wx:elif="{{item.changed && quote && !privacy}}" class="source-price">{{f.currency(item.base,privacy)}}</view>
         {{quote?f.currency(item.quoted,privacy):'待核价'}}
       </view>
     </view>
+    </block>
   </view>
 </view>
 <view class="till-card pay-section">

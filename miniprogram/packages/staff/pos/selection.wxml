@@ -102,7 +102,8 @@
         </view>
         <view class="line-price" bindtap="onEdit" data-id="{{item.id}}" aria-role="button">
           <view class="num price-pair">
-            <view class="source-price" wx:if="{{quote && item.changed && !privacy}}">{{f.currency(item.base,privacy)}}</view>
+            <view class="caption" wx:if="{{quote && item.repriced && !privacy}}">上次 <text class="source-price">{{f.currency(item.previousPrice,privacy)}}</text></view>
+            <view class="source-price" wx:elif="{{quote && item.changed && !privacy}}">{{f.currency(item.base,privacy)}}</view>
             <view>{{quote?f.currency(item.quoted,privacy):'待核价'}}</view>
           </view>
           <image wx:if="{{item.channel!=='agent' && (canPrice || item.wholesale!=null)}}" src="/assets/icons/ui-edit{{dark?'-light':''}}.svg"/>

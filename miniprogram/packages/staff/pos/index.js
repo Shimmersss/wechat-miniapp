@@ -12,8 +12,8 @@ const {choose}=require('./choose');
 const {payment}=require('./payment');
 
 const blank=()=>({
-  cart:[],quote:null,total:null,payIndex:0,customer:'',phone:'',remark:'',receipts:[],extras:false,
-  customerRequestId:'',referral:null,referralFailed:'',messageOpen:false,edit:null,panel:'',stage:'pick',showLines:false,
+  cart:[],retryCount:0,quote:null,total:null,priorTotal:null,payIndex:0,customer:'',phone:'',remark:'',receipts:[],extras:false,
+  customerRequestId:'',referral:null,referralFailed:'',messageOpen:false,edit:null,panel:'',stage:'pick',showLines:false,showUpdates:false,
   filter:'',matches:null,found:0,priceOptions:[],code:'',scanReport:null,expandedReport:false,manualError:'',error:'',warning:'',pending:null,pendingIssue:'',
   order:null,reconciled:false,quoting:false,loading:false,scanning:false,uploading:false
 });
@@ -55,7 +55,8 @@ createPage({
     this.setData({holds:holds.summaries(this.actor),dark:theme.get()==='dark'});
     if (this.data.saving || this.readPending()) return;
     this.protectOrder();
-    if (!this.data.cart.length && !this.data.referral && !this.data.referralFailed && !this.data.loading && !this.data.scanning && !this.data.order) this.loadRecent();
+    if (this.cameraResult) return this.consumeScan();
+    if (!this.data.retryCount && !this.data.cart.length && !this.data.referral && !this.data.referralFailed && !this.data.loading && !this.data.scanning && !this.data.order) this.loadRecent();
     if (this.data.privacy && this.data.edit) this.onClose();
     if (this.refreshNeeded && this.idle()) {
       this.refreshNeeded=false;
@@ -87,18 +88,20 @@ createPage({
   onUnload() {
     this.viewSeq++;
     this.revision++;
+    this.waitingSelection=this.cameraResult=this.interruptedQuote=null;
     this.offPicked?.();
     this.offChanges?.();
   },
   active() {return !!this.__authOk && this.data.user?.id===this.actor.id;},
   current(stamp) {return this.active() && this.__visible && stamp===this.viewSeq;},
-  idle() {
+  idle(retry=false) {
     const d=this.data;
-    return this.active() && !d.saving && !d.loading && !d.scanning && !d.uploading && !d.pending && !d.pendingIssue && !d.order;
+    return this.active() && (retry || !d.retryCount) && !d.saving && !d.loading && !d.scanning && !d.uploading && !d.pending && !d.pendingIssue && !d.order;
   },
   jumpToTop() {if (this.__visible) wx.pageScrollTo({scrollTop:0,duration:0});},
   reset(patch={}) {
     this.revision++;
+    this.waitingSelection=this.cameraResult=this.interruptedQuote=null;
     this.setData({...blank(),holds:holds.summaries(this.actor),...patch});
     this.protectOrder();
     if (!this.data.cart.length && !this.data.pending && !this.data.order) this.loadRecent();
@@ -152,7 +155,7 @@ createPage({
         content:'本单将有 '+choice.count+' 台切换报价。'+(choice.reset?'其中 '+choice.reset+' 台原改价会清除。':'')+
           '库存标价不变。',confirmText:'切换'});
       if (!confirmed || !this.current(stamp)) return;
-      const cart=this.data.cart.map(u=>this.canSwitch(u,choice.channel)?{...u,price:'',channel:choice.channel}:u);
+      const cart=this.data.cart.map(u=>this.canSwitch(u,choice.channel)?{...u,price:'',channel:choice.channel,stale:false,previousPrice:null}:u);
       this.setData({panel:'',cart,priceOptions:[]});
       this.onClearFilter();
       await this.requote();
@@ -187,18 +190,23 @@ createPage({
     const price=this.data.canPrice?edit.price.trim():'';
     if (price!=='' && !/^\d{1,12}(\.\d{1,2})?$/.test(price))
       return this.setData({'edit.issue':'请填写有效成交价，最多两位小数'});
-    this.setData({['cart['+index+']']:{...cart[index],channel:edit.channel,price,stale:false},edit:null,panel:''});
+    this.setData({['cart['+index+']']:{...cart[index],channel:edit.channel,price,stale:false,previousPrice:null},edit:null,panel:''});
     return this.requote();
   },
   protectOrder() {
-    const {cart,referral,pending,order}=this.data;
-    const message=referral?'离开将丢失本单选机与未提交的更改，原意向仍可在顾客跟进中查看。'
+    const {cart,referral,pending,order,retryCount}=this.data;
+    const message=retryCount?'这批选机还没读完，离开后需要从库存重新选择。'
+      :referral?'离开将丢失本单选机与未提交的更改，原意向仍可在顾客跟进中查看。'
       :'本单还没有提交，离开会丢失选机及出价。需要保留请先挂单。';
-    this.$warnOnLeave(cart.length && !pending && !order?message:'');
+    this.$warnOnLeave((retryCount || cart.length) && !pending && !order?message:'');
   },
   async beforeStaffSwitch() {
     const {cart,referral,pending,order}=this.data;
     if (this.data.saving || this.data.uploading || this.data.scanning) return false;
+    if (this.data.retryCount) {
+      this.$toast('请先重试或放弃这批选机');
+      return false;
+    }
     if (pending || order || !cart.length) return true;
     if (!this.idle() || this.data.quoting) {
       this.$toast('请稍等，正在核对设备');

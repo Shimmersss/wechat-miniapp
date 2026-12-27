@@ -8,6 +8,8 @@ function line(unit,old={}) {
   return {id,name,spec:[ram,storage,color].filter(Boolean).join(' · '),serialMasked:serialMasked||'',
     imeiMasked:imeiMasked||'',identifierMode:imeiMasked?'imei':'serial',tail:id.slice(-6).toUpperCase(),
     retail,priceVersion,channel,...(wholesale!=null?{wholesale}:{}),
+    // 上次的金额只来自同一身份、同一设备和渠道的服务端核价，仅作本次比较，不进下单请求。
+    previousPrice:stale && old.channel===channel && Number.isFinite(old.quoted)?old.quoted:null,
     price:stale?'':old.price||'',stale};
 }
 
@@ -17,11 +19,18 @@ function revalidate(original,fresh) {
   const stale=cart.filter(unit=>unit.stale).length;
   const reset=cart.filter((unit,i)=>unit.stale && original[i].price!=='').length;
   const blocked=cart.filter(unit=>unit.unavailable).length;
-  return {cart,warning:[
+  return {cart,stale,reset,warning:[
     blocked?blocked+' 台已不可售，请移除标记设备或回原意向核实。':'',
     stale?stale+' 台报价已更新。':'',
     reset?'其中 '+reset+' 台已清除原改价，请重新核对。':''
   ].join('')};
+}
+
+// 比较用的两次合计都取自服务端。选机、顺序或报价渠道变过就不再对照原合计。
+function previousTotal(last,cart) {
+  if (!Array.isArray(last?.items) || last.items.length!==cart.length || !Number.isFinite(last.total)) return null;
+  return last.items.every((item,i)=>item.id===cart[i].id && item.channel===cart[i].channel)
+    ?last.total:null;
 }
 
 function codesFrom(raw) {
@@ -71,9 +80,11 @@ function applyReview(cart,review) {
   const {items,...quote}=review;
   const lines=cart.map((u,i)=>{
     const {price,basePrice,changed}=items[i];
-    return {...u,quoted:price,base:basePrice,changed};
+    const repriced=u.stale && Number.isFinite(u.previousPrice) && u.previousPrice!==price;
+    return {...u,quoted:price,base:basePrice,changed,repriced};
   });
+  quote.repriced=lines.filter(u=>u.repriced).length;
   quote.canSwitch=lines.some(u=>u.channel!=='agent' && u.wholesale!=null);
   return {cart:lines,quote,total:quote.total};
 }
-module.exports={line,revalidate,codesFrom,merge,intent,applyReview};
+module.exports={line,revalidate,previousTotal,codesFrom,merge,intent,applyReview};

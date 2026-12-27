@@ -123,10 +123,24 @@ module.exports=async(t,{app,call,owner,session,post,record,add,manager,boss,fixt
     q.page.onItemTap(tap({index:0}));
     assert.equal(q.page.data.selectedCount,0);
     q.page.onItemTap(tap({index:3}));
+    const send=d.wx.request;
+    d.wx.request=o=>send(o.url.endsWith('/sales/candidates')?{...o,success:r=>{
+      assert.equal(r.statusCode,200);
+      o.fail({errMsg:'request:fail timeout'});
+    }}:o);
     q.page.onConfirmPick();
     children.pop();
     await p.onShow();
     await d.idle();
+    d.wx.request=send;
+    assert.equal(p.data.retryCount,1);
+    assert.deepEqual(p.data.cart.map(u=>u.id),ids);
+    p.onToPay();
+    assert.equal(p.data.stage,'pick');
+    await confirm(d,()=>p.onDiscardSelection(),false);
+    assert.equal(p.data.retryCount,1);
+    await Promise.all([p.onRetrySelection(),p.onRetrySelection()]);
+    assert.equal(p.data.retryCount,0);
     assert.equal(p.data.cart.length,4);
     p.onToPay();
     const task=p.onCheckout();

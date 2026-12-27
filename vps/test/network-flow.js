@@ -104,6 +104,10 @@ module.exports = async function networkFlow(t,{app,call,owner,session,boss,add,f
     const checkout=p.onCheckout();
     await d.idle();
     assert.equal(d.modals.length,1);
+    assert.ok(d.modals[0].content.includes(p.data.cart[0].tail));
+    assert.match(d.modals[0].content,/核对耳机/);
+    assert.match(d.modals[0].content,/不会向顾客扣款/);
+    assert.doesNotMatch(d.modals[0].content,/RECOVER-CART|示例备注/);
     await online(false);
     assert.equal(p.data.quote,null);
     assert.equal(p.data.total,null);
@@ -143,6 +147,82 @@ module.exports = async function networkFlow(t,{app,call,owner,session,boss,add,f
     assert.equal(p.data.order.amount,397.05);
     assert.equal(writes(d,'/sales-orders'),1);
     assert.equal((await owner.query('SELECT count(*)::int n FROM sales_items WHERE unit_id=$1',[unit.id])).rows[0].n,1);
+  });
+
+  await t.test('收银重连后一次核清改价和售出，只比较同渠道的服务端报价，不自动收款',async sub=>{
+    const a=await add('PRICE-CHANGED','430.25'), b=await add('PRICE-SOLD','782');
+    const d=await open(sub,boss,'POS',{unitIds:a.id+','+b.id}), p=d.page;
+    const online=await connect(d);
+    p.onEdit(tap({id:a.id}));
+    p.onPrice(tap({},'418.10'));
+    await p.onApplyPrice();
+    assert.equal(p.data.total,1200.10);
+    p.onToPay();
+    p.onPayChange(tap({index:2}));
+    p.onInput(tap({field:'phone'},fixturePhone));
+    await online(false);
+    await call('PATCH','/units/'+a.id+'/price',{retail:'447.50',priceVersion:p.data.cart[0].priceVersion,reason:'重新评估机况'},boss.token);
+    const n=d.requests.length;
+    await online(true);
+    assert.deepEqual(d.requests.slice(n).map(r=>r.url),['/api/v1/auth/me']);
+    assert.equal(p.data.quote,null);
+    // 已读到新机价，但报价信封丢失。没有完整核价前不能抹掉旧出价和手工改价提示。
+    const send=d.wx.request;
+    d.wx.request=o=>send(o.url.endsWith('/sales/checkout')?{...o,success:r=>{
+      assert.equal(r.statusCode,200);
+      o.fail({errMsg:'request:fail timeout'});
+    }}:o);
+    await p.onCheckout();
+    await d.idle();
+    d.wx.request=send;
+    assert.ok(p.data.error);
+    assert.equal(p.data.total,null);
+    assert.equal(p.data.cart[0].quoted,418.10);
+    assert.equal(p.data.cart[0].price,'418.10');
+    assert.equal(p.data.quote,null);
+    assert.equal(writes(d,'/sales-orders'),0);
+    await Promise.all([p.onCheckout(),p.onCheckout()]);
+    assert.equal(d.modals.length,0);
+    assert.equal(writes(d,'/sales-orders'),0);
+    assert.equal(p.data.total,1229.50,p.data.error);
+    assert.equal(p.data.phone,fixturePhone);
+    assert.equal(p.data.payIndex,2);
+    assert.equal(p.data.stage,'pay');
+    assert.equal(p.data.quote.repriced,1);
+    assert.equal(p.data.priorTotal,1200.10);
+    assert.match(p.data.warning,/清除原改价/);
+    assert.equal(p.data.quote.changeCount,0);
+    assert.equal(p.data.cart[0].price,'');
+    assert.equal(p.data.cart[0].previousPrice,418.10);
+    assert.equal(p.data.cart[0].quoted,447.50);
+    assert.equal(p.data.cart[1].previousPrice,null);
+    assert.ok(p.data.showUpdates);
+    p.onLines();
+    assert.ok(p.data.showLines && !p.data.showUpdates);
+    p.onShowUpdates();
+    assert.ok(p.data.showUpdates && !p.data.showLines);
+    assert.deepEqual(Object.keys(d.load('packages/staff/pos/cart').intent(p.data).items[0]).sort(),['channel','priceVersion','unitId']);
+    const verifying=p.onCheckout();
+    await d.idle();
+    const modal=d.confirm(false);
+    assert.match(modal.content,/现金到账 ¥1,229\.50/);
+    assert.match(modal.content,/共 2 台/);
+    assert.doesNotMatch(modal.content,/编号尾|PRICE-CHANGED|PRICE-SOLD/);
+    assert.ok(!modal.content.includes(fixturePhone));
+    await verifying;
+    await online(false);
+    await call('POST','/sales-orders',{requestKey:require('node:crypto').randomUUID(),paymentConfirmed:true,
+      items:[{unitId:b.id,priceVersion:p.data.cart[1].priceVersion}],payMethod:'微信'},boss.token);
+    await online(true);
+    await p.onCheckout();
+    assert.equal(p.data.stage,'pick');
+    assert.equal(p.data.phone,fixturePhone);
+    assert.ok(p.data.cart[1].unavailable);
+    assert.equal(p.data.priorTotal,null);
+    assert.match(p.data.warning,/1 台已不可售/);
+    assert.equal(p.data.total,null);
+    assert.equal(writes(d,'/sales-orders'),0);
+    assert.equal(d.modals.length,0);
   });
 
   await t.test('退款确认时断开，保留选择但作废预览。服务端完成后再次掉线也不能重复退款',async sub=>{

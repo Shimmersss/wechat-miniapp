@@ -20,6 +20,9 @@
 .pay-row+.pay-row { margin-top:22rpx; }
 .pay-row .caption { font-size:23rpx; }
 .pay-row .source-price { color:var(--hero-ink-2); }
+.pay-updates { margin-top: 14rpx; padding-top: 10rpx; border-top: 1rpx solid var(--hero-chip); font-size: 27rpx; font-weight: 660; min-height: 76rpx; }
+.pay-updates + .review-list { border-top: 0; margin-top: 0; padding-top: 8rpx; }
+.previous { font-size: 23rpx; font-weight: 500; line-height: 1.55; color: var(--hero-ink-2); }
 .review-price { max-width:48%; text-align:right; font-weight:650; }
 .till-card.pay-section { margin-top:20rpx; padding:22rpx 26rpx; }
 .till-card.pay-section>view { border:0; }

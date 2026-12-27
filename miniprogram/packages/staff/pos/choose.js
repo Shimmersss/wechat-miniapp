@@ -1,8 +1,10 @@
 const api=require('../../../api/index');
+const network=require('../../../utils/network');
 const {readTicket}=require('../sales/ticket-code');
 const {scan}=require('../../../utils/scan');
+const {confirmSensitive}=require('../../../utils/confirm');
 const {ROUTES}=require('../../../utils/router');
-const {line,revalidate,codesFrom,merge}=require('./cart');
+const {line,revalidate,previousTotal,codesFrom,merge}=require('./cart');
 const {shortNo}=require('../../../utils/agent-order');
 const {KIND_LABELS}=require('../../../constants/customer-requests');
 const {slotText}=require('../../../utils/customer-request');
@@ -43,15 +45,45 @@ const choose={
     const ids=[...new Set(source.map(id=>String(id).trim().toLowerCase()).filter(Boolean))];
     if (!ids.length) return this.setData({error:'当前选择已经失效，请重新选择设备'});
     if (ids.length>100) return this.setData({error:'每单最多选 100 台设备'});
-    this.setData({loading:true,error:'',warning:'',scanReport:null});
+    // 选机页已把清单交出。未读到库存前，只在当前收银页内存保存编号，不进本机存储。
+    this.waitingSelection=ids;
+    this.setData({retryCount:ids.length,error:'',warning:'',scanReport:null});
+    this.protectOrder();
+    return this.readSelection();
+  },
+  async readSelection() {
+    const ids=this.waitingSelection;
+    if (!ids || !this.idle(true) || this.data.offline || this.__needsVerification) return;
+    const epoch=network.epoch();
+    this.setData({loading:true,error:''});
     try {
       const {list}=await api.sales.candidates(ids);
-      if (!this.active()) return;
+      if (!this.active() || this.waitingSelection!==ids || network.changed(epoch)) return;
       const found=new Map(list.map(item=>[item.id,item]));
+      this.waitingSelection=null;
+      this.setData({retryCount:0});
       return await this.receive(ids.map((id,i)=>({position:i+1,unit:found.get(id),
         state:found.has(id)?'matched':'unavailable'})));
-    } catch (e) {if (this.active()) this.setData({error:e.message});}
-    finally {if (this.active()) this.setData({loading:false});}
+    } catch (e) {
+      if (this.active()) this.setData({error:e.message||'暂时无法读取库存'});
+    } finally {if (this.active()) this.setData({loading:false});}
+  },
+  onRetrySelection() {
+    if (this.__visible && !this.readPending()) return this.readSelection();
+  },
+  async onDiscardSelection() {
+    if (!this.idle(true) || !this.waitingSelection) return;
+    const stamp=this.viewSeq;
+    this.setData({saving:true});
+    try {
+      const {confirmed}=await confirmSensitive({title:'放弃本次选机？',confirmText:'放弃',
+        content:'将清除待读取的 '+this.data.retryCount+' 台。已加入收银单的设备不受影响。'});
+      if (!confirmed || !this.current(stamp)) return;
+      this.waitingSelection=null;
+      this.setData({retryCount:0,error:''});
+      this.protectOrder();
+      if (!this.data.cart.length && !this.data.referral) this.loadRecent();
+    } finally {if (this.active()) this.setData({saving:false});}
   },
   onManual() {
     if (!this.idle()) return;
@@ -79,14 +111,22 @@ const choose={
       const value=await scan();
       if (!this.active()) return;
       this.setData({scanning:false});
-      const id=readTicket(value);
-      if (id) return this.$go(ROUTES.SALES_DETAIL,{id});
-      return await this.identify(value);
+      // 相机可能先于 onShow 或断线后的身份核验结束。暂存一次，只在核验通过后消费。
+      this.cameraResult={value};
+      return this.consumeScan();
     } catch (e) {
       if (this.active() && !/cancel/i.test(e.errMsg||'')) {
         this.setData({panel:'manual',manualError:'扫码未完成，可重新扫码或手动输入'});
       }
     } finally {if (this.active()) this.setData({scanning:false});}
+  },
+  consumeScan() {
+    if (!this.cameraResult || !this.__visible || !this.idle() || this.__needsVerification || this.data.sessionState) return;
+    const {value}=this.cameraResult;
+    this.cameraResult=null;
+    const id=readTicket(value);
+    if (id) return this.$go(ROUTES.SALES_DETAIL,{id});
+    return this.identify(value);
   },
   onAdd() {return this.identify(this.data.code);},
   async identify(raw) {
@@ -126,13 +166,16 @@ const choose={
     this.protectOrder();
     return this.requote();
   },
-  async onRefresh() {
+  onRefresh() { return this.refreshPrices(false); },
+  async refreshPrices(atCheckout) {
     if (this.data.offline || !this.idle() || !this.data.cart.length) return;
     this.revision++;
     const original=this.data.cart;
+    this.rememberQuote();
+    const epoch=network.epoch();
     this.onClearFilter();
-    this.setData({loading:true,quoting:false,quote:null,total:null,stage:'pick',panel:'',edit:null,
-      warning:'',error:''});
+    this.setData({loading:true,quoting:false,quote:null,total:null,priorTotal:null,stage:atCheckout?'pay':'pick',panel:'',edit:null,
+      showLines:false,showUpdates:false,warning:'',error:''});
     try {
       const regular=original.filter(u=>u.channel!=='agent').map(u=>u.id);
       const agent=original.find(u=>u.channel==='agent');
@@ -140,12 +183,37 @@ const choose={
         regular.length?api.sales.candidates(regular):{list:[]},
         agent?api.sales.lookup(agent.id,this.data.customerRequestId):null
       ]);
-      if (!this.active()) return;
+      if (!this.active() || network.changed(epoch)) return;
       if (locked) list.push(locked);
-      this.setData(revalidate(original,list));
-      if (!this.data.cart.some(unit=>unit.unavailable)) await this.requote();
-    } catch (e) {if (this.active()) this.setData({error:e.message});}
-    finally {if (this.active()) this.setData({loading:false});}
+      const {cart,warning,stale,reset}=revalidate(original,list);
+      const prior=previousTotal(this.interruptedQuote,cart);
+      const blocked=cart.some(unit=>unit.unavailable);
+      if (blocked) {
+        this.setData({cart,warning,stage:'pick'});
+      } else {
+        // 候选与核价两次读取都完成后再替换原单。任一环节中断，原核价和改价仍可用于下一次核对。
+        await this.requote(cart);
+        if (!this.active() || network.changed(epoch)) return;
+        if (this.data.quote) {
+          const count=this.data.quote.repriced;
+          // 已列出的变价不再重复提醒，另有清除手工改价等情况时保留提示。
+          const onlyUpdates=count>0 && !reset && stale===count;
+          const notice=onlyUpdates?'':warning||'已重新核价，请确认实际到账金额。';
+          this.setData({
+            priorTotal:count?prior:null,
+            warning:atCheckout?notice:warning,
+            showUpdates:atCheckout && count>0 && count<=3
+          });
+        }
+      }
+    } catch (e) {
+      if (this.active() && !network.changed(epoch)) this.setData({error:e.message||'无法核对设备状态，请重试'});
+    } finally {
+      if (this.active()) {
+        this.setData({loading:false});
+        if (atCheckout) this.jumpToTop();
+      }
+    }
   }
 };
 module.exports={choose};
