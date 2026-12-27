@@ -100,6 +100,40 @@ async function verifyMedia(t, pool) {
   });
   await delay(110);
   assert.ok(slices.length < Math.ceil(bytes.length / CHUNK_BYTES), "断开后不应继续读完整件");
+  // 每条流先查元数据。并发读同一段只需一个在途查询，结束后再读必须查库。
+  const video = process.env.TEST_MP4 ? media : await put(bytes.subarray(0, CHUNK_BYTES), "video/mp4");
+  const { buffer } = require("node:stream/consumers");
+  const readRange = (range, cancelled) => storage.download(video.claim, { range, cancelled });
+  const window = "bytes=1-65536";
+  const overlapping = await Promise.all([
+    readRange(window), readRange(window), readRange(window), readRange("bytes=2-65537"),
+    readRange("bytes=1-65535"), readRange(window, () => true)
+  ]);
+  slices.length = 0;
+  const parts = await Promise.all(overlapping.map(result => buffer(result.body)));
+  for (const part of parts.slice(0, 3)) assert.deepEqual(part, bytes.subarray(1, 65537));
+  assert.deepEqual(parts[3], bytes.subarray(2, 65538));
+  assert.deepEqual(parts[4], bytes.subarray(1, 65536));
+  assert.equal(parts[5].length, 0);
+  assert.deepEqual(slices.sort(), [65535, 65536, 65536]);
+  assert.deepEqual(await buffer((await readRange(window)).body), parts[0]);
+  assert.equal(slices.length, 4, "已完成的原件读取不留缓存");
+
+  // 两条已获取旧元数据的流与新版本并发，失败不能传给新版本，残余块也不能跨版本复用。
+  const old = await Promise.all([readRange(window), readRange(window)]);
+  const replacement = randomBytes(65537);
+  await video.replace(replacement);
+  const newRange = await readRange(window);
+  slices.length = 0;
+  const results = await Promise.allSettled([...old, newRange].map(result => buffer(result.body)));
+  for (const item of results.slice(0, 2)) {
+    assert.equal(item.status, "rejected");
+    assert.equal(item.reason.code, "MEDIA_CHANGED");
+  }
+  assert.equal(results[2].status, "fulfilled");
+  assert.deepEqual(results[2].value, replacement.subarray(1));
+  assert.equal(slices.length, 2);
+
   const changed = await storage.download(media.claim);
   await media.replace(Buffer.from("updated"));
   await assert.rejects(async () => {

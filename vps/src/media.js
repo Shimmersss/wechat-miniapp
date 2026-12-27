@@ -86,6 +86,7 @@ function createThumbnails() {
 function createMedia(pool) {
   const thumbnail = createThumbnails();
   const session = randomUUID();
+  const pendingSlices = new Map();
 
   async function info(bucket, key) {
     const { rows } = await pool.query(
@@ -106,12 +107,25 @@ function createMedia(pool) {
     return rows[0].part;
   }
 
-  function pieces(bucket, key, meta, range, cancelled) {
+  // 只合并仍在查询的同一版本、同一起点、同一长度的视频分块。每个请求已经单独验签并查询元数据。
+  // 一旦读完（或失败）就移除，不让慢客户端占用数据库连接，也不在请求间缓存原件。
+  function readChunk(bucket, key, meta, version, start, length) {
+    if (meta.content_type !== "video/mp4") return slice(bucket, key, meta, start, length);
+    const id = version + ":" + start + ":" + length;
+    const active = pendingSlices.get(id);
+    if (active) return active;
+    if (pendingSlices.size >= MAX_PENDING) return slice(bucket, key, meta, start, length);
+    const task = slice(bucket, key, meta, start, length).finally(() => pendingSlices.delete(id));
+    pendingSlices.set(id, task);
+    return task;
+  }
+
+  function pieces(bucket, key, meta, version, range, cancelled) {
     // 逐块查询，等待慢客户端时不占用 PG 连接。写入、删除、表重排都不能拼接出混合版本。
     async function* parts() {
       for (let at = range.start; at <= range.end; at += CHUNK_BYTES) {
         if (cancelled?.()) return;
-        const bytes = await slice(bucket, key, meta, at, Math.min(CHUNK_BYTES, range.end - at + 1));
+        const bytes = await readChunk(bucket, key, meta, version, at, Math.min(CHUNK_BYTES, range.end - at + 1));
         if (cancelled?.()) return;
         yield bytes;
       }
@@ -141,7 +155,7 @@ function createMedia(pool) {
     };
     if (options.head) return { status: range.status, headers };
     const body = preview ? preview.subarray(range.start, range.end + 1)
-      : pieces(bucket, key, meta, range, options.cancelled);
+      : pieces(bucket, key, meta, version, range, options.cancelled);
     return { status: range.status, headers, body };
   }
 
