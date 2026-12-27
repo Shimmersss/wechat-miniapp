@@ -71,7 +71,7 @@ createPage({
       brand: group.brand, brandName: group.name, condition: this.data.condition });
   },
   onModelTap(e) {
-    const { id, name } = e.currentTarget.dataset;
-    this.$go(ROUTES.SEARCH, { modelId: id, modelName: name, condition: this.data.condition });
+    const { id, name, category } = e.currentTarget.dataset;
+    this.$go(ROUTES.SEARCH, { modelId: id, modelName: name, modelCategory: category, condition: this.data.condition });
   }
 });

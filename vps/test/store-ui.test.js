@@ -126,3 +126,31 @@ test("从详情返回保持翻页，追加只发变更卡片，缩减时退至�
   assert.equal(patch["list[32]"], undefined);
   assert.equal(patch.hasMore, false);
 });
+
+test("本地型号选择支持跨分类组合检索、全角输入与新旧起价，非手机不沿用电池条件", () => {
+  const { directory, position, searchModels } = require("../../miniprogram/utils/shop-models");
+  const { EMPTY_FILTERS, chooseModel, toQuery, tagsFor, removeTag } = require("../../miniprogram/utils/shop-filter");
+  const model = (value, label) => ({value, label, brands:[{value:"apple", label:"苹果", series:[
+    {label:"系列",models:[{id:value, name:"X-15 Pro", total:2, fresh:1, used:1, price:1200, usedPrice:1200, newPrice:2400}]}
+  ]}]});
+  const catalog = directory([model("phone","手机"), model("tablet","平板")]);
+  const scope = position(catalog, {...EMPTY_FILTERS, brandKey:"apple"});
+  assert.deepEqual(scope, {kind:"phone", brand:"apple"});
+  const {rows} = searchModels(catalog, {...scope, input:"平板 Ｘ１５ 苹果", condition:"new"});
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].price, 2400);
+  const filters = chooseModel({...EMPTY_FILTERS, brandKey:"apple", batteryMin:"90", color:"蓝", storage:"256G"}, rows[0]);
+  assert.deepEqual(toQuery(filters), {modelId:"tablet", color:"蓝", storage:"256G"});
+  assert.deepEqual(tagsFor(filters).map(t => t.key), ["modelId","storage","color"]);
+  assert.equal(removeTag(filters, "modelId").modelCategory, "");
+});
+
+test("选项数字刷新不会改变已有颜色位置，已选择的失效项仍可清除", () => {
+  const { choices } = require("../../miniprogram/components/shop-filter/choices");
+  const { EMPTY_FILTERS } = require("../../miniprogram/utils/shop-filter");
+  const color = [{value:"白",count:4},{value:"黑",count:3}];
+  const initial = choices({values:{color}}, EMPTY_FILTERS);
+  const next = choices({values:{color:color.slice().reverse()}}, {...EMPTY_FILTERS, storage:"64G"}, initial.groups);
+  assert.deepEqual(next.groups.find(g => g.field === "color").options.map(c => c.label), ["白","黑"]);
+  assert.equal(next.groups.find(g => g.field === "storage").options[0].count, 0);
+});

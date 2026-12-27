@@ -1157,6 +1157,11 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal(updated.sharePrice, 970);
     assert.equal((await share()).price, 970);
     assert.equal((await call("GET", "/shop/shares/" + link.shareId)).price, 1025);
+    const shareHeaders = { "X-Channel": link.shareId };
+    const snapshot = await call("GET", "/shop/facets", { priceMin: 1025 }, undefined, 200, shareHeaders);
+    assert.deepEqual([snapshot.total, snapshot.minPrice, snapshot.maxPrice], [1, 1025, 1025]);
+    const directory = await call("GET", "/shop/categories", {}, undefined, 200, shareHeaders);
+    assert.equal(directory[0].brands[0].series[0].models[0].price, 1025);
     const oldQuote = await quote(10);
     await owner.query("UPDATE units SET price_version=price_version+1,agent_base=960 WHERE id=$1", [id]);
     await save(oldQuote, 10, 409);
@@ -1180,6 +1185,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   await require("./staff-flow")(t, { app, call, owner, rpc, session, boss, warehouse, sales, customer, fixturePhone });
   await require("./audit-flow")(t, { app, call, owner, session, boss, warehouse, sales, customer, fixturePhone });
   await require("./storefront")(t,{app,call,owner,session,boss,sales,customer,upload,publicImage,internalImage});
+  await require("./shop-discovery")(t,{app,call,owner,session,boss});
   await require("./label-flow")(t,{app,call,owner,session,boss,sales,customer,warehouse});
   await require("./sale-dossier")(t,{app,call,owner,session,boss,sales,customer,warehouse,upload,fixturePhone});
 });

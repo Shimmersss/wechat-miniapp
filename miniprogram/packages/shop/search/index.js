@@ -5,7 +5,7 @@ const config = require('../../../config/index');
 const live = require('../../../utils/shop-live');
 const selection = require('../../../utils/shop-selection');
 const { windowFor, resultPatch } = require('../../../utils/shop-page');
-const { EMPTY_FILTERS, toQuery } = require('../../../utils/shop-filter');
+const { EMPTY_FILTERS, toQuery, tagsFor, removeTag } = require('../../../utils/shop-filter');
 
 const decode = value => {
   try { return decodeURIComponent(value || ''); }
@@ -20,36 +20,22 @@ function readHistory(key) {
   } catch (_) { return []; }
 }
 
-function tagsFor(filters, names) {
-  const tags = [];
-  const tag = (key, label) => { if (label) tags.push({ key, label }); };
-  if (filters.category) tag('category', names.category || filters.category);
-  if (filters.brand) tag('brand', names.brand || filters.brand);
-  if (filters.modelId) tag('modelId', filters.modelName || '已选型号');
-  if (filters.condition) tag('condition', filters.condition === 'new' ? '全新' : '二手');
-  tag('grade', filters.grade);
-  if (filters.batteryMin) tag('batteryMin', '电池 ≥ ' + filters.batteryMin + '%');
-  if (filters.priceMin !== '' || filters.priceMax !== '')
-    tag('price', filters.priceMax !== '' ? '¥' + (filters.priceMin || '0') + ' 至 ' + filters.priceMax : '¥' + filters.priceMin + ' 起');
-  return tags;
-}
-
 createPage({
   ...selection.methods,
   data: {
-    ...selection.defaults, input: '', keyword: '', history: [], filters: EMPTY_FILTERS, tags: [],
+    ...selection.defaults, names: {}, input: '', keyword: '', history: [], filters: EMPTY_FILTERS, tags: [],
     list: [], page: 1, total: 0, hasMore: false, loading: true, error: '', filterVisible: false
   },
   onLoad(query) {
     selection.attach(this);
     this.revision = 0;
     this.scope = selection.identity();
-    this.names = { category: decode(query.categoryName), brand: decode(query.brandName) };
+    const names = { category: decode(query.categoryName), brand: decode(query.brandName) };
     const keyword = decode(query.keyword).trim().slice(0, 100);
-    const filters = { ...EMPTY_FILTERS, modelId: decode(query.modelId), modelName: decode(query.modelName),
+    const filters = { ...EMPTY_FILTERS, modelId: decode(query.modelId), modelName: decode(query.modelName), modelCategory: decode(query.modelCategory),
       category: decode(query.category), brand: decode(query.brand),
       condition: ['used', 'new'].includes(query.condition) ? query.condition : '' };
-    this.setData({ keyword, input: keyword, filters, tags: tagsFor(filters, this.names), history: readHistory(this.historyKey()) });
+    this.setData({ keyword, input: keyword, filters, names, tags: tagsFor(filters, names), history: readHistory(this.historyKey()) });
     return this.load(true);
   },
   onShow() {
@@ -74,11 +60,12 @@ createPage({
     this.revision++;
   },
   onShopIdentityChanged() {
+    this.selectComponent('#search-filter')?.close();
     clearTimeout(this.typing);
     this.scope = selection.identity();
     this.revision++;
     this.setData({ list: [], total: 0, hasMore: false, history: readHistory(this.historyKey()),
-      input: '', keyword: '', filters: EMPTY_FILTERS, tags: [] });
+      input: '', keyword: '', names: {}, filters: EMPTY_FILTERS, tags: [] });
     if (!this._shopHidden) return this.load(true);
   },
   onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
@@ -98,6 +85,7 @@ createPage({
       const result = await api.shop.units({ ...toQuery(this.data.filters), keyword, ...window });
       if (revision !== this.revision || this.scope !== selection.identity()) return;
       if (!reset && oldStamp && oldStamp !== result.stamp) return this.load(true, true);
+      if (this.data.filterVisible && oldStamp !== result.stamp) this.selectComponent('#search-filter')?.onRefreshStock();
       live.watch(this, result.stamp, () => this.load(true, true));
       this.setData(resultPatch(this.data.list, result, window, reset));
     } catch (error) {
@@ -110,7 +98,9 @@ createPage({
     clearTimeout(this.typing);
     live.stop(this);
     this.revision++;
-    this.setData({ input: e.detail.value, loading: true, error: '' });
+    const input = e.detail.value;
+    this.setData({ input, loading: true, error: '',
+      ...(input.trim() === this.data.keyword ? {} : { list: [], total: 0, hasMore: false }) });
     this.typing = setTimeout(() => this.load(true), 320);
   },
   onSearch() {
@@ -147,20 +137,12 @@ createPage({
     if (e.detail.open) wx.hideKeyboard();
   },
   setFilters(filters) {
-    this.setData({ filters, tags: tagsFor(filters, this.names) });
+    this.setData({ filters, tags: tagsFor(filters, this.data.names) });
+    wx.pageScrollTo?.({ scrollTop: 0, duration: 140 });
     return this.load(true);
   },
   onFilterChange(e) { return this.setFilters(e.detail); },
-  onRemoveTag(e) {
-    const { key } = e.currentTarget.dataset;
-    const filters = { ...this.data.filters };
-    if (key === 'price') filters.priceMin = filters.priceMax = '';
-    else {
-      filters[key] = '';
-      if (key === 'modelId') filters.modelName = '';
-    }
-    return this.setFilters(filters);
-  },
+  onRemoveTag(e) { return this.setFilters(removeTag(this.data.filters, e.currentTarget.dataset.key)); },
   onResetFilter() { return this.setFilters({ ...EMPTY_FILTERS }); },
   onResetAll() { this.setData({ input: '' }); return this.onResetFilter(); },
   onUnitSelect(e) {

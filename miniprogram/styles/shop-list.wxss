@@ -8,3 +8,6 @@
 .skeleton-card view + view { height: 24rpx; width: 72%; margin: 24rpx 24rpx 0; border-radius: var(--radius-sm); }
 .skeleton-card view:last-child { width: 42%; }
 .end { text-align: center; padding: 40rpx 0 10rpx; }
+.active-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 12rpx; margin: 8rpx 0 6rpx; }
+.active-tag { display: flex; align-items: center; box-sizing: border-box; max-width: 100%; gap: 10rpx; padding: 0 16rpx; font-size: 25rpx; line-height: 60rpx; color: var(--c-accent); background: var(--c-accent-soft); border-radius: var(--radius-sm); }
+.active-tag image { width: 26rpx; height: 26rpx; flex: none; }

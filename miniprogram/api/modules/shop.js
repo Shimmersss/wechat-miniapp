@@ -13,10 +13,12 @@ module.exports = {
   /** 首页：当前在售现货数、品牌筛选项、老板设置的自定义内容 blocks（文字/图片，图片为签名地址 imageUrl） */
   home: ({ blocksOnly } = {}) => http.get('/shop/home', blocksOnly ? { blocksOnly } : undefined, { optionalSession: true }),
   /**
-   * 商品列表 { keyword, brand, category, modelId, condition(used|new), grade, priceMin, priceMax, batteryMin, sort(price_asc|price_desc), page, pageSize } → { list, total }
+   * 商品列表 { keyword, brand, category, modelId, condition(used|new), grade, storage, color, priceMin, priceMax, batteryMin, sort(price_asc|price_desc), page, pageSize } → { list, total }
    * 成色/电池/价格按当前渠道公开可见的取值由服务端筛选；价格为当前渠道价（零售/同行/分享快照）
    */
   units: params => http.get('/shop/units', params, { optionalSession: true }),
+  /** 当前筛选条件 → {total,minPrice,maxPrice,clear,values,priceCounts,batteryCounts,hasBattery}，各选项保留其余条件独立计数 */
+  facets: params => http.get('/shop/facets', params, { optionalSession: true, showError: false }),
   /** 收藏分页 {page,pageSize} → 当前渠道可见的设备、收藏时间和相对收藏时的价格变化 */
   favorites: params => http.get('/shop/favorites', params, { requireSession: true, showError: false }),
   /** 设置本人收藏目标状态 → {unitId,active,favoriteCount}，不能传递价格或身份 */
@@ -27,7 +29,7 @@ module.exports = {
   availability: shareId => http.get('/shop/availability', {}, { optionalSession: true, showError: false, header: { 'X-Channel': shareId || '' } }),
   /** 单机详情。服务端按身份计算 price，contactVersion 用于咨询预约及代理下单时核对 */
   unit: (id, shareId, options = {}) => http.get(`/shop/units/${id}`, undefined, { optionalSession: true, showError: options.showError !== false, ...(shareId !== undefined ? { header: { 'X-Channel': shareId } } : {}) }),
-  /** 当前渠道的分类、品牌、系列、型号与在售数量。withStamp 同时返回变化版本。 */
+  /** 当前渠道的分类、品牌、系列、型号、各新旧状态的款数与起价。withStamp 同时返回变化版本。 */
   categories: ({ withStamp } = {}) => http.get('/shop/categories', { withStamp }, { optionalSession: true, showError: false }),
   /** 预约可选时段与北京时间日期范围 → {timeSlots,minDate,maxDate,notice,lockMinutes}；提交仍需门店确认 */
   contactOptions: () => http.get('/shop/contact-options', undefined, { optionalSession: true, showError: false }),

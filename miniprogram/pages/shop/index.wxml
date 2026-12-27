@@ -1,5 +1,6 @@
 <wxs module="f" src="../../utils/filters.wxs" />
 <import src="../../templates/home-poster.wxml"/>
+<page-meta page-style="{{filterVisible || readingBanner ? 'overflow:hidden' : ''}}" />
 <theme-shell>
 <view class="container has-tabbar home {{shortWindow ? 'short' : ''}}" style="--top-space:{{titleBottom}}px">
   <view class="mast">
@@ -77,7 +78,12 @@
     </view>
   </block>
   <view id="filter-anchor"></view>
-  <shop-filter id="filter" class="filter-sticky {{filterRaised ? 'raised' : ''}}" compact="{{true}}" dark="{{shopDark}}" value="{{filters}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
+  <shop-filter id="filter" class="filter-sticky {{filterRaised ? 'raised' : ''}}" dark="{{shopDark}}" value="{{filters}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
+  <view class="active-tags" wx:if="{{tags.length}}">
+    <view class="active-tag" wx:for="{{tags}}" wx:key="key" data-key="{{item.key}}" bindtap="onRemoveTag" aria-role="button" aria-label="移除{{item.label}}">
+      <text class="ellipsis">{{item.label}}</text><image src="/assets/icons/ui-close{{shopDark ? '-light' : ''}}.svg" />
+    </view>
+  </view>
   <view wx:if="{{filtered}}" class="filter-summary">
     <text>{{loading ? '正在筛选' : error ? '未能获取数量' : '找到 ' + total + ' 款现货'}}</text>
     <view class="clear-filters" role="button" bindtap="onReset">清空筛选</view>

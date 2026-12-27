@@ -1,7 +1,7 @@
 @import "../../../styles/shop-list.wxss";
 .lookup { padding-top: 0; }
 .lookup-head { position: sticky; top: 0; background: var(--c-bg); z-index: 28; padding: 14rpx 0 0; }
-.field-search, .clear, .to-saved, .active-tags, .active-tag, .no-match { display: flex; align-items: center; }
+.field-search, .clear, .to-saved, .no-match { display: flex; align-items: center; }
 .field-search { background: var(--c-surface); border-radius: var(--radius); padding: 0 12rpx 0 22rpx; height: 88rpx; box-shadow: var(--e1); }
 .magnifier { width: 36rpx; height: 36rpx; margin-right: 16rpx; }
 .field-search input { font-size: 28rpx; height: 80rpx; color: var(--c-ink); }
@@ -16,9 +16,6 @@
 .clear-history { font-size: 24rpx; line-height: 70rpx; color: var(--c-muted); }
 .recent-items { white-space: nowrap; }
 .recent-item { display: inline-block; vertical-align: top; font-size: 25rpx; line-height: 60rpx; padding: 0 22rpx; background: var(--c-well); color: var(--c-ink-2); border-radius: var(--radius-pill); margin-right: 14rpx; max-width: 400rpx; overflow: hidden; text-overflow: ellipsis; }
-.active-tags { flex-wrap: wrap; gap: 14rpx; margin: 12rpx 0 4rpx; }
-.active-tag { max-width: 100%; gap: 10rpx; padding: 0 16rpx; font-size: 25rpx; line-height: 58rpx; color: var(--c-accent); background: var(--c-accent-soft); border-radius: var(--radius-sm); }
-.active-tag image { width: 26rpx; height: 26rpx; flex: none; }
 .to-saved { font-size: 25rpx; gap: 8rpx; line-height: 62rpx; }
 .to-saved image { width: 30rpx; height: 30rpx; }
 .no-match { flex-direction: column; gap: 18rpx; padding: 80rpx 12rpx; }

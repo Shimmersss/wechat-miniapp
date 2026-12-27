@@ -8,6 +8,7 @@ const sharedChannel = require("./shared/shop-channel");
 const { publicView } = require("./shared/public-unit");
 const selection = require("./selection");
 const { expandBrandKey } = require("./shared/shop-brands");
+const { PRICE_RANGES, BATTERY_OPTIONS } = require("./shared/shop-ranges");
 const { signBlocks } = require("./shared/shop-home");
 
 function page(q) {
@@ -41,22 +42,18 @@ async function banners(blocks) {
 async function catalog(ctx) {
   const user = await currentUser(ctx);
   const scope = await sharedChannel.catalogScope(ctx, user);
-  const result = await rpc("api_shop_visible_catalog", { p_user: user, p_ids: scope?.ids || null });
+  const result = await rpc("api_shop_directory", { p_user: user, p_shared: scope?.cards || null });
   const categories = require("./shared/shop-catalog").categories(result).filter(c => c.total > 0);
   return ctx.data.withStamp === true || ctx.data.withStamp === "true"
     ? { categories, stamp: scope?.stamp || result.stamp } : categories;
 }
 
-async function units(ctx) {
-  if (sharedChannel.sid(ctx))
-    return sharedChannel.list(ctx, await currentUser(ctx));
-  const q = ctx.data,
-    p = page(q),
-    user = await currentUser(ctx),
-    peer = user?.role === "peer";
+// 公开请求只接受确定的筛选键，角色、分享范围和统计分段一律由服务端提供。
+function filters(q, user) {
+  const peer = user?.role === "peer";
   const amount = (v, label) => {
     if (v === undefined || v === "") return undefined;
-    if (!/^\d{1,9}(\.\d{1,2})?$/.test(String(v)))
+    if (!["string", "number"].includes(typeof v) || !/^\d{1,9}(\.\d{1,2})?$/.test(String(v)))
       fail(400, label + "须为非负金额，最多两位小数");
     return String(v);
   };
@@ -70,7 +67,7 @@ async function units(ctx) {
     fail(400, "最低价不能高于最高价");
   let batteryMin;
   if (q.batteryMin !== undefined && q.batteryMin !== "") {
-    if (!/^\d{1,3}$/.test(String(q.batteryMin)) || Number(q.batteryMin) > 100)
+    if (!["string", "number"].includes(typeof q.batteryMin) || !/^\d{1,3}$/.test(String(q.batteryMin)) || Number(q.batteryMin) > 100)
       fail(400, "电池健康须为0～100的整数");
     batteryMin = String(q.batteryMin);
   }
@@ -85,25 +82,46 @@ async function units(ctx) {
     entry = expandBrandKey(text(q.brandKey, "品牌入口", 30));
     if (!entry) fail(400, "品牌入口无效");
   }
-  const countOnly = q.countOnly === true || q.countOnly === "true";
-  const query = {
-      flag: peer ? "sharePeer" : "showInShop",
-      audience: peer ? "peer" : "customer",
-      brand: opt(q.brand, "品牌", 50),
-      category: entry.category || opt(q.category, "分类", 60),
-      brandNames: entry.brandNames,
-      excludeBrandNames: entry.excludeBrandNames,
-      modelId: opt(q.modelId, "型号", 60),
-      condition: q.condition || undefined,
-      keyword: opt(q.keyword, "搜索", 100),
-      priceMin,
-      priceMax,
-      grade: opt(q.grade, "成色", 20),
-      batteryMin,
-      sort: q.sort || undefined,
-      limit: countOnly ? 0 : p.pageSize,
-      offset: p.offset,
+  return {
+    flag: peer ? "sharePeer" : "showInShop",
+    audience: peer ? "peer" : "customer",
+    brand: opt(q.brand, "品牌", 50),
+    category: entry.category || opt(q.category, "分类", 60),
+    brandNames: entry.brandNames,
+    excludeBrandNames: entry.excludeBrandNames,
+    modelId: opt(q.modelId, "型号", 60),
+    condition: q.condition || undefined,
+    keyword: opt(q.keyword, "搜索", 100),
+    priceMin,
+    priceMax,
+    grade: opt(q.grade, "成色", 40),
+    color: opt(q.color, "颜色", 80),
+    storage: opt(q.storage, "容量", 80),
+    batteryMin,
+    sort: q.sort || undefined,
   };
+}
+
+async function facets(ctx) {
+  const user = await currentUser(ctx);
+  const query = filters(ctx.data, user);
+  const cards = sharedChannel.sid(ctx) ? await sharedChannel.facetCards(ctx, user, query) : null;
+  return rpc("api_shop_facets", {
+    p: {
+      ...query,
+      budgets: PRICE_RANGES.slice(1).map(({ min, max }, idx) => ({ idx, min: min || null, max: max || null })),
+      batteryOptions: BATTERY_OPTIONS.slice(1).map(option => option.value)
+    },
+    p_shared: cards
+  });
+}
+
+async function units(ctx) {
+  const q = ctx.data, p = page(q), user = await currentUser(ctx);
+  const peer = user?.role === "peer";
+  const countOnly = q.countOnly === true || q.countOnly === "true";
+  const query = { ...filters(q, user), limit: countOnly ? 0 : p.pageSize, offset: p.offset };
+  if (sharedChannel.sid(ctx)) return sharedChannel.list(ctx, user, query, p, countOnly);
   if (countOnly) {
     const res = await rpc("api_shop_units", { p: query });
     return { list: [], total: Number(res.total), page: p.page, pageSize: p.pageSize };
@@ -177,6 +195,7 @@ exports.main = createHandler([
   ["GET", "/shop/home", home],
   ["GET", "/shop/categories", catalog],
   ["GET", "/shop/units", units],
+  ["GET", "/shop/facets", facets],
   ["GET", "/shop/favorites", selection.favorites],
   ["PUT", "/shop/favorites/:id", selection.save],
   ["GET", "/shop/compare", selection.compare],

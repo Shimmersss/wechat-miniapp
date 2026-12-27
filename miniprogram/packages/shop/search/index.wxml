@@ -1,3 +1,4 @@
+<page-meta page-style="{{filterVisible ? 'overflow:hidden' : ''}}" />
 <theme-shell>
 <view class="container lookup">
   <view class="lookup-head">
@@ -7,7 +8,7 @@
       <view wx:if="{{input}}" class="clear" bindtap="onClearInput" aria-role="button" aria-label="清空关键词"><image src="/assets/icons/ui-close{{shopDark ? '-light' : ''}}.svg" /></view>
       <view class="submit" bindtap="onSearch" aria-role="button">搜索</view>
     </view>
-    <shop-filter id="search-filter" class="filters" value="{{filters}}" compact="{{true}}" dark="{{shopDark}}" keyword="{{input}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
+    <shop-filter id="search-filter" class="filters" value="{{filters}}" names="{{names}}" dark="{{shopDark}}" keyword="{{input}}" bind:change="onFilterChange" bind:overlay="onFilterOverlay" />
   </view>
   <view wx:if="{{!input && !tags.length && history.length && !scoped}}" class="recent">
     <view class="row"><view class="recent-title">最近搜索</view><view class="clear-history" bindtap="onClearHistory">清空记录</view></view>
@@ -16,7 +17,7 @@
     </scroll-view>
   </view>
   <view class="active-tags" wx:if="{{tags.length}}">
-    <view class="active-tag" wx:for="{{tags}}" wx:key="key" data-key="{{item.key}}" bindtap="onRemoveTag">
+    <view class="active-tag" wx:for="{{tags}}" wx:key="key" data-key="{{item.key}}" bindtap="onRemoveTag" aria-role="button" aria-label="移除{{item.label}}">
       <text class="ellipsis">{{item.label}}</text><image src="/assets/icons/ui-close{{shopDark ? '-light' : ''}}.svg" />
     </view>
   </view>

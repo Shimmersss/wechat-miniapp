@@ -1,3 +1,4 @@
+<wxs module="f" src="../../utils/filters.wxs" />
 <theme-shell>
 <view class="container has-tabbar directory">
   <view class="directory-top">
@@ -42,8 +43,9 @@
     </view>
     <view class="series" wx:for="{{group.series}}" wx:key="label" wx:for-item="series">
       <view wx:if="{{series.label && group.series.length > 1}}" class="series-label">{{series.label}}</view>
-      <view class="model-row" wx:for="{{series.models}}" wx:key="id" wx:for-item="model" data-id="{{model.id}}" data-name="{{model.name}}" bindtap="onModelTap" aria-role="button">
+      <view class="model-row" wx:for="{{series.models}}" wx:key="id" wx:for-item="model" data-id="{{model.id}}" data-name="{{model.name}}" data-category="{{group.category}}" bindtap="onModelTap" aria-role="button">
         <text class="model-name flex-1">{{model.name}}</text>
+        <view wx:if="{{model.price !== null}}" class="model-price num">¥{{f.money(model.price)}}<text wx:if="{{model.count > 1}}"> 起</text></view>
         <text class="model-units num">{{model.count}} 款</text>
         <image src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
       </view>

@@ -1,8 +1,8 @@
+const { modelView } = require('../../utils/shop-models');
 const { SHOP_BRANDS, PHONE_CATEGORY, brandRank } = require('../../constants/shop-brands');
 
 /** 只统计服务端已允许展示的机型。这里的数量与现货列表一致，同批无串码设备按一款计。 */
 function groupsFor(categories, category, condition, imageBase) {
-  const countField = condition === 'new' ? 'fresh' : condition === 'used' ? 'used' : 'total';
   const groups = [];
   let models = 0, total = 0;
   for (const kind of categories) {
@@ -11,8 +11,7 @@ function groupsFor(categories, category, condition, imageBase) {
       const series = [];
       let count = 0;
       for (const range of brand.series) {
-        const entries = range.models.filter(m => m[countField] > 0)
-          .map(m => ({ id: m.id, name: m.name, count: m[countField] }));
+        const entries = range.models.map(model => modelView(model, condition)).filter(model => model.count > 0);
         if (!entries.length) continue;
         models += entries.length;
         count += entries.reduce((sum, model) => sum + model.count, 0);

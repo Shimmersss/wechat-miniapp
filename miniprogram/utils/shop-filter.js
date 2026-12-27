@@ -1,24 +1,10 @@
-/** 首页筛选的纯逻辑：品牌入口匹配、筛选条件转查询参数。价格和结果都以服务端为准。 */
+/** 首页、分类和搜索共用的条件。价格、命中数和公开字段始终以当前渠道的服务端结果为准。 */
 const { SHOP_BRANDS, PAGE_SIZE, PHONE_CATEGORY, findBrandEntry } = require('../constants/shop-brands');
+const { PRICE_RANGES, BATTERY_OPTIONS } = require('../constants/shop-ranges');
+const { money } = require('./format');
 
-// brandKey 是首页入口（见 constants/shop-brands.js），category 为分类入口或筛选抽屉选的分类
-const EMPTY_FILTERS = { brand: '', brandKey: '', category: '', modelId: '', modelName: '', condition: '', grade: '', batteryMin: '', priceMin: '', priceMax: '', sort: '' };
-
-const PRICE_RANGES = [
-  { label: '不限价格', min: '', max: '' },
-  { label: '2000以下', min: '', max: '1999.99' },
-  { label: '2000-3999', min: '2000', max: '3999.99' },
-  { label: '4000-5999', min: '4000', max: '5999.99' },
-  { label: '6000-7999', min: '6000', max: '7999.99' },
-  { label: '8000以上', min: '8000', max: '' }
-];
-
-const BATTERY_OPTIONS = [
-  { value: '', label: '不限' },
-  { value: '90', label: '90%以上' },
-  { value: '85', label: '85%以上' },
-  { value: '80', label: '80%以上' }
-];
+const EMPTY_SCOPE = { brand: '', brandKey: '', category: '', modelId: '', modelName: '', modelCategory: '' };
+const EMPTY_FILTERS = { ...EMPTY_SCOPE, condition: '', storage: '', color: '', grade: '', batteryMin: '', priceMin: '', priceMax: '', sort: '' };
 
 /** 首页入口固定展示，按 8 个一页分组；品牌展开由服务端完成，前端只传入口 key */
 function brandTiles(baseUrl = '') {
@@ -30,13 +16,14 @@ function brandTiles(baseUrl = '') {
 
 /** 点首页入口后的筛选条件：再点一次取消；入口、品牌、分类、型号互斥 */
 function applyBrandTile(filters, key) {
-  const next = { ...filters, brand: '', brandKey: '', category: '', modelId: '', modelName: '' };
+  const next = { ...filters, brand: '', brandKey: '', category: '', modelId: '', modelName: '', modelCategory: '' };
   if (filters.brandKey === key || !findBrandEntry(key)) return withoutPhoneOnly(next);
   return withoutPhoneOnly({ ...next, brandKey: key });
 }
 
 /** 当前条件限定的分类：入口优先，其次是筛选抽屉选的分类；空串表示不限 */
 function scopeCategory(filters) {
+  if (filters.modelId && filters.modelCategory) return filters.modelCategory;
   const entry = filters.brandKey ? findBrandEntry(filters.brandKey) : null;
   if (entry) return entry.type === 'category' ? entry.category : PHONE_CATEGORY;
   return filters.category || '';
@@ -52,11 +39,11 @@ function withoutPhoneOnly(filters) {
   return showBattery(filters) ? filters : { ...filters, batteryMin: '' };
 }
 
-/** 去掉空值后作为 /shop/units 的查询参数；modelName 只用于显示 */
+/** 去掉空值后作为 /shop/units 的查询参数；型号名称与所属分类仅供展示和计算可用选项 */
 function toQuery(filters) {
   const query = {};
   Object.keys(EMPTY_FILTERS).forEach((k) => {
-    if (k !== 'modelName' && filters[k] !== '' && filters[k] !== undefined) query[k] = filters[k];
+    if (k !== 'modelName' && k !== 'modelCategory' && filters[k] !== '' && filters[k] !== undefined) query[k] = filters[k];
   });
   return query;
 }
@@ -68,9 +55,47 @@ function priceError(min, max) {
   return '';
 }
 
-/** 筛选抽屉角标：抽屉里能改的条件数量 */
-function filterCount(f) {
-  return ['modelId', 'condition', 'grade', 'batteryMin'].filter((k) => f[k]).length + (f.priceMin !== '' || f.priceMax !== '' ? 1 : 0);
+function chooseModel(draft, model) {
+  return withoutPhoneOnly({ ...draft, ...EMPTY_SCOPE, modelId: model?.id || '', modelName: model?.name || '',
+    modelCategory: model?.category || '' });
 }
 
-module.exports = { EMPTY_FILTERS, PRICE_RANGES, BATTERY_OPTIONS, brandTiles, applyBrandTile, scopeCategory, showBattery, toQuery, priceError, filterCount };
+function priceTag(filters) {
+  const { priceMin: min, priceMax: max } = filters;
+  if (min === '' && max === '') return '';
+  if (max === '') return '¥' + money(min) + ' 起';
+  if (min === '') return '不超过 ¥' + money(max);
+  return '¥' + money(min) + ' 至 ' + money(max);
+}
+
+function tagsFor(filters, names = {}) {
+  const tags = [];
+  const tag = (key, label) => { if (label) tags.push({ key, label }); };
+  if (filters.brandKey) tag('brandKey', findBrandEntry(filters.brandKey)?.label);
+  if (filters.category) tag('category', names.category || filters.category);
+  if (filters.brand) tag('brand', names.brand || filters.brand);
+  if (filters.modelId) tag('modelId', filters.modelName || '已选型号');
+  if (filters.condition) tag('condition', filters.condition === 'new' ? '全新' : '二手');
+  tag('storage', filters.storage);
+  tag('color', filters.color);
+  tag('grade', filters.grade);
+  if (filters.batteryMin) tag('batteryMin', '电池 ≥ ' + filters.batteryMin + '%');
+  tag('price', priceTag(filters));
+  return tags;
+}
+
+function removeTag(filters, key) {
+  if (key === 'price') return { ...filters, priceMin: '', priceMax: '' };
+  if (key === 'modelId') return { ...filters, modelId: '', modelName: '', modelCategory: '' };
+  if (key === 'scope') return { ...filters, ...EMPTY_SCOPE };
+  if (!Object.prototype.hasOwnProperty.call(EMPTY_FILTERS, key)) return filters;
+  return { ...filters, [key]: '' };
+}
+
+function filterCount(filters) {
+  return ['brandKey','brand','category','modelId','condition','storage','color','grade','batteryMin']
+    .filter(key => filters[key]).length + (filters.priceMin !== '' || filters.priceMax !== '' ? 1 : 0);
+}
+
+module.exports = { EMPTY_FILTERS, PRICE_RANGES, BATTERY_OPTIONS, brandTiles, applyBrandTile, scopeCategory,
+  showBattery, toQuery, priceError, filterCount, chooseModel, tagsFor, removeTag };

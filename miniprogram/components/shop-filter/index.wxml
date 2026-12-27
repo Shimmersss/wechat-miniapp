@@ -1,114 +1,142 @@
-<view class="bar {{compact ? 'compact' : ''}}">
-  <view class="sorts">
-    <view class="sort sort-leading {{!value.sort ? 'on' : ''}}" data-sort="" bindtap="onSort">{{compact && !keyword && !value.brandKey && !value.brand && !value.category && !value.modelId && !count ? '全部现货' : '综合排序'}}</view>
-    <view class="sort {{value.sort ? 'on' : ''}}" data-sort="price" bindtap="onSort">
-      价格<view class="arrows"><view class="up {{value.sort === 'price_asc' ? 'lit' : ''}}"></view><view class="down {{value.sort === 'price_desc' ? 'lit' : ''}}"></view></view>
-    </view>
-    <view class="sort {{value.modelId ? 'on' : ''}}" bindtap="onOpenModel"><text class="sort-text">{{value.modelName || '型号'}}</text></view>
-    <view class="sort sort-last {{count ? 'on' : ''}}" data-panel="drawer" bindtap="onPanel"><image class="filter-icon" src="/assets/icons/ui-filter{{dark ? '-light' : ''}}.svg" />筛选<text wx:if="{{count}}" class="count">{{count}}</text></view>
+<wxs module="f" src="../../utils/filters.wxs" />
+<view class="sorts">
+  <view class="sort leading {{!value.sort ? 'on' : ''}}" data-sort="" role="button" aria-pressed="{{!value.sort}}" bindtap="onSort">{{!keyword && !count ? '全部现货' : '综合排序'}}</view>
+  <view class="sort {{value.sort ? 'on' : ''}}" data-sort="price" role="button" aria-label="{{value.sort === 'price_asc' ? '价格从高到低' : '价格从低到高'}}" bindtap="onSort">
+    价格<view class="arrows"><view class="up {{value.sort === 'price_asc' ? 'lit' : ''}}"></view><view class="down {{value.sort === 'price_desc' ? 'lit' : ''}}"></view></view>
   </view>
-  <view wx:if="{{!compact}}" class="chips">
-    <view class="chip {{open === 'grade' || value.grade ? 'on' : ''}}" data-panel="grade" bindtap="onPanel"><text>{{value.grade || '成色'}}</text><view class="caret {{open === 'grade' ? 'flip' : ''}}"></view></view>
-    <view class="chip {{open === 'price' || value.priceMin !== '' || value.priceMax !== '' ? 'on' : ''}}" data-panel="price" bindtap="onPanel"><text>价格区间</text><view class="caret {{open === 'price' ? 'flip' : ''}}"></view></view>
-    <view wx:if="{{showBattery}}" class="chip {{open === 'battery' || value.batteryMin ? 'on' : ''}}" data-panel="battery" bindtap="onPanel"><text>{{value.batteryMin ? value.batteryMin + '%以上' : '电池健康'}}</text><view class="caret {{open === 'battery' ? 'flip' : ''}}"></view></view>
+  <view class="sort {{value.modelId ? 'on' : ''}}" role="button" bindtap="onOpenModel"><text class="clip">{{value.modelName || '型号'}}</text></view>
+  <view class="sort last {{count ? 'on' : ''}}" role="button" bindtap="onPanel"><image class="filter-icon" src="/assets/icons/ui-filter{{dark ? '-light' : ''}}.svg" />筛选<text wx:if="{{count}}" class="count">{{count}}</text></view>
+</view>
+<view wx:if="{{open || modelOpen}}" class="mask" catchtouchmove="noop" bindtap="onMask"></view>
+<view wx:if="{{open}}" hidden="{{modelOpen}}" class="sheet">
+  <view class="handle"></view>
+  <view class="head">
+    <text class="headline">筛选现货</text>
+    <text class="subhead" wx:if="{{busy}}">正在核对…</text>
+    <text class="subhead clip" wx:elif="{{keyword}}">含“{{keyword}}”</text>
+    <text class="subhead" wx:elif="{{from}}">{{from}}</text>
+    <view class="close" bindtap="close" role="button" aria-label="取消筛选"><image class="close-icon" src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
+  </view>
+  <scroll-view class="body" scroll-y="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+    <view class="pad">
+      <view class="scope">
+        <view class="scope-open" bindtap="onOpenModel" role="button">
+          <text class="heading">型号</text>
+          <text class="scope-label clip {{scope ? 'picked' : ''}}">{{scope || '全部现货型号'}}</text>
+          <image class="chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+        </view>
+        <view wx:if="{{scope}}" class="scope-clear" data-field="scope" bindtap="onClearField" role="button">清除</view>
+      </view>
+      <view class="section">
+        <view class="section-head"><text class="heading">新旧</text><text class="explain">数字为切换后可选款数</text></view>
+        <view class="grid">
+          <view class="chip {{item.value === draft.condition ? 'selected' : ''}} {{previewTotal !== null && !item.count ? 'zero' : ''}}"
+            wx:for="{{conditions}}" wx:key="value" data-field="condition" data-value="{{item.value}}" bindtap="onPick" role="button" aria-pressed="{{item.value === draft.condition}}">
+            {{item.label}}<text class="counter" wx:if="{{previewTotal !== null}}">{{item.count}}</text>
+          </view>
+        </view>
+      </view>
+      <view class="section">
+        <view class="section-head">
+          <text class="heading">价格区间</text><text class="unit">元</text>
+          <view class="inline" wx:if="{{draft.priceMin !== '' || draft.priceMax !== ''}}" data-field="price" bindtap="onClearField" role="button">不限价格</view>
+        </view>
+        <view class="inputs">
+          <input class="price-input" type="digit" maxlength="12" placeholder="最低价" placeholder-class="ph" aria-label="最低价" value="{{draft.priceMin}}" data-field="priceMin" bindinput="onPriceInput" />
+          <view class="dash"></view>
+          <input class="price-input" type="digit" maxlength="12" placeholder="最高价" placeholder-class="ph" aria-label="最高价" value="{{draft.priceMax}}" data-field="priceMax" bindinput="onPriceInput" />
+        </view>
+        <view class="prices" wx:if="{{!invalid}}">
+          <view class="range {{item.min === draft.priceMin && item.max === draft.priceMax ? 'active' : ''}}" wx:for="{{bars}}" wx:key="min"
+            data-index="{{index}}" bindtap="onPriceRange" role="button" aria-pressed="{{item.min === draft.priceMin && item.max === draft.priceMax}}">
+            <view class="bar-top">{{previewTotal === null ? '' : item.count}}</view>
+            <view class="bar"><view class="fill" style="height:{{previewTotal === null ? 0 : item.height}}%"></view></view>
+            <view class="range-label">{{item.label}}</view>
+          </view>
+        </view>
+        <view wx:else class="field-error" role="alert">{{invalid}}</view>
+      </view>
+      <view class="section" wx:for="{{groups}}" wx:for-item="group" wx:key="field">
+        <view class="section-head">
+          <text class="heading">{{group.title}}</text>
+          <view class="inline" wx:if="{{draft[group.field]}}" data-field="{{group.field}}" bindtap="onClearField" role="button">清除</view>
+        </view>
+        <view class="grid">
+          <block wx:for="{{group.options}}" wx:key="value">
+            <view wx:if="{{group.options.length <= 6 || index < 5 || expanded[group.field] || draft[group.field] === item.value}}"
+              class="chip {{item.value === draft[group.field] ? 'selected' : ''}} {{previewTotal !== null && !item.count ? 'zero' : ''}}"
+              data-field="{{group.field}}" data-value="{{item.value}}" bindtap="onPick" role="button" aria-pressed="{{item.value === draft[group.field]}}">
+              <text class="chip-name">{{item.label}}</text><text class="counter" wx:if="{{previewTotal !== null}}">{{item.count}}</text>
+            </view>
+          </block>
+          <view wx:if="{{group.options.length > 6}}" class="chip more" role="button" data-field="{{group.field}}" bindtap="onExpand">
+            {{expanded[group.field] ? '收起' : '全部 ' + group.options.length}}
+          </view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+  <view class="foot">
+    <view class="retry" wx:if="{{warning}}" bindtap="onRetry" role="button"><text>{{warning}}</text><text class="strong">重试</text></view>
+    <view class="empty-hint" wx:elif="{{previewTotal === 0}}">没有匹配的现货{{relax.length ? '，可以放宽一项条件' : '，请调整条件或关键词'}}</view>
+    <view class="actions">
+      <view role="button" class="btn reset" bindtap="onReset">重置</view>
+      <view role="button" class="btn primary" wx:if="{{relax.length}}" bindtap="onRelax">不限{{relax[0].title}} · 看 {{relax[0].count}} 款</view>
+      <view role="button" class="btn primary" wx:elif="{{previewTotal === 0}}" bindtap="close">返回列表</view>
+      <view role="button" class="btn primary {{invalid ? 'inactive' : ''}}" wx:else bindtap="onConfirm">
+        {{invalid ? '请调整价格' : previewTotal === null ? '应用筛选' : '查看 ' + previewTotal + ' 款现货'}}
+      </view>
+    </view>
   </view>
 </view>
 
-<!-- 下拉面板 -->
-<block wx:if="{{open === 'grade' || open === 'price' || open === 'battery'}}">
-  <view class="mask" catchtouchmove="noop" bindtap="close"></view>
-  <view class="panel" catchtouchmove="noop">
-    <view wx:if="{{open === 'grade'}}" class="options">
-      <view wx:for="{{gradeOptions}}" wx:key="*this" class="option {{draft.grade === item ? 'on' : ''}}" data-field="grade" data-value="{{item}}" bindtap="onPick">{{item}}</view>
+<view wx:if="{{modelOpen}}" class="sheet finder">
+  <view class="handle"></view>
+  <view class="head">
+    <text class="headline">选择型号</text><text class="subhead" wx:if="{{!modelLoading && !modelError}}">{{matches}} 个型号</text>
+    <view class="close" bindtap="onCloseModel" role="button" aria-label="取消选择"><image class="close-icon" src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
+  </view>
+  <view class="find">
+    <image class="find-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+    <input class="find-input" placeholder="搜索全部品牌、系列或型号" placeholder-class="ph" value="{{input}}" bindinput="onModelSearch" maxlength="60" confirm-type="search" disabled="{{modelLoading || !!modelError}}" />
+    <view class="erase" wx:if="{{input}}" bindtap="onClearSearch" role="button" aria-label="清空型号搜索"><image class="find-icon" src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+  </view>
+  <block wx:if="{{!input && !modelLoading && !modelError}}">
+    <scroll-view wx:if="{{kinds.length > 1}}" class="tabs" scroll-x="{{true}}" show-scrollbar="{{false}}">
+      <view class="tab {{item.value === kind ? 'active' : ''}}" wx:for="{{kinds}}" wx:key="value" data-value="{{item.value}}" bindtap="onKind" role="button">{{item.label}}</view>
+    </scroll-view>
+    <scroll-view wx:if="{{brands.length > 1}}" class="brands" scroll-x="{{true}}" show-scrollbar="{{false}}">
+      <view class="brand {{!brand ? 'active' : ''}}" bindtap="onBrand" data-value="" role="button">全部品牌</view>
+      <view class="brand {{item.value === brand ? 'active' : ''}}" wx:for="{{brands}}" wx:key="value" data-value="{{item.value}}" bindtap="onBrand" role="button">{{item.label}}</view>
+    </scroll-view>
+  </block>
+  <view class="directory-info" wx:if="{{!modelError}}">
+    <text>{{condition === 'new' ? '全新' : condition === 'used' ? '二手' : '全部'}}现货 · 按型号统计</text>
+    <view class="inline" wx:if="{{condition}}" bindtap="onAllConditions" role="button">不限新旧</view>
+  </view>
+  <scroll-view class="body" scroll-y="{{true}}" scroll-top="{{modelTop}}" bindscroll="onModelScroll" bindscrolltolower="onMoreModels" lower-threshold="140">
+    <view class="status" wx:if="{{modelLoading}}">正在读取型号…</view>
+    <view class="status" wx:elif="{{modelError}}" role="alert">{{modelError}}<view class="retry-link" bindtap="onRetryModels" role="button">重新加载</view></view>
+    <view class="status" wx:elif="{{!matches}}">{{input ? '换个关键词试试' : '当前范围暂无现货'}}</view>
+    <block wx:else>
+    <view class="model {{picked && picked.id === item.id ? 'chosen' : ''}}" wx:for="{{models}}" wx:key="id"
+      data-index="{{index}}" role="button" aria-pressed="{{!!picked && picked.id === item.id}}" bindtap="onModel">
+      <view class="model-info">
+        <view class="model-name">{{item.name}}</view>
+        <view class="model-kind">{{item.label}} · {{item.kind}} · {{item.count}} 款</view>
+      </view>
+      <view class="model-price" wx:if="{{item.price !== null}}">¥{{f.money(item.price)}}<text class="model-from" wx:if="{{item.count > 1}}"> 起</text></view>
+      <view class="radio"><image class="check-icon" wx:if="{{picked && picked.id === item.id}}" src="/assets/icons/ui-check{{dark ? '-on-light' : '-on'}}.svg" /></view>
     </view>
-    <block wx:if="{{open === 'price'}}">
-      <view class="price-row">
-        <input class="price-input" type="digit" placeholder="最低价" placeholder-class="ph" value="{{draft.priceMin}}" data-field="priceMin" bindinput="onPriceInput" />
-        <view class="dash"></view>
-        <input class="price-input" type="digit" placeholder="最高价" placeholder-class="ph" value="{{draft.priceMax}}" data-field="priceMax" bindinput="onPriceInput" />
-      </view>
-      <view class="options">
-        <view wx:for="{{priceRanges}}" wx:key="label" class="option {{draft.priceMin === item.min && draft.priceMax === item.max ? 'on' : ''}}" data-min="{{item.min}}" data-max="{{item.max}}" bindtap="onPriceRange">{{item.label}}</view>
-      </view>
     </block>
-    <view wx:if="{{open === 'battery'}}" class="options">
-      <view wx:for="{{batteryOptions}}" wx:key="value" class="option {{draft.batteryMin === item.value ? 'on' : ''}}" data-field="batteryMin" data-value="{{item.value}}" bindtap="onPick">{{item.label}}</view>
-    </view>
+    <view wx:if="{{models.length < matches}}" class="retry-link" bindtap="onMoreModels" role="button">更多型号</view>
+  </scroll-view>
+  <view class="foot">
+    <view class="picked-model clip" wx:if="{{picked}}">已选 {{picked.name}}</view>
     <view class="actions">
-      <view class="action ghost" bindtap="onReset">重置</view>
-      <view class="action primary" bindtap="onConfirm">确定{{previewTotal !== null ? '（' + previewTotal + ' 台）' : ''}}</view>
+      <view role="button" class="btn reset" bindtap="onResetModel">不限型号</view>
+      <view role="button" class="btn primary" wx:if="{{picked && !modelLoading && !modelError}}" bindtap="onConfirmModel">选好了</view>
+      <view role="button" class="btn primary" wx:else bindtap="onCloseModel">返回</view>
     </view>
   </view>
-</block>
-
-<!-- 筛选抽屉 -->
-<block wx:if="{{open === 'drawer'}}">
-  <view class="mask full" catchtouchmove="noop" bindtap="close"></view>
-  <view class="drawer">
-    <scroll-view scroll-y="{{true}}" class="drawer-body">
-      <view class="line" bindtap="onOpenModel">
-        <text class="group-title">型号筛选</text>
-        <view class="line-value"><text class="ellipsis">{{draft.modelName || '请选择型号'}}</text><view class="caret point"></view></view>
-      </view>
-      <view class="group-title">新旧</view>
-      <view class="options">
-        <view wx:for="{{conditionOptions}}" wx:key="value" class="option {{draft.condition === item.value ? 'on' : ''}}" data-field="condition" data-value="{{item.value}}" bindtap="onPick">{{item.label}}</view>
-      </view>
-      <view class="group-title">成色</view>
-      <view class="options">
-        <view wx:for="{{gradeOptions}}" wx:key="*this" class="option {{draft.grade === item ? 'on' : ''}}" data-field="grade" data-value="{{item}}" bindtap="onPick">{{item}}</view>
-      </view>
-      <view class="group-title">价格区间</view>
-      <view class="price-row">
-        <input class="price-input" type="digit" placeholder="最低价" placeholder-class="ph" value="{{draft.priceMin}}" data-field="priceMin" bindinput="onPriceInput" />
-        <view class="dash"></view>
-        <input class="price-input" type="digit" placeholder="最高价" placeholder-class="ph" value="{{draft.priceMax}}" data-field="priceMax" bindinput="onPriceInput" />
-      </view>
-      <view class="options">
-        <view wx:for="{{priceRanges}}" wx:key="label" class="option {{draft.priceMin === item.min && draft.priceMax === item.max ? 'on' : ''}}" data-min="{{item.min}}" data-max="{{item.max}}" bindtap="onPriceRange">{{item.label}}</view>
-      </view>
-      <view wx:if="{{showBattery}}" class="group-title">电池健康</view>
-      <view wx:if="{{showBattery}}" class="options">
-        <view wx:for="{{batteryOptions}}" wx:key="value" class="option {{draft.batteryMin === item.value ? 'on' : ''}}" data-field="batteryMin" data-value="{{item.value}}" bindtap="onPick">{{item.label}}</view>
-      </view>
-    </scroll-view>
-    <view class="actions fixed">
-      <view class="action ghost" bindtap="onReset">重置</view>
-      <view class="action primary" bindtap="onConfirm">确定{{previewTotal !== null ? '（' + previewTotal + ' 台）' : ''}}</view>
-    </view>
-  </view>
-</block>
-
-<!-- 选择型号 -->
-<block wx:if="{{modelOpen}}">
-  <view class="mask full top" catchtouchmove="noop" bindtap="onCloseModel"></view>
-  <view class="sheet">
-    <view class="sheet-head"><text class="sheet-title">选择型号</text><view class="sheet-close" bindtap="onCloseModel"></view></view>
-    <scroll-view scroll-x="{{true}}" class="cat-scroll" enable-flex="{{true}}">
-      <view class="cats">
-        <view wx:for="{{categories}}" wx:key="value" class="cat {{categoryIndex === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onCategory">{{item.label}}</view>
-      </view>
-    </scroll-view>
-    <view wx:if="{{modelLoading}}" class="sheet-body models-status">正在获取现货型号…</view>
-    <view wx:elif="{{modelError}}" class="sheet-body models-status models-error" bindtap="onOpenModel">{{modelError}}，点击重试</view>
-    <view wx:elif="{{!categories.length}}" class="sheet-body models-status">暂无在售型号</view>
-    <view wx:else class="sheet-body">
-      <scroll-view scroll-y="{{true}}" class="side">
-        <view wx:for="{{categories[categoryIndex].brands}}" wx:key="value" class="side-item {{brandIndex === index ? 'on' : ''}}" data-index="{{index}}" bindtap="onBrand">{{item.label}}</view>
-      </scroll-view>
-      <scroll-view scroll-y="{{true}}" class="models">
-        <block wx:for="{{categories[categoryIndex].brands[brandIndex].series}}" wx:for-item="series" wx:key="label">
-          <view class="series">{{series.label}}</view>
-          <view class="model-grid">
-            <view wx:for="{{series.models}}" wx:for-item="model" wx:key="id" class="model {{model.id && modelDraft.id === model.id ? 'on' : ''}}" data-id="{{model.id}}" data-name="{{model.name}}" bindtap="onModel">{{model.name}}</view>
-          </view>
-        </block>
-        <view wx:if="{{!categories[categoryIndex].brands.length}}" class="models-empty">该分类暂无现货</view>
-      </scroll-view>
-    </view>
-    <view class="actions fixed">
-      <view class="action ghost" bindtap="onResetModel">重置</view>
-      <view class="action primary" bindtap="onConfirmModel">确定</view>
-    </view>
-  </view>
-</block>
+</view>

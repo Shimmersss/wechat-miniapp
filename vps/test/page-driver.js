@@ -12,7 +12,8 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
   if (events) modules.set("utils/events", { exports: events });
   const requests = [], modals = [], navigation = [], toasts = [], previews = [], copied = [];
   const application = { globalData: { privacy }, setPrivacy(value) { this.globalData.privacy = value; } };
-  let page, error;
+  let page, error, component;
+  const widgets = new Map(), specs = new Map();
   const wx = {
     getStorageSync: key => storage.get(key),
     setStorageSync: (key, data) => storage.set(key, structuredClone(data)),
@@ -42,8 +43,9 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
   const context = vm.createContext({
     wx, getApp: () => application, getCurrentPages: () => [...parents, page, ...children],
     setTimeout, setInterval, clearTimeout, clearInterval,
+    Component(spec) { component = spec; },
     Page(spec) {
-      page = { ...spec, route, options: query, setData(patch, done) {
+      page = { ...spec, route, options: query, selectComponent: key => widgets.get(key), setData(patch, done) {
         for (const [key, value] of Object.entries(patch)) {
           const parts = key.replace(/\[(\d+)]/g, ".$1").split(".");
           let target = this.data;
@@ -71,6 +73,37 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
       .runInContext(context)(req, mod, mod.exports);
     return mod.exports;
   }
+  // 挂载真实组件定义，复用页面的模块缓存、事件总线与 HTTP。属性由测试在页面更新后显式同步。
+  function mount(key, file, properties, handlers = {}) {
+    if (!specs.has(file)) {
+      component = null;
+      load(file);
+      assert.ok(component, file);
+      specs.set(file, component);
+    }
+    const spec = specs.get(file);
+    const props = Object.fromEntries(Object.entries(spec.properties || {}).map(([name, prop]) =>
+      [name, properties[name] ?? prop.value]));
+    const widget = {
+      ...spec.methods, data: structuredClone({ ...spec.data, ...props }), properties: props, setData: page.setData,
+      sync(patch) {
+        Object.assign(this.properties, patch);
+        this.setData(patch);
+        for (const [keys, observer] of Object.entries(spec.observers || {})) {
+          const names = keys.split(/,\s*/);
+          if (names.some(name => Object.hasOwn(patch, name))) observer.call(this, ...names.map(name => this.data[name]));
+        }
+      },
+      triggerEvent(name, detail) {
+        if (handlers[name]) this.event = page[handlers[name]]({ detail: structuredClone(detail) });
+      },
+      detach() { spec.lifetimes?.detached?.call(this); widgets.delete(key); }
+    };
+    widgets.set(key, widget);
+    widget.sync(props);
+    spec.lifetimes?.attached?.call(widget);
+    return widget;
+  }
   async function idle() {
     do {
       await Promise.all(pending);
@@ -89,12 +122,16 @@ async function openPage(t, { app, call, token, route, query = {}, privacy = fals
   load("utils/auth").saveSession({ token, user: await call("GET", "/auth/me", {}, token) });
   load(route);
   assert.ok(page, route);
-  t.after(async () => { page.onUnload?.(); await idle(); });
+  t.after(async () => {
+    for (const widget of widgets.values()) widget.detach();
+    page.onUnload?.();
+    await idle();
+  });
   const task = page.onLoad(query);
   const show = page.onShow?.();
   page.onReady?.();
   await Promise.all([task, show]);
   await idle();
-  return { page, wx, load, idle, storage, modals, confirm, navigation, requests, previews, toasts, copied };
+  return { page, wx, load, idle, mount, storage, modals, confirm, navigation, requests, previews, toasts, copied };
 }
 module.exports = { openPage, tap };

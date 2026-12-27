@@ -25,7 +25,8 @@ function categories(result) {
       }
       total += Number(m.total || 0);
       series.models.push({ id: m.id, name: m.name, total: Number(m.total || 0),
-        used: Number(m.used || 0), fresh: Number(m.fresh || 0) });
+        used: Number(m.used || 0), fresh: Number(m.fresh || 0),
+        price: m.price ?? null, usedPrice: m.usedPrice ?? null, newPrice: m.newPrice ?? null });
     }
     if (c.value === PHONE_CATEGORY)
       brands.sort((a, b) => brandRank(a.value, a.label) - brandRank(b.value, b.label));

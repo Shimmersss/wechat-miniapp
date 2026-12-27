@@ -10,7 +10,7 @@ const { snapshot, save } = require('../../utils/shop-snapshot');
 const channel = require('../../utils/channel');
 const { ROUTES } = require('../../utils/router');
 const { windowFor, resultPatch } = require('../../utils/shop-page');
-const { EMPTY_FILTERS, brandTiles, applyBrandTile, toQuery } = require('../../utils/shop-filter');
+const { EMPTY_FILTERS, brandTiles, applyBrandTile, toQuery, tagsFor, removeTag } = require('../../utils/shop-filter');
 
 // 门店未设置海报时，展示当前列表的实拍设备。首排之后取图，减少首屏重复。
 function highlights(units) {
@@ -29,7 +29,7 @@ createPage({
     titleTop: 44, titleHeight: 46, titleRight: 108, titleBottom: 90,
     homeBlocks: [], homeSlide: 0, readingBanner:null, posterExpanded:false,
     spotlight: [], spotlightIndex: 0, tilePage: 0, tilePages: brandTiles(brandAssetsBaseUrl),
-    brandImagesReady: {}, filters: EMPTY_FILTERS, filterRaised: false, filtered: false,
+    brandImagesReady: {}, filters: EMPTY_FILTERS, tags: [], filterRaised: false, filtered: false,
     list: [], page: 1, total: null, hasMore: false, loading: true, error: '', filterVisible: false
   },
   onLoad() {
@@ -45,10 +45,13 @@ createPage({
     return this.refresh();
   },
   onShopIdentityChanged() {
+    this.selectComponent('#filter')?.close();
     this._units++;
     live.stop(this);
     this._dirty = true;
-    this.setData({ list: [], spotlight: [], total: null, hasMore: false, page: 1 });
+    const peer = this.data.user?.role === 'peer';
+    this.setData({ list: [], spotlight: [], total: null, hasMore: false, page: 1,
+      ...(this._peer !== peer ? { filters: EMPTY_FILTERS, tags: [] } : {}) });
     if (this._visible) return this.refresh();
   },
   onResize() { this.setData(titleLayout()); },
@@ -61,7 +64,8 @@ createPage({
       this._context = source;
       clearTimeout(this._expiry);
       this.onCloseBanner();
-      this.setData({ filters: EMPTY_FILTERS, homeBlocks: [], homeSlide: 0, spotlight: [], list: [], total: null });
+      this.selectComponent('#filter')?.close();
+      this.setData({ filters: EMPTY_FILTERS, tags: [], homeBlocks: [], homeSlide: 0, spotlight: [], list: [], total: null });
       return this.refresh();
     }
     if (this.data.homeBlocks.length) this.refreshBanners(this.data.homeBlocks);
@@ -142,17 +146,19 @@ createPage({
     const revision = this._units = (this._units || 0) + 1;
     const includeHome = reset && !channel.getHeaderValue();
     const query = toQuery(this.data.filters);
+    this._peer = this.data.user?.role === 'peer';
     const filterKey = JSON.stringify([this.data.user?.id, this.data.user?.role, channel.getHeaderValue(), query]);
     const filtered = Object.keys(query).length > 0;
     const changed = filterKey !== this._filterKey;
     this._filterKey = filterKey;
     const window = windowFor(this.data.page, reset, !changed && keepPosition);
-    this.setData({ loading: true, error: '', filtered, ...(changed ? { list: [], total: null, spotlight: [] } : {}) });
+    this.setData({ loading: true, error: '', filtered, tags: tagsFor(this.data.filters), ...(changed ? { list: [], total: null, spotlight: [] } : {}) });
     try {
       const r = await api.shop.units({ ...query, ...window, ...(includeHome ? { includeHome: true } : {}) });
       if (revision !== this._units) return;
       if (!reset && oldStamp && oldStamp !== r.stamp) return this.refresh(true);
       live.watch(this, r.stamp, () => this.refresh(true));
+      if (this.data.filterVisible && oldStamp !== r.stamp) this.selectComponent('#filter')?.onRefreshStock();
       const patch = resultPatch(this.data.list, r, window, reset);
       const spotlight = reset && !filtered && !this.data.scoped ? highlights(patch.list.slice(0, 20)) : [];
       this.setData({
@@ -171,8 +177,7 @@ createPage({
     } finally { if (revision === this._units) this.setData({ loading: false }); }
   },
   onBrandTap(e) {
-    this.setData({ filters: applyBrandTile(this.data.filters, e.currentTarget.dataset.key) });
-    return this.loadUnits(true);
+    return this.setFilters(applyBrandTile(this.data.filters, e.currentTarget.dataset.key));
   },
   onBrandImageLoad(e) {
     const key = e.currentTarget.dataset.key;
@@ -180,17 +185,26 @@ createPage({
   },
   onTilePage(e) { this.setData({ tilePage: e.detail.current }); },
   onTileDot(e) { this.setData({ tilePage: Number(e.currentTarget.dataset.index) }); },
-  onFilterChange(e) { this.setData({ filters: e.detail }); return this.loadUnits(true); },
+  setFilters(filters) {
+    this.setData({ filters });
+    const load = this.loadUnits(true);
+    const focus = () => {
+      if (this._visible && !this.data.filterVisible) wx.pageScrollTo({
+        selector: '#filter-anchor',
+        offsetTop: -this.data.titleBottom - 106 * wx.getWindowInfo().windowWidth / 750,
+        duration: 180
+      });
+    };
+    if (wx.nextTick) wx.nextTick(focus);
+    return load;
+  },
+  onFilterChange(e) { return this.setFilters(e.detail); },
+  onRemoveTag(e) { return this.setFilters(removeTag(this.data.filters, e.currentTarget.dataset.key)); },
   onReset() { this.setData({ filters: EMPTY_FILTERS }); return this.refresh(); },
   onFilterOverlay(e) {
-    const { open, full } = e.detail;
+    const { open } = e.detail;
     this.getTabBar?.()?.setHidden?.(open);
-    this.setData({ filterRaised: !!full, filterVisible: !!open });
-    if (open && !full) wx.pageScrollTo({
-      selector: '#filter-anchor',
-      offsetTop: -this.data.titleBottom - 106 * wx.getWindowInfo().windowWidth / 750,
-      duration: 150
-    });
+    this.setData({ filterRaised: !!open, filterVisible: !!open });
   },
   onSelectionUnavailable() { this.refresh(true); },
   onBrowseAll() { channel.clear(); selection.sync(this); this._context = ''; return this.onReset(); },

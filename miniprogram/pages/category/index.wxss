@@ -32,3 +32,5 @@
 .directory-state { padding: 100rpx 24rpx; gap: 24rpx; text-align: center; font-size: 28rpx; flex-direction: column; }
 .directory-state image { width: 86rpx; height: 86rpx; }
 .failure { color: var(--c-red); }
+.model-price { color: var(--c-price); font-weight: 660; font-size: 28rpx; max-width: 40%; overflow-wrap: anywhere; }
+.model-price text { color: var(--c-muted); font-size: 23rpx; font-weight: 480; }
