@@ -17,32 +17,41 @@
     <view class="toolbar">
       <view class="title">已选 {{list.length}} 台</view>
       <view class="clear" aria-role="button" bindtap="onClear">清空</view>
-      <view wx:if="{{list.length < 3}}" class="pick-more" aria-role="button" bindtap="onAdd"><image src="/assets/icons/ui-plus{{shopDark ? '-light' : ''}}.svg" />再选一台</view>
+      <view class="pick-more" aria-role="button" bindtap="onAdd"><image src="/assets/icons/ui-{{list.length < 3 ? 'plus' : 'search'}}{{shopDark ? '-light' : ''}}.svg" />{{list.length < 3 ? '再选一台' : '继续挑选'}}</view>
+    </view>
+    <view class="columns c{{list.length}} album">
+      <view class="device-photo {{item.unavailable ? 'unavailable' : ''}}" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="onSelect">
+        <offer-cover class="photo" size="tile" unit-id="{{item.id}}" src="{{item.thumbUrl || item.cover || ''}}" kind="{{item.mediaKind || ''}}" />
+        <view class="remove" catchtap="onRemove" data-id="{{item.id}}" aria-role="button" aria-label="移除第 {{index+1}} 台"><image src="/assets/icons/ui-close-ink.svg" /></view>
+        <view class="actions" wx:if="{{!item.unavailable}}">
+          <view aria-role="button" class="details-link">看详情</view>
+          <view catchtap="onFavorite" data-id="{{item.id}}" aria-role="button" aria-label="{{item.favorite ? '取消收藏' : '收藏'}}第 {{index+1}} 台" class="heart"><image src="/assets/icons/ui-heart{{item.favorite ? '-saved' : shopDark ? '-light' : ''}}.svg" /></view>
+        </view>
+        <view wx:else catchtap="onRemove" data-id="{{item.id}}" class="inactive">移除</view>
+      </view>
+      <view wx:if="{{list.length === 1}}" class="add-device" aria-role="button" bindtap="onAdd">
+        <image src="/assets/icons/ui-plus{{shopDark ? '-light' : ''}}.svg" />继续选设备
+      </view>
     </view>
     <view class="pinned">
-      <view class="columns c{{list.length}}">
-        <view class="device {{item.unavailable ? 'unavailable' : ''}}" wx:for="{{list}}" wx:key="id">
-          <view class="device-photo" bindtap="onSelect" data-id="{{item.id}}">
-            <offer-cover class="photo" size="tile" unit-id="{{item.id}}" src="{{item.thumbUrl || item.cover || ''}}" kind="{{item.mediaKind || ''}}" />
-            <view class="remove" catchtap="onRemove" data-id="{{item.id}}" aria-role="button" aria-label="移除第 {{index+1}} 台"><image src="/assets/icons/ui-close-ink.svg" /></view>
-          </view>
-          <view class="caption" bindtap="onSelect" data-id="{{item.id}}">
+      <view class="columns c{{list.length}} captions">
+        <view class="device" wx:for="{{list}}" wx:key="id">
+          <view class="caption" bindtap="onSelect" data-id="{{item.id}}" aria-role="button">
             <view class="device-name">{{item.unavailable ? '暂不可售' : item.name}}</view>
-            <view class="price-row" wx:if="{{!item.unavailable}}"><price-tag value="{{item.price}}" size="{{list.length === 3 || item.price > 99999 ? 'sm' : 'md'}}" /></view>
+            <block wx:if="{{!item.unavailable}}">
+              <view class="tag">{{item.tag}}</view>
+              <view class="price-row"><price-tag value="{{item.price}}" size="{{list.length === 3 || item.price > 99999 ? 'sm' : 'md'}}" /></view>
+            </block>
           </view>
-          <view class="actions" wx:if="{{!item.unavailable}}">
-            <view bindtap="onSelect" data-id="{{item.id}}" aria-role="button" class="details-link">详情</view>
-            <view bindtap="onFavorite" data-id="{{item.id}}" aria-role="button" aria-label="{{item.favorite ? '取消收藏' : '收藏'}}{{item.name}}" class="heart"><image src="/assets/icons/ui-heart{{item.favorite ? '-saved' : shopDark ? '-light' : ''}}.svg" /></view>
+          <view wx:if="{{active >= 2 && !item.unavailable}}" class="compare-price {{referenceId === item.id ? 'reference' : ''}}" bindtap="onReference" data-id="{{item.id}}" aria-role="button" aria-pressed="{{referenceId === item.id}}" aria-label="用第 {{index+1}} 台作为参照">
+            <image wx:if="{{referenceId === item.id}}" src="/assets/icons/ui-check-on{{shopDark ? '-light' : ''}}.svg" />
+            {{referenceId === item.id ? '参照价' : item.delta}}
           </view>
-          <view wx:else bindtap="onRemove" data-id="{{item.id}}" class="inactive">移除</view>
-        </view>
-        <view wx:if="{{list.length === 1}}" class="add-device" aria-role="button" bindtap="onAdd">
-          <image src="/assets/icons/ui-plus{{shopDark ? '-light' : ''}}.svg" />继续选设备
         </view>
       </view>
       <view class="summary row">
-        <text>{{loading ? '重新核验中…' : active >= 2 ? differences.length + ' 项参数不同' : '至少选两台在售设备进行对比'}}</text>
-        <view wx:if="{{active >= 2}}" class="difference" bindtap="onDifference" aria-role="button" aria-label="只看不同">只看不同<view class="toggle {{onlyDifference ? 'on' : ''}}"><view /></view></view>
+        <text>{{loading ? '正在核对价格…' : active >= 2 ? differences.length + ' 项不同 · 点差价切换参照' : '至少选两台在售设备进行对比'}}</text>
+        <view wx:if="{{active >= 2}}" class="difference" bindtap="onDifference" aria-role="button" aria-pressed="{{onlyDifference}}">只看不同<view class="toggle {{onlyDifference ? 'on' : ''}}"><view /></view></view>
       </view>
     </view>
     <view wx:if="{{active > 0}}" class="comparison">

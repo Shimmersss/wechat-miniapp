@@ -3,24 +3,42 @@ const api = require('../../../api/index');
 const { ROUTES } = require('../../../utils/router');
 const live = require('../../../utils/shop-live');
 const selection = require('../../../utils/shop-selection');
-const { date, money } = require('../../../utils/format');
+const { windowFor, resultPatch } = require('../../../utils/shop-page');
+const { storeTime, money } = require('../../../utils/format');
 const { display } = require('../../../utils/product-info');
+const { confirmSensitive } = require('../../../utils/confirm');
+
+const modes = [
+  { value: 'all', label: '全部' }, { value: 'available', label: '在售' },
+  { value: 'reduced', label: '已降价' }, { value: 'unavailable', label: '暂不可售' }
+];
+const order = [
+  { value: 'saved', label: '最近收藏' }, { value: 'drop', label: '降价最多' },
+  { value: 'price_asc', label: '价格从低到高' }, { value: 'price_desc', label: '价格从高到低' }
+];
+const fresh = {
+  input: '', keyword: '', mode: 'all', sort: 0, list: [], page: 1, hasMore: false,
+  total: 0, favoriteCount: 0, counts: {}, loading: false, error: ''
+};
 
 function present(unit) {
-  const change = unit.priceDelta;
-  const savedDate = date(unit.savedAt, 'YYYY-MM-DD');
+  const savedDate = storeTime(unit.savedAt, 'YYYY-MM-DD');
   if (unit.unavailable) return { ...unit, savedDate };
-  const spec = [unit.storage, unit.color, unit.grade, unit.battery != null && display('battery', unit.battery)].filter(Boolean).join(' · ');
-  const delta = !change ? '' : (change < 0 ? '比收藏时低 ¥' : '比收藏时高 ¥') + money(Math.abs(change));
-  return { ...unit, savedDate, spec, delta };
+  const spec = [[unit.ram, unit.storage].filter(Boolean).join('+'), unit.color,
+    unit.condition === 'new' ? '全新' : unit.grade, unit.battery != null && display('battery', unit.battery)]
+    .filter(Boolean).join(' · ');
+  const delta = unit.priceDelta;
+  return { ...unit, savedDate, spec, before: delta ? '收藏时 ¥' + money(unit.savedPrice) : '',
+    change: delta ? (delta < 0 ? '降了 ¥' : '涨了 ¥') + money(Math.abs(delta)) : '' };
 }
 
 createPage({
   ...selection.methods,
-  data: { ...selection.defaults, list: [], loading: true, error: '', page: 1, hasMore: false, total: 0 },
-  onLoad() {
+  data: { ...selection.defaults, ...fresh, modes, order, loading: true },
+  onLoad(query) {
     this.revision = 0;
     selection.attach(this);
+    if (modes.some(item => item.value === query.mode)) this.setData({ mode: query.mode });
     return this.load(true);
   },
   onShow() {
@@ -28,52 +46,80 @@ createPage({
     selection.sync(this);
     if (this.returning) {
       this.returning = false;
-      this.load(true, true);
+      return this.load(true, true);
     }
   },
-  onHide() { live.hide(this); this.returning = true; },
-  onUnload() { this.revision++; selection.detach(this); live.hide(this); },
-  onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
-  onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.error) this.load(false); },
+  onHide() { clearTimeout(this.typing); live.hide(this); this.returning = true; },
+  onUnload() { clearTimeout(this.typing); this.revision++; selection.detach(this); live.hide(this); },
+  onPullDownRefresh() { return this.load(true).finally(() => wx.stopPullDownRefresh()); },
+  onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.error) return this.load(false); },
   onShopIdentityChanged() {
-    this.setData({ list: [], total: 0, hasMore: false });
     if (this.establishing && this.data.user) return;
+    clearTimeout(this.typing);
     this.revision++;
     live.stop(this);
-    if (!this.data.user) this.setData({ loading: false, error: '登录状态已变化，请重新获取收藏' });
+    this.setData({ ...fresh });
+    if (!this.data.user) this.setData({ error: '登录状态已变化，请重新获取收藏' });
     else if (!this._shopHidden) this.load(true);
   },
   onFavoriteChanged({ unitId, active, favoriteCount }) {
-    if (active || this._shopHidden) return;
-    const list = this.data.list.filter(unit => unit.id !== unitId);
-    this.setData({ list, total: favoriteCount, hasMore: list.length < favoriteCount });
-    this.load(true, true);
+    if (this._shopHidden) return;
+    if (!active) this.setData({ list: this.data.list.filter(unit => unit.id !== unitId) });
+    this.setData({ favoriteCount });
+    return this.load(true, true);
   },
   onRetry() { return this.load(!this.data.list.length || this.retryReset, true); },
+  onInput(e) {
+    clearTimeout(this.typing);
+    live.stop(this);
+    this.revision++;
+    this.setData({ input: e.detail.value, loading: true, error: '', list: [], total: 0, counts: {}, hasMore: false });
+    this.typing = setTimeout(() => this.onSearch(), 320);
+  },
+  onSearch() { return this.update({}); },
+  onClearSearch() { return this.update({ input: '' }); },
+  onClearAll() { return this.update({ input: '', mode: 'all', sort: 0 }); },
+  onMode(e) {
+    const { mode } = e.currentTarget.dataset;
+    if (mode === this.data.mode || !modes.some(item => item.value === mode)) return;
+    return this.update({ mode });
+  },
+  onOrder(e) {
+    const sort = Number(e.detail.value);
+    if (!order[sort] || sort === this.data.sort) return;
+    return this.update({ sort });
+  },
+  update(patch) {
+    this.setData({ ...patch, list: [], total: 0, hasMore: false });
+    wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+    return this.load(true);
+  },
   async load(reset, keep = false) {
+    clearTimeout(this.typing);
     const revision = ++this.revision;
     const lastStamp = this._watch?.stamp;
     live.stop(this);
     if (this.data.scoped) {
-      this.setData({ list: [], total: 0, loading: false, error: '', hasMore: false });
+      this.setData({ ...fresh });
       return;
     }
-    const page = reset ? 1 : this.data.page + 1;
-    const pages = reset && keep ? Math.min(5, this.data.page) : 1;
-    this.setData({ loading: true, error: '' });
+    const { mode, sort, page } = this.data;
+    const keyword = this.data.input.trim();
+    const range = windowFor(page, reset, keep && keyword === this.data.keyword);
+    this.setData({ loading: true, error: '', keyword });
     try {
       this.establishing = !this.data.user;
-      const result = await api.shop.favorites({ page, pageSize: 20 * pages });
-      if (revision !== this.revision) return;
+      const result = await api.shop.favorites({ ...range, view: 'saved', mode, sort: order[sort].value, keyword });
+      if (revision !== this.revision || this.data.scoped) return;
       if (!reset && lastStamp && lastStamp !== result.stamp) return this.load(true, true);
-      const list = (reset ? [] : this.data.list).concat(result.list.map(present));
-      this.setData({ list, page: reset ? pages : page, total: result.total, hasMore: list.length < result.total });
+      this.setData({ ...resultPatch(this.data.list, { ...result, list: result.list.map(present) }, range, reset),
+        counts: result.counts, favoriteCount: result.favoriteCount });
       live.watch(this, result.stamp, () => this.load(true, true));
     } catch (error) {
       if (revision !== this.revision) return;
       this.retryReset = reset;
       this.setData({ error: error.message || '收藏加载失败，请重试',
-        ...(reset ? { list: [], hasMore: false, total: 0 } : {}) });
+        ...(reset ? { list: [], hasMore: false, total: 0, counts: {} } : {}) });
     } finally {
       if (revision === this.revision) {
         this.establishing = false;
@@ -84,6 +130,22 @@ createPage({
   onUnit(e) {
     const id = e.currentTarget.dataset.id;
     if (this.data.list.some(u => u.id === id && !u.unavailable)) this.$go(ROUTES.PRODUCT, { id });
+  },
+  onContact(e) {
+    const unitId = e.currentTarget.dataset.id;
+    if (this.data.list.some(u => u.id === unitId && !u.unavailable)) this.$go(ROUTES.CONSULT, { unitId });
+  },
+  async onRemove(e) {
+    if (this.confirming) return;
+    const scope = selection.identity();
+    const item = this.data.list.find(row => row.id === e.currentTarget.dataset.id);
+    if (!item) return;
+    this.confirming = true;
+    try {
+      const { confirmed } = await confirmSensitive({ title: '取消收藏？', confirmText: '移除',
+        content: item.name + ' 将从收藏夹移除。再次收藏时，价格变化会从新的收藏价开始计算。' });
+      if (confirmed && !this._shopHidden && scope === selection.identity()) await this.onFavorite(e);
+    } finally { this.confirming = false; }
   },
   onShop() { this.$go(ROUTES.SHOP); }
 });

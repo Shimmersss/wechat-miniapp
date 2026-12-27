@@ -45,12 +45,11 @@ createPage({
     if (!this._shopHidden) this.load();
   },
   onSelectionUnavailable() { return this.load(); },
-  onCompareRelated(e) {
+  async onCompareRelated(e) {
     const id = e.detail.id;
     if (this.data.comparing[id]) return this.onCompare(e);
     const candidate = this.data.sameModel.concat(this.data.similar).find(item => item.id === id);
-    if (!selection.add([this.data.unit, candidate])) return this.$toast('最多对比 3 台，可先移除一台');
-    this.onViewCompare();
+    if (await selection.choose(this, [this.data.unit, candidate])) this.onViewCompare();
   },
   trackExtra() { return this.data.id ? { unitId: this.data.id } : {}; },
   async load() {

@@ -1,8 +1,8 @@
 /** 分享价与普通商城的收藏、比较严格分开。作用域由当前会话与分享头决定。 */
-const { rpc, fail } = require("./shared/gateway");
+const { rpc, fail, text } = require("./shared/gateway");
 const { currentUser, requireUser } = require("./shared/identity");
 const { resolveThumbnails } = require("./shared/stock-files");
-const { publicView, mediaKind } = require("./shared/public-unit");
+const { publicView, mediaKind, shopCard } = require("./shared/public-unit");
 const { sid, covers: sharedCovers } = require("./shared/shop-channel");
 const { integer } = require("./shared/stock-input");
 
@@ -26,36 +26,55 @@ async function save(ctx) {
 }
 
 async function read(action, user, data, page, pageSize) {
-  const result = await rpc("api_shop_selection", { p_action: action, p_user: user, p_data: data });
+  const params = { p_user: user, p_data: data };
+  const result = action === "saved" ? await rpc("api_shop_saved_list", params)
+    : action === "board" ? await rpc("api_shop_comparison", params)
+    : await rpc("api_shop_selection", { ...params, p_action: action });
   const channel = user?.role === "peer" ? "peer" : "customer";
   await resolveThumbnails(result.rows.filter(r => !r.unavailable), user);
   const saved = new Set(result.favoriteIds || []);
   const list = result.rows.map(row => {
-    if (row.unavailable) return action === "favorites"
+    if (row.unavailable) return action === "favorites" || action === "saved"
       ? { id: row.id, name: row.name, savedAt: row.savedAt, unavailable: true, favorite: true }
       : { id: row.id, unavailable: true };
     const unit = publicView(row, channel);
+    if (action === "saved") return { ...shopCard(unit), favorite: true, savedAt: row.savedAt,
+      savedPrice: Number(row.savedPrice), priceDelta: Number(row.priceDelta) };
+    if (action === "board") return { ...unit, priceDifference: Number(row.priceDifference), favorite: saved.has(row.id) };
     if (action === "favorites") return { ...unit, favorite: true, savedAt: row.savedAt, priceDelta: Number(row.priceDelta) };
     return { ...unit, favorite: saved.has(row.id) };
   });
-  return { list, total: Number(result.total), page, pageSize, stamp: result.stamp, favoriteCount: result.favoriteCount || 0 };
+  return { list, total: Number(result.total), page, pageSize, stamp: result.stamp, favoriteCount: result.favoriteCount || 0,
+    ...(action === "saved" ? { counts: result.counts } : {}),
+    ...(action === "board" ? { referenceId: result.referenceId } : {}) };
 }
 
 async function favorites(ctx) {
-  normalStore(ctx, ["page", "pageSize"]);
+  const scoped = ctx.data.view === "saved";
+  normalStore(ctx, scoped ? ["page", "pageSize", "view", "mode", "sort", "keyword"] : ["page", "pageSize"]);
   const user = await requireUser(ctx);
   const page = integer(ctx.data.page ?? 1, "页码", 1, 1000000);
   const limit = integer(ctx.data.pageSize ?? 20, "每页数量", 1, 100);
-  return read("favorites", user, { offset: (page - 1) * limit, limit }, page, limit);
+  const data = { offset: (page - 1) * limit, limit };
+  if (scoped) {
+    const { mode = "all", sort = "saved", keyword } = ctx.data;
+    if (!["all","available","reduced","unavailable"].includes(mode) || !["saved","price_asc","price_desc","drop"].includes(sort))
+      fail(400, "收藏条件无效");
+    return read("saved", user, { ...data, mode, sort, keyword: keyword ? text(keyword, "搜索", 100) : undefined }, page, limit);
+  }
+  return read("favorites", user, data, page, limit);
 }
 
 async function compare(ctx) {
-  normalStore(ctx, ["ids"]);
+  const board = ctx.data.view === "board";
+  normalStore(ctx, board ? ["ids", "view", "referenceId"] : ["ids"]);
   const raw = ctx.data.ids;
   if (typeof raw !== "string" || !raw.length || raw.length > 110) fail(400, "请选择 1 至 3 台设备");
   const ids = raw.split(",").map(unitId);
   if (ids.length > 3 || new Set(ids).size !== ids.length) fail(400, "请选择 1 至 3 台不同的设备");
-  return read("compare", await currentUser(ctx), { ids }, 1, ids.length);
+  const referenceId = ctx.data.referenceId ? unitId(ctx.data.referenceId) : undefined;
+  if (referenceId && !ids.includes(referenceId)) fail(400, "参照设备不在对比中");
+  return read(board ? "board" : "compare", await currentUser(ctx), { ids, referenceId }, 1, ids.length);
 }
 
 async function covers(ctx) {

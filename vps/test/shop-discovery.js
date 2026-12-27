@@ -107,4 +107,5 @@ module.exports = async function discovery(t, {app, owner, session, call, boss}) 
     }
   });
   await require('./discovery-page')(t, {app, call, buyer, peer, owner, model});
+  await require('./shortlist')(t, {app, call, buyer, peer, owner, model, rows});
 };

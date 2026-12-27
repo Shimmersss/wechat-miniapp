@@ -22,12 +22,13 @@ module.exports = {
     { optionalSession: true, showError: false, header: { 'X-Channel': shareId || '' } }),
   /** 当前筛选条件 → {total,minPrice,maxPrice,clear,values,priceCounts,batteryCounts,hasBattery}，各选项保留其余条件独立计数 */
   facets: params => http.get('/shop/facets', params, { optionalSession: true, showError: false }),
-  /** 收藏分页 {page,pageSize} → 当前渠道可见的设备、收藏时间和相对收藏时的价格变化 */
+  /** 收藏分页 {page,pageSize,view?:'saved',mode?,keyword?,sort?} → 同渠道可见设备、首次收藏价、差额与分组计数 */
   favorites: params => http.get('/shop/favorites', params, { requireSession: true, showError: false }),
   /** 设置本人收藏目标状态 → {unitId,active,favoriteCount}，不能传递价格或身份 */
   setFavorite: (id, active) => http.put(`/shop/favorites/${id}`, { active }, { requireSession: true, showError: false }),
-  /** 对比 1～3 台普通商城设备 → 按输入顺序返回授权公开参数，失效项只保留 id 与 unavailable */
-  compare: ids => http.get('/shop/compare', { ids: Array.isArray(ids) ? ids.join(',') : ids }, { optionalSession: true, showError: false }),
+  /** 对比 1～3 台普通商城设备，referenceId 可指定参照 → 原序公开参数与相对差额，失效项只保留 id 与 unavailable */
+  compare: (ids, referenceId) => http.get('/shop/compare',
+    { ids: Array.isArray(ids) ? ids.join(',') : ids, view: 'board', referenceId }, { optionalSession: true, showError: false }),
   /** 可见商品库存和价格的版本。分享请求只核对指定分享内的设备。 */
   availability: shareId => http.get('/shop/availability', {}, { optionalSession: true, showError: false, header: { 'X-Channel': shareId || '' } }),
   /** 单机详情。view=contact 只取咨询所需的卡片与价格快照。服务端按身份计算 price，contactVersion 用于咨询预约及代理下单时核对 */

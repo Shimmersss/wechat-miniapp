@@ -1,29 +1,56 @@
 <theme-shell>
 <view class="container favorites">
-  <view class="collection-head row" wx:if="{{list.length}}">
-    <view class="collection-title">已收藏 {{total}} 台</view>
-    <view class="disclaimer">{{user.role === 'peer' ? '同行价' : '零售价'}} · 最近收藏在前</view>
+  <view class="shelf" wx:if="{{!scoped && (favoriteCount || input || keyword || mode !== 'all')}}">
+    <view class="finder">
+      <view class="search-field">
+        <image src="/assets/icons/ui-search{{shopDark ? '-light' : ''}}.svg" />
+        <input value="{{input}}" bindinput="onInput" bindconfirm="onSearch" confirm-type="search" maxlength="64"
+          placeholder="在收藏里搜型号、容量或颜色" placeholder-class="placeholder" aria-label="搜索收藏" />
+        <view wx:if="{{input}}" class="clear" bindtap="onClearSearch" aria-label="清空搜索词" aria-role="button"><image src="/assets/icons/ui-close{{shopDark ? '-light' : ''}}.svg" /></view>
+      </view>
+      <picker class="order" range="{{order}}" range-key="label" value="{{sort}}" bindchange="onOrder" aria-label="收藏排序">
+        <view class="sorting">{{order[sort].label}}<image src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" /></view>
+      </picker>
+    </view>
+    <view class="modes">
+      <view class="mode {{mode === item.value ? 'chosen' : ''}}" wx:for="{{modes}}" wx:key="value" data-mode="{{item.value}}" bindtap="onMode" aria-role="button" aria-pressed="{{mode === item.value}}">
+        {{item.label}}<text wx:if="{{counts.all != null}}" class="count">{{counts[item.value] > 99 ? '99+' : counts[item.value]}}</text>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{list.length || (!error && !loading && favoriteCount)}}" class="context">
+    <text>{{keyword ? '匹配' : '共'}} {{total}} 台</text>
+    <text wx:if="{{mode !== 'unavailable'}}">{{user.role === 'peer' ? '同行价' : '零售价'}} · 与收藏时相比</text>
+    <text wx:else>恢复在售后会重新显示价格</text>
   </view>
   <view wx:for="{{list}}" wx:key="id" class="saved {{item.unavailable ? 'inactive' : ''}}">
-    <view class="body" bindtap="onUnit" data-id="{{item.id}}">
-      <offer-cover class="saved-photo" size="tile" unit-id="{{item.id}}" src="{{item.thumbUrl || item.cover || ''}}" kind="{{item.mediaKind || ''}}" />
-      <view class="flex-1">
+    <view class="body" bindtap="onUnit" data-id="{{item.id}}" aria-role="{{item.unavailable ? 'text' : 'button'}}">
+      <offer-cover wx:if="{{!item.unavailable}}" class="saved-photo" size="tile" unit-id="{{item.id}}" src="{{item.cover || ''}}" kind="{{item.mediaKind || ''}}" />
+      <view wx:else class="offline"><image src="/assets/icons/ui-box{{shopDark ? '-light' : ''}}.svg" /></view>
+      <view class="copy">
         <view class="name">{{item.name}}</view>
         <view wx:if="{{item.unavailable}}" class="unavailable">暂不可售</view>
         <block wx:else>
           <view wx:if="{{item.spec}}" class="spec">{{item.spec}}</view>
-          <view class="price-row"><price-tag value="{{item.price}}" size="md" /></view>
-          <view wx:if="{{item.delta}}" class="delta {{item.priceDelta < 0 ? 'down' : ''}}">{{item.delta}}</view>
+          <view class="price-row">
+            <price-tag value="{{item.price}}" size="md" />
+            <text wx:if="{{item.change}}" class="change {{item.priceDelta < 0 ? 'drop' : ''}}">{{item.change}}</text>
+          </view>
+          <view class="before" wx:if="{{item.before}}">{{item.before}}</view>
         </block>
       </view>
+      <view class="cancel" catchtap="onRemove" data-id="{{item.id}}" aria-role="button" aria-label="取消收藏{{item.name}}"><image src="/assets/icons/ui-heart-saved.svg" /></view>
     </view>
     <view class="bottom">
       <view class="saved-date">{{item.savedDate}} 收藏</view>
-      <view class="cancel" bindtap="onFavorite" data-id="{{item.id}}" aria-role="button">{{item.unavailable ? '移除' : '取消收藏'}}</view>
-      <view wx:if="{{!item.unavailable}}" class="compare {{comparing[item.id] ? 'selected' : ''}}" bindtap="onCompare" data-id="{{item.id}}" aria-role="button">
-        <image src="/assets/icons/ui-{{comparing[item.id] ? 'check-on' : 'compare'}}{{shopDark ? '-light' : ''}}.svg" />
-        {{comparing[item.id] ? '已选' : '对比'}}
-      </view>
+      <block wx:if="{{!item.unavailable}}">
+        <view class="option {{comparing[item.id] ? 'selected' : ''}}" bindtap="onCompare" data-id="{{item.id}}" aria-role="button" aria-pressed="{{comparing[item.id]}}">
+          <image src="/assets/icons/ui-{{comparing[item.id] ? 'check-on' : 'compare'}}{{shopDark ? '-light' : ''}}.svg" />
+          {{comparing[item.id] ? '已选' : '对比'}}
+        </view>
+        <view class="option consult" bindtap="onContact" data-id="{{item.id}}" aria-role="button">咨询门店</view>
+      </block>
+      <view wx:else class="option" bindtap="onRemove" data-id="{{item.id}}" aria-role="button">移除</view>
     </view>
   </view>
   <view wx:if="{{scoped}}" class="saved-state">
@@ -35,6 +62,11 @@
     <button class="btn btn-primary" bindtap="onRetry">重新获取</button>
   </view>
   <view wx:elif="{{loading}}" class="end">正在核对收藏…</view>
+  <view wx:elif="{{!list.length && favoriteCount}}" class="saved-state">
+    <view class="icon"><image src="/assets/icons/ui-search{{shopDark ? '-light' : '-ink'}}.svg" /></view>
+    <view class="h2">{{keyword ? '没找到匹配的收藏' : mode === 'reduced' ? '暂时没有降价的设备' : mode === 'unavailable' ? '收藏的设备都在售' : '暂时没有在售设备'}}</view>
+    <button class="btn btn-line" bindtap="onClearAll">查看全部收藏</button>
+  </view>
   <view wx:elif="{{!list.length}}" class="saved-state">
     <view class="icon"><image src="/assets/icons/ui-heart{{shopDark ? '-light' : '-ink'}}.svg" /></view>
     <view class="h2">还没有收藏的设备</view>

@@ -1,4 +1,4 @@
-/** 对比只保留本次浏览的 3 个编号、名称与缩略图。价格和参数进入对比页时重新读。 */
+/** 对比只保留本次浏览的 3 个编号、名称、公开规格摘要与缩略图。价格和参数进入对比页时重新读。 */
 const api = require('../api/index');
 const channel = require('./channel');
 const auth = require('./auth');
@@ -32,17 +32,56 @@ function setTray(rows) {
 }
 function clear() { setTray([]); }
 function remove(id) { setTray(current().filter(u => u.id !== id)); }
+function card(unit) {
+  if (unit.unavailable) return { id: unit.id, name: '', hint: '', cover: '' };
+  const hint = [unit.storage, unit.color, unit.grade].filter(Boolean).join(' ');
+  return { id: unit.id, name: unit.name || '', hint, cover: unit.thumbUrl || unit.posterUrl || unit.cover || '' };
+}
+function valid(unit) { return unit?.id && !unit.unavailable && unit.priceType !== 'agent'; }
 function add(items) {
   if (channel.getHeaderValue()) return false;
   const next = current().slice();
   for (const item of items) {
-    if (!item?.id || item.unavailable || item.priceType === 'agent') return false;
+    if (!valid(item)) return false;
     if (!next.some(v => v.id === item.id))
-      next.push({ id: item.id, name: item.name, cover: item.thumbUrl || item.posterUrl || item.cover || '' });
+      next.push(card(item));
   }
   if (next.length > LIMIT) return false;
   setTray(next);
   return true;
+}
+
+// 继续挑选第四台时直接替换一列。「和本机比」需要同时保留两台新设备时，让用户挑一列留下。
+async function choose(page, items) {
+  if (page._choosing || page._shopHidden || !items.length || items.length > 2 || channel.getHeaderValue() || !items.every(valid)) return false;
+  if (add(items)) return true;
+  const before = current();
+  const scope = identity();
+  const fixed = new Set(items.map(unit => unit.id));
+  const added = [...new Map(items.map(item => [item.id, item])).values()].filter(unit => !before.some(row => row.id === unit.id));
+  const choices = before.filter(row => !fixed.has(row.id));
+  const keepOne = added.length + before.length - LIMIT > 1;
+  if (!choices.length || !wx.showActionSheet) {
+    page.$toast('最多对比 3 台，可先移除一台');
+    return false;
+  }
+  page._choosing = true;
+  try {
+    const index = await new Promise(resolve => wx.showActionSheet({
+      alertText: keepOne ? '加入这两台后，还想保留哪一台？' : '已选满 3 台，想换掉哪一台？',
+      itemList: choices.map(row => (keepOne ? '保留 ' : '替换 ') + (before.indexOf(row) + 1) + ' · ' +
+        (row.name ? [row.name, row.hint].filter(Boolean).join(' ') : '暂不可售')),
+      success: result => resolve(result.tapIndex), fail: () => resolve(-1)
+    }));
+    const picked = choices[index];
+    if (!picked || !page._selectionListeners || page._shopHidden || identity() !== scope) return false;
+    if (current() !== before || !items.every(unit => valid(findUnit(page, { detail: { id: unit.id } })))) {
+      page.$toast('可选设备已变化，请重新选择');
+      return false;
+    }
+    setTray(keepOne ? [picked, ...added.map(card)] : before.map(row => row === picked ? card(added[0]) : row));
+    return true;
+  } finally { page._choosing = false; }
 }
 
 // 对比页核验后只替换当前托盘里的缩略图。已失效的设备保留移除入口，不沿用旧图。
@@ -51,7 +90,7 @@ function updateTray(list) {
   const next = current().map(row => {
     const unit = byId.get(row.id);
     if (!unit) return row;
-    return { id: row.id, name: unit.name || '', cover: unit.unavailable ? '' : unit.thumbUrl || unit.posterUrl || unit.cover || '' };
+    return card(unit);
   });
   setTray(next);
 }
@@ -139,7 +178,7 @@ const methods = {
     const unit = findUnit(this, e);
     if (!unit || channel.getHeaderValue()) return;
     if (current().some(v => v.id === unit.id)) return remove(unit.id);
-    if (!add([unit])) this.$toast('最多对比 3 台，可先移除一台');
+    return choose(this, [unit]);
   },
   onViewCompare() {
     if (current().length && !channel.getHeaderValue()) this.$go(ROUTES.COMPARE);
@@ -149,4 +188,4 @@ const methods = {
 };
 
 const defaults = { comparing: {}, compareRows: [], favoriteCount: 0, scoped: false, shopDark: false };
-module.exports = { LIMIT, methods, defaults, attach, sync, detach, identity, current, clear, add, remove, updateTray };
+module.exports = { LIMIT, methods, defaults, attach, sync, detach, identity, current, clear, add, choose, remove, updateTray };
