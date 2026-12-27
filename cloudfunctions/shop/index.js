@@ -5,7 +5,7 @@ const { createHandler, rpc, fail, text } = require("./shared/gateway");
 const { resolveThumbnails } = require("./shared/stock-files");
 const { currentUser } = require("./shared/identity");
 const sharedChannel = require("./shared/shop-channel");
-const { publicView } = require("./shared/public-unit");
+const { publicView, shopCard } = require("./shared/public-unit");
 const selection = require("./selection");
 const { expandBrandKey } = require("./shared/shop-brands");
 const { PRICE_RANGES, BATTERY_OPTIONS } = require("./shared/shop-ranges");
@@ -121,7 +121,12 @@ async function units(ctx) {
   const peer = user?.role === "peer";
   const countOnly = q.countOnly === true || q.countOnly === "true";
   const query = { ...filters(q, user), limit: countOnly ? 0 : p.pageSize, offset: p.offset };
-  if (sharedChannel.sid(ctx)) return sharedChannel.list(ctx, user, query, p, countOnly);
+  const cards = q.view === "cards";
+  if (sharedChannel.sid(ctx)) {
+    const result = await sharedChannel.list(ctx, user, query, p, countOnly);
+    if (cards) result.list = result.list.map(shopCard);
+    return result;
+  }
   if (countOnly) {
     const res = await rpc("api_shop_units", { p: query });
     return { list: [], total: Number(res.total), page: p.page, pageSize: p.pageSize };
@@ -156,7 +161,7 @@ async function units(ctx) {
   const saved = new Set(res.favoriteIds || []);
   const result = {
     stamp: res.stamp,
-    list: list.map(card => ({ ...card, favorite: saved.has(card.id) })),
+    list: list.map(card => ({ ...(cards ? shopCard(card) : card), favorite: saved.has(card.id) })),
     favoriteCount: res.favoriteCount || 0,
     total: Number(res.total),
     page: p.page,
@@ -196,6 +201,7 @@ exports.main = createHandler([
   ["GET", "/shop/categories", catalog],
   ["GET", "/shop/units", units],
   ["GET", "/shop/facets", facets],
+  ["GET", "/shop/covers", selection.covers],
   ["GET", "/shop/favorites", selection.favorites],
   ["PUT", "/shop/favorites/:id", selection.save],
   ["GET", "/shop/compare", selection.compare],

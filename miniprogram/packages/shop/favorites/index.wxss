@@ -5,7 +5,7 @@
 .saved { padding: 24rpx 24rpx 0; background: var(--c-surface); border-radius: var(--radius); box-shadow: var(--e1); margin-bottom: 20rpx; }
 .body, .bottom, .compare, .saved-state, .icon { display: flex; align-items: center; }
 .body { gap: 24rpx; padding-bottom: 22rpx; }
-.saved-photo { width: 190rpx; height: 190rpx; background: var(--c-well); flex: none; border-radius: var(--radius-sm); }
+.saved-photo { display: block; overflow: hidden; width: 190rpx; height: 190rpx; background: var(--c-well); flex: none; border-radius: var(--radius-sm); }
 .name { font-size: 32rpx; line-height: 1.38; font-weight: 710; overflow-wrap: anywhere; }
 .spec { margin: 6rpx 0; }
 .price-row { margin-top: 14rpx; overflow-wrap: anywhere; }

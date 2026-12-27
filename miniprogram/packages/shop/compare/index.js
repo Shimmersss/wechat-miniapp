@@ -42,6 +42,7 @@ createPage({
     try {
       const { list, stamp } = await api.shop.compare(ids);
       if (revision !== this.revision) return;
+      selection.updateTray(list);
       const table = comparison(list);
       this.setData({ list, ...table, onlyDifference: table.active >= 2 && this.data.onlyDifference });
       live.watch(this, stamp, () => this.load());

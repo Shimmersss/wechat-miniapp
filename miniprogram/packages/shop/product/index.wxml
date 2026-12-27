@@ -16,21 +16,44 @@
   <view wx:elif="{{unit}}" class="container product-page">
     <view class="product-sheet">
       <view wx:if="{{pane === 'images' && unit.images.length}}" class="gallery">
-        <swiper class="gallery-track" circular="{{unit.images.length > 1}}" current="{{current}}" bindchange="onSwiperChange">
+        <swiper class="gallery-track" circular="{{unit.images.length > 1}}" current="{{current}}" bindchange="onSwiperChange" duration="260">
           <swiper-item wx:for="{{unit.images}}" wx:key="*this">
-            <image class="gallery-matte" src="{{item}}" mode="aspectFill" aria-hidden="true" />
-            <image class="gallery-img" src="{{item}}" mode="aspectFit" data-src="{{item}}" bindtap="onPreview" aria-label="放大第 {{index + 1}} 张设备照片" />
+            <view wx:if="{{broken['images' + index]}}" class="retry-media" bindtap="onRetryMedia" role="button">
+              <text>这张照片未能加载</text><text class="retry-text">{{loading ? '正在核对…' : '重新加载'}}</text>
+            </view>
+            <block wx:elif="{{index === current || index === current - 1 || index === current + 1 || (index === 0 && current === unit.images.length - 1) || (current === 0 && index === unit.images.length - 1)}}">
+              <image wx:if="{{index === current}}" class="gallery-matte" src="{{unit.imagePreviews && unit.imagePreviews[index] || item}}" mode="aspectFill" aria-hidden="true" />
+              <image class="gallery-img" src="{{item}}" mode="aspectFit" data-src="{{item}}" data-index="{{index}}" data-kind="images"
+                bindtap="onPreview" binderror="onMediaError" aria-label="放大第 {{index + 1}} 张设备照片" />
+            </block>
           </swiper-item>
         </swiper>
-        <view class="photo-index">{{current + 1}} / {{unit.images.length}}</view>
+        <view wx:if="{{!broken['images' + current]}}" class="photo-index">
+          <image class="expand-photo" src="/assets/icons/ui-expand-white.svg" />{{current + 1}} / {{unit.images.length}}
+        </view>
       </view>
       <view wx:if="{{pane === 'videos' && unit.videos.length}}" class="videos">
-        <video wx:for="{{unit.videos}}" wx:key="*this" class="product-video" src="{{item}}" poster="{{index === 0 ? unit.posterUrl : ''}}" />
+        <block wx:for="{{unit.videos}}" wx:key="*this">
+          <view wx:if="{{broken['videos' + index]}}" class="retry-media retry-video" bindtap="onRetryMedia" role="button">
+            <text>这段视频暂时无法播放</text><text class="retry-text">{{loading ? '正在核对…' : '重新加载'}}</text>
+          </view>
+          <video wx:else class="product-video" src="{{item}}" poster="{{index === 0 ? unit.posterUrl : ''}}" initial-time="{{movieTimes[index] || 0}}"
+            data-src="{{item}}" data-kind="videos" data-index="{{index}}" binderror="onMediaError" bindtimeupdate="onVideoTime" />
+        </block>
       </view>
-      <view wx:if="{{unit.images.length && unit.videos.length}}" class="gallery-select">
-        <view class="{{pane === 'images' ? 'selected' : ''}}" role="button" bindtap="onPane" data-pane="images">实拍图 {{unit.images.length}}</view>
-        <view class="{{pane === 'videos' ? 'selected' : ''}}" role="button" bindtap="onPane" data-pane="videos">视频 {{unit.videos.length}}</view>
-      </view>
+      <scroll-view wx:if="{{unit.images.length > 1 || (unit.images.length && unit.videos.length)}}" class="filmstrip" scroll-x="{{true}}"
+        scroll-into-view="{{pane === 'videos' ? 'footage' : thumbAnchor}}" show-scrollbar="{{false}}">
+        <view wx:for="{{unit.images}}" wx:key="*this" id="picture-{{index}}" class="frame {{pane === 'images' && current === index ? 'frame-current' : ''}}"
+          role="button" aria-label="第 {{index + 1}} 张实拍" aria-pressed="{{pane === 'images' && current === index}}" data-index="{{index}}" bindtap="onThumb">
+          <image wx:if="{{unit.imagePreviews && unit.imagePreviews[index] && !broken['thumb' + index]}}" src="{{unit.imagePreviews[index]}}" class="frame-image" mode="aspectFill"
+            data-src="{{unit.imagePreviews[index]}}" data-index="{{index}}" data-kind="imagePreviews" binderror="onMediaError" lazy-load="{{true}}" />
+          <text wx:else>{{unit.images.length === 1 ? '实拍' : index + 1}}</text>
+        </view>
+        <view wx:if="{{unit.videos.length}}" id="footage" class="frame frame-video {{pane === 'videos' ? 'frame-current' : ''}}" role="button"
+          aria-pressed="{{pane === 'videos'}}" bindtap="onPane" data-pane="videos">
+          <image class="play" src="/assets/icons/ui-play-white.svg" />视频 {{unit.videos.length}}
+        </view>
+      </scroll-view>
       <view class="details">
         <view class="row gap-sm">
           <view class="amount-line">
@@ -64,11 +87,14 @@
       <view wx:for="{{specs}}" wx:key="key" class="spec-row">
         <text class="spec-key">{{item.label}}</text><text class="spec-value">{{item.value}}</text>
       </view>
-      <view wx:for="{{photos}}" wx:key="key" class="photo-group">
+      <view wx:for="{{photos}}" wx:key="key" wx:for-index="section" class="photo-group">
         <view class="spec-key">{{item.label}}</view>
         <view class="photo-grid">
-          <image lazy-load="{{true}}" wx:for="{{item.urls}}" wx:for-item="src" wx:key="*this" class="report-photo" src="{{src}}"
-            mode="aspectFill" data-group="{{item.key}}" data-src="{{src}}" bindtap="onPreview" />
+          <block wx:for="{{item.previews}}" wx:for-item="src" wx:key="*this">
+            <view wx:if="{{broken['file' + section + '_' + index]}}" class="retry-media retry-report" role="button" bindtap="onRetryMedia">重新加载</view>
+            <image wx:else lazy-load="{{true}}" class="report-photo" src="{{src}}" mode="aspectFill" data-group="{{section}}" data-field="{{item.key}}"
+              data-kind="report" data-index="{{index}}" data-src="{{src}}" data-original="{{item.urls[index]}}" bindtap="onPreview" binderror="onMediaError" />
+          </block>
         </view>
       </view>
       <view wx:if="{{unit.imeiMasked || unit.serialMasked}}" class="report-note">完整串码到店核验</view>

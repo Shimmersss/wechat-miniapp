@@ -1,10 +1,14 @@
 /** 仅在顾客看商品时核对版本，离开、换筛选或换渠道时废弃旧请求。 */
 const api = require('../api/index');
 const channel = require('./channel');
+const events = require('./events');
 const INTERVAL = 10000;
 
 function stop(page) {
-  if (page._watch) clearTimeout(page._watch.timer);
+  if (page._watch) {
+    clearTimeout(page._watch.timer);
+    page._watch.unsubscribe?.();
+  }
   page._watch = null;
 }
 function hide(page) {
@@ -18,6 +22,10 @@ function watch(page, stamp, reload, sharedUnit) {
   if (page._shopHidden || (!stamp && !sharedUnit)) return;
   const shareId = page.data.sourceShareId ?? page.data.shareId ?? channel.getHeaderValue();
   const state = page._watch = { stamp };
+  state.unsubscribe = events.on('shop:covers', change => {
+    if (page._watch !== state || change.shareId !== shareId) return;
+    if (change.unavailable || (stamp && change.stamp && change.stamp !== stamp)) reload();
+  });
   const schedule = delay => { state.timer = setTimeout(check, delay); };
   async function check() {
     if (page._watch !== state) return;

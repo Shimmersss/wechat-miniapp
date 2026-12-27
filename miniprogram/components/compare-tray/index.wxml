@@ -3,7 +3,7 @@
   <view class="tray {{placement}}">
     <view class="open" bindtap="onView" aria-role="button" aria-label="查看对比，已选 {{rows.length}} 台">
       <view class="stack">
-        <image wx:for="{{rows}}" wx:key="id" class="thumb" src="{{item.cover || '/assets/images/device-placeholder.png'}}" mode="aspectFill" />
+        <offer-cover wx:for="{{rows}}" wx:key="id" size="mini" class="thumb" unit-id="{{item.id}}" src="{{item.cover || ''}}" />
       </view>
       <view class="count">已选 {{rows.length}} / 3</view>
     </view>

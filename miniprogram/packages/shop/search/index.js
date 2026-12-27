@@ -82,7 +82,7 @@ createPage({
     const clear = reset && (!keepPosition || this.data.keyword !== keyword);
     this.setData({ loading: true, error: '', keyword, ...(clear ? { list: [], total: 0, hasMore: false } : {}) });
     try {
-      const result = await api.shop.units({ ...toQuery(this.data.filters), keyword, ...window });
+      const result = await api.shop.units({ view: 'cards', ...toQuery(this.data.filters), keyword, ...window });
       if (revision !== this.revision || this.scope !== selection.identity()) return;
       if (!reset && oldStamp && oldStamp !== result.stamp) return this.load(true, true);
       if (this.data.filterVisible && oldStamp !== result.stamp) this.selectComponent('#search-filter')?.onRefreshStock();

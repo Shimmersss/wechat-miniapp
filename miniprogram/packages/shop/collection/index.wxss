@@ -20,7 +20,7 @@
 .switch { padding: 16rpx 4rpx 16rpx 18rpx; }
 .switch image { width: 38rpx; height: 38rpx; display: block; }
 .compact { border-radius: var(--radius); background: var(--c-surface); display: flex; align-items: center; gap: 20rpx; margin-bottom: 16rpx; padding: 18rpx; box-shadow: var(--e1); }
-.photo { width: 128rpx; height: 128rpx; border-radius: var(--radius-sm); background: var(--c-well); }
+.photo { display: block; overflow: hidden; width: 128rpx; height: 128rpx; border-radius: var(--radius-sm); background: var(--c-well); }
 .model { font-size: 31rpx; font-weight: 680; }
 .arrow { width: 28rpx; height: 28rpx; }
 .bottom { margin-top: 12rpx; gap: 12rpx; }

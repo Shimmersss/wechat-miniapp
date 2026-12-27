@@ -53,7 +53,7 @@ async function resolveFiles(value,user) {
 // 列表只签每台的首图或首个可用视频封面；由对象签名携带变换参数。
 // 每次仍按当前用户验权，仅复用已授权公开图的短期签名。
 const thumbnails=new Map();
-async function resolveThumbnails(rows,user){
+async function resolveThumbnails(rows,user,{fresh=false}={}){
  const publicMedia=row=>(row.attached||[]).filter(f=>f.field_key==='publicImages'&&f.scope==='public');
  const firstImages=rows.map(row=>publicMedia(row).find(f=>f.mime.startsWith('image/')));
  const firstVideos=rows.map(row=>publicMedia(row).find(f=>f.mime==='video/mp4'));
@@ -91,7 +91,7 @@ async function resolveThumbnails(rows,user){
   const prefix=storage.origin()+'/'+bucket+'/';
   const paths=[...keys.keys()].filter(path=>{
    const hit=thumbnails.get(prefix+path);
-   if(!hit||hit.until<=Date.now())return true;
+   if(fresh||!hit||hit.until<=Date.now())return true;
    for(const {row,field} of keys.get(path))row[field]=hit.url;
    return false;
   });

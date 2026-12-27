@@ -45,6 +45,17 @@ function add(items) {
   return true;
 }
 
+// 对比页核验后只替换当前托盘里的缩略图。已失效的设备保留移除入口，不沿用旧图。
+function updateTray(list) {
+  const byId = new Map(list.map(row => [row.id, row]));
+  const next = current().map(row => {
+    const unit = byId.get(row.id);
+    if (!unit) return row;
+    return { id: row.id, name: unit.name || '', cover: unit.unavailable ? '' : unit.thumbUrl || unit.posterUrl || unit.cover || '' };
+  });
+  setTray(next);
+}
+
 function sync(page) {
   const compareRows = current();
   const comparing = {};
@@ -138,4 +149,4 @@ const methods = {
 };
 
 const defaults = { comparing: {}, compareRows: [], favoriteCount: 0, scoped: false, shopDark: false };
-module.exports = { LIMIT, methods, defaults, attach, sync, detach, identity, current, clear, add, remove };
+module.exports = { LIMIT, methods, defaults, attach, sync, detach, identity, current, clear, add, remove, updateTray };

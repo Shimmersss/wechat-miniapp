@@ -16,9 +16,9 @@ const { EMPTY_FILTERS, brandTiles, applyBrandTile, toQuery, tagsFor, removeTag }
 function highlights(units) {
   const firstColors = new Set(units.slice(0, 2).map(unit => unit.color));
   const later = units.slice(2).sort((a, b) => Number(firstColors.has(a.color)) - Number(firstColors.has(b.color)));
-  return later.concat(units.slice(0, 2)).filter(u => u.thumbUrl || u.posterUrl)
-    .slice(0, 4).map(({ id, name, storage, color, grade, price, thumbUrl, posterUrl }) => ({
-      id, name, price, image: thumbUrl || posterUrl, spec: [storage, color, grade].filter(Boolean).join(' · ')
+  return later.concat(units.slice(0, 2)).filter(u => u.cover || u.thumbUrl || u.posterUrl)
+    .slice(0, 4).map(({ id, name, storage, color, grade, price, cover, thumbUrl, posterUrl }) => ({
+      id, name, price, image: cover || thumbUrl || posterUrl, spec: [storage, color, grade].filter(Boolean).join(' · ')
     }));
 }
 
@@ -154,7 +154,7 @@ createPage({
     const window = windowFor(this.data.page, reset, !changed && keepPosition);
     this.setData({ loading: true, error: '', filtered, tags: tagsFor(this.data.filters), ...(changed ? { list: [], total: null, spotlight: [] } : {}) });
     try {
-      const r = await api.shop.units({ ...query, ...window, ...(includeHome ? { includeHome: true } : {}) });
+      const r = await api.shop.units({ view: 'cards', ...query, ...window, ...(includeHome ? { includeHome: true } : {}) });
       if (revision !== this._units) return;
       if (!reset && oldStamp && oldStamp !== r.stamp) return this.refresh(true);
       live.watch(this, r.stamp, () => this.refresh(true));

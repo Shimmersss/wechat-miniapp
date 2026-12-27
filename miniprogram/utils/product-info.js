@@ -31,8 +31,9 @@ function productInfo(unit) {
   for (const f of unit.publicFields || []) {
     if (shown.has(f.key)) continue;
     if (f.type === 'image') {
-      const urls = Array.isArray(f.value) ? f.value.map(v => v?.url).filter(Boolean) : [];
-      if (urls.length) photos.push({ key: f.key, label: f.label, urls });
+      const items = Array.isArray(f.value) ? f.value.filter(v => v?.url) : [];
+      if (items.length) photos.push({ key: f.key, label: f.label, urls: items.map(v => v.url),
+        previews: items.map(v => v.preview || v.url) });
     } else add(f.key, f.label, f.value);
   }
   const keys = ['grade', 'battery', 'repairStatus', 'warrantyDays'];

@@ -6,7 +6,7 @@
   </view>
   <view wx:for="{{list}}" wx:key="id" class="saved {{item.unavailable ? 'inactive' : ''}}">
     <view class="body" bindtap="onUnit" data-id="{{item.id}}">
-      <image class="saved-photo" mode="{{item.thumbUrl || item.cover ? 'aspectFill' : 'aspectFit'}}" lazy-load="{{true}}" src="{{item.thumbUrl || item.cover || '/assets/images/device-placeholder.png'}}" />
+      <offer-cover class="saved-photo" size="tile" unit-id="{{item.id}}" src="{{item.thumbUrl || item.cover || ''}}" kind="{{item.mediaKind || ''}}" />
       <view class="flex-1">
         <view class="name">{{item.name}}</view>
         <view wx:if="{{item.unavailable}}" class="unavailable">暂不可售</view>

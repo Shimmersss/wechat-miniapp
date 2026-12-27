@@ -2,10 +2,10 @@
 const { rpc, fail, hash } = require("./gateway");
 const { resolveFiles, resolveThumbnails } = require("./stock-files");
 const { shareStamp } = require("./share-stamp");
-const { publicView } = require("./public-unit");
+const { publicView, album, shopCard } = require("./public-unit");
 const sid = (ctx) => ctx.headers["X-Channel"] || ctx.headers["x-channel"];
-async function share(ctx, user, mode = "detail") {
-  const r = await rpc("api_agents", {
+function verified(ctx, user) {
+  return rpc("api_agents", {
     p_action: "share.get",
     p_id: sid(ctx),
     p_data: {},
@@ -13,9 +13,21 @@ async function share(ctx, user, mode = "detail") {
     p_request_id: ctx.requestId,
     p_config: {},
   });
+}
+
+async function covers(ctx, user, ids) {
+  const record = await verified(ctx, user);
+  const byId = new Map(record.units.map(unit => [unit.id, unit]));
+  if (!ids.every(id => byId.has(id))) fail(404, "商品不在本分享内");
+  return { rows: ids.map(id => byId.get(id)), stamp: shareStamp(record) };
+}
+
+async function share(ctx, user, mode = "detail", target) {
+  const r = await verified(ctx, user);
   const stamp = shareStamp(r);
-  if (mode === "list") await resolveThumbnails(r.units, user);
-  else if (mode === "detail") await resolveFiles(r, user);
+  const rows = target ? r.units.filter(row => row.id === target) : r.units;
+  if (mode === "list") await resolveThumbnails(rows, user);
+  else if (mode === "detail") await resolveFiles(rows, user);
   return {
     stamp,
     channel: r.link.channel,
@@ -118,16 +130,19 @@ async function detail(ctx, user) {
     )
   )
     fail(400, "记录标识无效");
+  const contact = ctx.data.view === "contact";
   if (sid(ctx)) {
-    const { units, stamp } = await share(ctx, user),
+    const { units, stamp } = await share(ctx, user, contact ? "list" : "detail", ctx.params.id),
       r = units.find((r) => r.id === ctx.params.id);
     if (!r) fail(404, "商品不在本分享内");
-    return { ...r, stamp, contactVersion: contactVersion(r, sid(ctx)) };
+    return { ...(contact ? shopCard(r) : album(r)), stamp, contactVersion: contactVersion(r, sid(ctx)) };
   }
   const r = await rpc("api_shop_live_unit", { p_id: ctx.params.id, p_user: user });
-  await resolveFiles(r, user);
+  if (contact) await resolveThumbnails([r], user);
+  else await resolveFiles(r, user);
   const unit = publicView(r, user?.role === "peer" ? "peer" : "customer");
-  return { ...unit, stamp: r.stamp, contactVersion: contactVersion(unit),
+  if (contact) return { ...shopCard(unit), stamp: r.stamp, contactVersion: contactVersion(unit) };
+  return { ...album(unit), stamp: r.stamp, contactVersion: contactVersion(unit),
     favorite: !!r.favoriteIds?.includes(r.id), favoriteCount: r.favoriteCount || 0 };
 }
-module.exports = { sid, list, home, detail, availability, catalogScope, facetCards };
+module.exports = { sid, list, home, detail, availability, catalogScope, facetCards, covers };

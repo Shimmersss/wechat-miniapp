@@ -85,7 +85,7 @@ createPage({
       const [schedule, unit] = await Promise.all([
         api.shop.contactOptions().then(fields.schedule)
           .catch(error => ({ options: null, days: [], optionsError: error.message || '预约时段暂不可用' })),
-        unitId ? api.shop.unit(unitId, sourceShareId, { showError: false }) : null
+        unitId ? api.shop.unit(unitId, sourceShareId, { view: 'contact', showError: false }) : null
       ]);
       if (revision !== this.revision || !this.__authOk || this.locked()) return;
       if (unitId && (!unit || !unit.contactVersion)) throw Error('暂时无法核实价格，请稍后再试');

@@ -8,14 +8,15 @@ const channel = require('../../../utils/channel');
 const { ROUTES } = require('../../../utils/router');
 const { productInfo } = require('../../../utils/product-info');
 const selection = require('../../../utils/shop-selection');
+const gallery = require('./gallery');
 const PRICE_LABEL = { retail: '零售价', wholesale: '同行价', agent: '代理分享价' };
 
 createPage({
-  ...selection.methods,
+  ...selection.methods, ...gallery.methods,
   data: {
     ...selection.defaults,
     id: '', shareId: '', unit: null, share: null, priceLabel: '', current: 0, pane: 'images',
-    loading: false, error: '', login: false, canLogin: false, similar: [], sameModel: [], metrics: [], specs: [], photos: []
+    broken: {}, movieTimes: {}, thumbAnchor: '', loading: false, error: '', login: false, canLogin: false, similar: [], sameModel: [], metrics: [], specs: [], photos: []
   },
   onLoad(query) {
     const shareId = channel.open(this, query);
@@ -71,11 +72,9 @@ createPage({
         unit = await api.shop.unit(this.data.id, '');
       }
       if (revision !== this._revision) return;
-      const hasImages = !!unit.images?.length;
-      const pane = unit.videos?.length && (!hasImages || (same && this.data.pane === 'videos')) ? 'videos' : 'images';
       this.setData({
-        ...productInfo(unit), unit, id: unit.id, priceLabel: PRICE_LABEL[unit.priceType] || '', share, pane,
-        current: Math.min(this.data.current, Math.max(0, (unit.images?.length || 0) - 1))
+        ...productInfo(unit), ...gallery.applyGallery(this, unit, share, same), unit, id: unit.id,
+        priceLabel: PRICE_LABEL[unit.priceType] || '', share
       });
       live.watch(this, share?.stamp || unit.stamp, () => this.load(), share ? unit : null);
       if (!share) this.loadSimilar(unit, revision);
@@ -92,20 +91,13 @@ createPage({
     const others = rows => rows.filter(row => row.id !== unit.id).slice(0, 4);
     let sameModel = [], similar = [];
     try {
-      if (unit.modelId) sameModel = others((await api.shop.units({ modelId: unit.modelId, page: 1, pageSize: 5 })).list);
+      if (unit.modelId) sameModel = others((await api.shop.units({ view: 'cards', modelId: unit.modelId, page: 1, pageSize: 5 })).list);
       if (revision !== this._revision) return;
-      if (!sameModel.length && unit.brand) similar = others((await api.shop.units({ brand: unit.brand, page: 1, pageSize: 5 })).list);
+      if (!sameModel.length && unit.brand) similar = others((await api.shop.units({ view: 'cards', brand: unit.brand, page: 1, pageSize: 5 })).list);
     } catch (_) { /* 推荐加载失败不遮挡主商品。 */ }
     if (revision === this._revision) this.setData({ sameModel, similar });
   },
   onSimilarSelect(e) { this.$go(ROUTES.PRODUCT, { id: e.detail.id }); },
-  onSwiperChange(e) { this.setData({ current: e.detail.current }); },
-  onPane(e) { this.setData({ pane: e.currentTarget.dataset.pane }); },
-  onPreview(e) {
-    const { src, group } = e.currentTarget.dataset;
-    const urls = group ? this.data.photos.find(f => f.key === group)?.urls : this.data.unit?.images;
-    if (urls?.length) wx.previewImage({ urls, current: src });
-  },
   onConsult() {
     if (!this.data.unit || this.data.loading) return;
     track.event('consult_click', { unitId: this.data.id });

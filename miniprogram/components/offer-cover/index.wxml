@@ -1,0 +1,9 @@
+<view class="frame {{size}}">
+  <image class="photo" wx:if="{{!state && (replacement || src)}}" src="{{replacement || src}}" mode="aspectFill"
+    lazy-load="{{true}}" data-src="{{replacement || src}}" binderror="onImageError" />
+  <view class="fallback" wx:else>
+    <image class="device" src="/assets/images/device-placeholder.png" mode="aspectFit" />
+    <view wx:if="{{size !== 'mini' && state === 'failed'}}" class="retry" catchtap="onRetry" aria-role="button" aria-label="图片未加载，重新获取封面">重试图片</view>
+    <text wx:elif="{{size === 'card'}}" class="hint">{{state === 'pending' ? '正在取图…' : state === 'unavailable' ? '暂不可售' : kind === 'video' ? '含实拍视频' : '暂无实拍'}}</text>
+  </view>
+</view>

@@ -45,7 +45,7 @@
       <swiper class="spotlight-track" current="{{spotlightIndex}}" bindchange="onSpotlight" circular="{{spotlight.length > 1}}" duration="360">
         <swiper-item wx:for="{{spotlight}}" wx:key="id">
           <view class="spotlight-slide" data-id="{{item.id}}" role="button" bindtap="onUnitSelect" aria-label="查看{{item.name}}，{{item.price}}元">
-            <image class="spotlight-photo" src="{{item.image}}" mode="aspectFill" />
+            <offer-cover class="spotlight-photo" unit-id="{{item.id}}" src="{{item.image}}" size="tile" />
             <view class="spotlight-copy">
               <view class="spotlight-kicker"><view class="shine"></view>现货速览</view>
               <view class="spotlight-title {{item.name.length > 17 ? 'small-title' : ''}}">{{item.name}}</view>

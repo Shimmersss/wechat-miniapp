@@ -2,8 +2,8 @@
 const { rpc, fail } = require("./shared/gateway");
 const { currentUser, requireUser } = require("./shared/identity");
 const { resolveThumbnails } = require("./shared/stock-files");
-const { publicView } = require("./shared/public-unit");
-const { sid } = require("./shared/shop-channel");
+const { publicView, mediaKind } = require("./shared/public-unit");
+const { sid, covers: sharedCovers } = require("./shared/shop-channel");
 const { integer } = require("./shared/stock-input");
 
 function normalStore(ctx, allowed) {
@@ -58,4 +58,20 @@ async function compare(ctx) {
   return read("compare", await currentUser(ctx), { ids }, 1, ids.length);
 }
 
-module.exports = { save, favorites, compare };
+async function covers(ctx) {
+  const raw = ctx.data.ids;
+  if (Object.keys(ctx.data).some(k => k !== "ids") || typeof raw !== "string" || !raw || raw.length > 887)
+    fail(400, "请选择 1 至 24 台设备");
+  const ids = raw.split(",").map(unitId);
+  if (ids.length > 24 || new Set(ids).size !== ids.length) fail(400, "请选择 1 至 24 台不同的设备");
+  const user = await currentUser(ctx);
+  const result = sid(ctx)
+    ? await sharedCovers(ctx, user, ids)
+    : await rpc("api_shop_covers", { p_user: user, p_ids: ids });
+  await resolveThumbnails(result.rows.filter(row => !row.unavailable), user, { fresh: true });
+  const list = result.rows.map(row => row.unavailable ? { id: row.id, unavailable: true }
+    : { id: row.id, cover: row.thumb_url || row.poster_url || "", mediaKind: mediaKind(row) });
+  return { list, total: list.length, page: 1, pageSize: list.length, stamp: result.stamp };
+}
+
+module.exports = { save, favorites, compare, covers };

@@ -370,7 +370,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       publicImages: publicImage ? [{ fileId: publicImage.fileId }] : [],
       receiptImages: internalImage ? [{ fileId: internalImage.fileId }] : [],
     });
-    await business.test("实拍按顺序维护，防止越权引用、混入内证和过期版本覆盖，商城与缩略图即时更新", async () => {
+    await business.test("实拍按顺序维护，防止越权引用、混入内证和过期版本覆盖，商城与缩略图即时更新", async mediaTest => {
       const path = `/units/${id}/public-media`, reason = "确认更新公开实拍";
       const read = (token = boss.token, code) => stock("GET", path, {}, token, code);
       const write = (version, fileIds, code, token = boss.token) =>
@@ -402,6 +402,9 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       const after = await call("GET", "/shop/units/" + id);
       assert.notEqual(before.stamp, after.stamp);
       assert.equal(after.images.length, 2);
+      await mediaTest.test("单机相册、视频恢复与预约快照只取已授权资料", async sub => {
+        await require("./product-gallery")(sub, {app, call, customer, id, publicVideo});
+      });
       if (publicVideo) {
         assert.equal(after.videos.length, 1);
         assert.ok(second.files[2].posterUrl);
@@ -425,6 +428,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       assert.equal(records.rowCount, 4);
       assert.doesNotMatch(JSON.stringify(records.rows), new RegExp(next.fileId + "|" + internalImage.fileId + "|https?://"));
     });
+    await require("./shop-covers")(business,{app, call, customer, id, modelId, internalImage});
     await business.test("分享页使用相同的组合关键词、入口、目录与详情版本，撤销后停止显示", async () => {
       const link = await stock("POST", "/share/links", { unitIds: [id], channel: "customer" });
       const header = { "X-Channel": link.shareId };
@@ -437,7 +441,20 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       assert.equal(cards.stamp, detail.stamp);
       assert.equal((await query("categories", { withStamp: true })).stamp, detail.stamp);
       assert.equal((await query("availability")).stamp, detail.stamp);
-      assert.equal((await query("units/" + id)).stamp, detail.stamp);
+      const signed = await query("covers", { ids:id });
+      assert.equal(signed.stamp, detail.stamp);
+      assert.ok(signed.list[0].cover);
+      await query("covers", { ids:id + "," + randomUUID() }, 404);
+      const thin = await query("units", { view:"cards" });
+      assert.equal(thin.list[0].favorite, undefined);
+      assert.equal(thin.list[0].publicFields, undefined);
+      assert.equal(thin.list[0].price, cards.list[0].price);
+      const item = await query("units/" + id);
+      assert.equal(item.stamp, detail.stamp);
+      const summary = await query("units/" + id, { view: "contact" });
+      assert.equal(summary.contactVersion, item.contactVersion);
+      assert.equal(summary.images, undefined);
+      assert.equal(summary.price, item.price);
       assert.equal((await query("units", { brandKey: "other-phone" })).total, 0);
       assert.equal((await query("units", { brandKey: "tablet" })).total, 0);
       assert.equal((await query("units", { keyword: "iphone 512G" })).total, 0);
@@ -448,6 +465,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
       assert.ok(!JSON.stringify(detail).includes(imei));
       await stock("PATCH", "/share/links/" + link.shareId + "/revoke", { reason: "结束本次分享" });
       await query("availability", {}, 404);
+      await query("covers", { ids:id }, 404);
     });
     const label = await stock("GET", `/units/${id}/label`, {});
     assert.equal(label.unitId, id);
@@ -958,6 +976,7 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal(removedList.list[0].id, id);
     assert.ok(removedList.counts.withdrawn >= 1);
     await call("GET", `/shop/units/${id}`, {}, undefined, 404);
+    assert.deepEqual((await call("GET", "/shop/covers", { ids:id })).list, [{ id, unavailable:true }]);
     assert.equal(await card(), undefined);
     await call("GET", "/sales/lookup", { code: imei }, sales.token, 409);
     await stock("PATCH", `/units/${id}/share-flags`, { showInShop: true }, boss.token, 409);

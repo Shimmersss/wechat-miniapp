@@ -1,15 +1,15 @@
 const crypto = require("node:crypto");
 const { rpc, fail } = require("./shared/gateway");
 const { share } = require("./shared/agent-view");
-const { publicView } = require("./shared/public-unit");
+const { publicView, album } = require("./shared/public-unit");
 const { shareStamp } = require("./shared/share-stamp");
 const { withBrand } = require("./shared/brand");
 const { resolveFiles, resolveThumbnails } = require("./shared/stock-files");
 const poster = require("./poster-code");
 
 function card(unit) {
-  const { id, name, brand, condition, color, grade, storage, ram, battery, cover, price, priceType, imeiMasked, serialMasked, desc } = unit;
-  return { id, name, brand, condition, color, grade, storage, ram, battery, cover, price, priceType, imeiMasked, serialMasked, desc };
+  const { id, name, brand, condition, color, grade, storage, ram, battery, cover, mediaKind, price, priceType, imeiMasked, serialMasked, desc } = unit;
+  return { id, name, brand, condition, color, grade, storage, ram, battery, cover, mediaKind, price, priceType, imeiMasked, serialMasked, desc };
 }
 
 function copywriting(value) {
@@ -79,6 +79,7 @@ async function handleShare(action, ctx, user, params, data) {
   result.unitCount = record.units.length;
   if (focus) result.units = result.units.filter(item => item.id === focus.id);
   if (cardsOnly || action === "share.poster") result.units = result.units.map(card);
+  else if (action === "share.get" && result.units.length === 1) result.units = result.units.map(album);
   if (action === "share.poster") {
     if (data.format === "photo") return { ...result, qrcode: null, qrcodeStatus: "omitted" };
     return poster.withCode(result, result.units.length === 1 ? "packages/shop/product/index" : "packages/shop/collection/index");

@@ -41,7 +41,7 @@
     </view>
     <block wx:else>
     <view wx:for="{{list}}" wx:key="id" class="compact" data-id="{{item.id}}" bindtap="onSelect" aria-role="button">
-      <image class="photo" src="{{item.cover || '/assets/images/device-placeholder.png'}}" mode="{{item.cover ? 'aspectFill' : 'aspectFit'}}" lazy-load="{{true}}" />
+      <offer-cover class="photo" size="tile" unit-id="{{item.id}}" src="{{item.thumbUrl || item.cover || ''}}" kind="{{item.mediaKind || ''}}" />
       <view class="flex-1">
         <view class="model ellipsis">{{item.name}}</view>
         <view class="hint ellipsis">{{item.storage}} {{item.ram ? ' · ' + item.ram : ''}} {{item.color}} {{item.grade ? ' · ' + item.grade : ''}}</view>

@@ -1,7 +1,6 @@
 <view class="product" role="button" hover-class="pressed" bindtap="onTap">
   <view class="media">
-    <image wx:if="{{(unit.thumbUrl || unit.posterUrl || unit.cover) && !imageFailed}}" class="cover" src="{{unit.thumbUrl || unit.posterUrl || unit.cover}}" binderror="onImageError" mode="aspectFill" lazy-load="{{true}}" />
-    <view wx:else class="cover placeholder"><image class="placeholder-img" src="{{placeholder}}" mode="aspectFit" /><text>暂无实拍</text></view>
+    <offer-cover class="cover" unit-id="{{unit.id}}" src="{{unit.thumbUrl || unit.posterUrl || unit.cover || ''}}" kind="{{unit.mediaKind || ''}}" />
     <view wx:if="{{unit.grade || unit.condition === 'new'}}" class="grade">{{unit.condition === 'new' ? '全新' : unit.grade}}</view>
     <view wx:if="{{unit.lotCount > 1}}" class="remaining">余 {{unit.lotCount}} 件</view>
     <view wx:if="{{actions}}" class="favorite" catchtap="onFavorite" aria-role="button" aria-label="{{unit.favorite ? '取消收藏' : '收藏'}}{{unit.name}}">

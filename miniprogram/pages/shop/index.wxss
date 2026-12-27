@@ -29,7 +29,7 @@
 .spotlight-spec { color: var(--hero-ink-2); line-height: 34rpx; font-size: 24rpx; }
 .spotlight-price { margin-top: 10rpx; font-size: 42rpx; font-weight: 750; line-height: 54rpx; letter-spacing: -.4rpx; }
 .currency { font-size: .68em; margin-right: 3rpx; }
-.spotlight-photo { position: absolute; width: 42%; height: 100%; right: 0; top: 0; background: var(--c-well); clip-path: polygon(15% 0,100% 0,100% 100%,0 100%); }
+.spotlight-photo { display: block; position: absolute; width: 42%; height: 100%; right: 0; top: 0; background: var(--c-well); clip-path: polygon(15% 0,100% 0,100% 100%,0 100%); }
 .spotlight-slide::before { content: ""; position: absolute; top: -6%; right: 39%; width: 14rpx; height: 112%; transform: skew(-10.3deg); background: var(--c-lime); }
 .spotlight-arrow { width: 54rpx; height: 54rpx; display: flex; align-items: center; justify-content: center; position: absolute; bottom: 18rpx; right: 18rpx; border-radius: var(--radius-pill); background: var(--c-lime); }
 .spotlight-arrow image { width: 34rpx; height: 34rpx; }

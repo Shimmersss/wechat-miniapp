@@ -23,7 +23,7 @@
       <view class="columns c{{list.length}}">
         <view class="device {{item.unavailable ? 'unavailable' : ''}}" wx:for="{{list}}" wx:key="id">
           <view class="device-photo" bindtap="onSelect" data-id="{{item.id}}">
-            <image class="photo" mode="aspectFill" src="{{item.thumbUrl || item.cover || '/assets/images/device-placeholder.png'}}" />
+            <offer-cover class="photo" size="tile" unit-id="{{item.id}}" src="{{item.thumbUrl || item.cover || ''}}" kind="{{item.mediaKind || ''}}" />
             <view class="remove" catchtap="onRemove" data-id="{{item.id}}" aria-role="button" aria-label="移除第 {{index+1}} 台"><image src="/assets/icons/ui-close-ink.svg" /></view>
           </view>
           <view class="caption" bindtap="onSelect" data-id="{{item.id}}">

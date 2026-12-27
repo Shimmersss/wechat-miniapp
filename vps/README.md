@@ -113,6 +113,8 @@ npm --prefix vps run doctor -- --strict
 
 `GET /api/v1/shop/facets` 接受与列表相同的搜索条件，返回命中款数和价格范围。每个选项的数字表示保留其他条件、单独改选这项时能看到的款数。`clear` 只解除该项限制。价格分段和电池阈值来自 `miniprogram/constants/shop-ranges.js`，调整后须一并重建 API 和小程序。分享内只使用已核验的单件与分享价，普通顾客不能查看同行分享的目录与统计。
 
+加载 `20261227131000_shop_covers.sql` 并重建后，`GET /shop/units?view=cards` 每张卡片只保留一条封面地址，`GET /shop/units/:id?view=contact` 只返回咨询所需的商品摘要与提交快照。原有完整读取方式保留。同屏失效封面由 `GET /shop/covers` 携带最多 24 个设备编号再次校验权限，服务端不接受任意文件路径。签名有效期仍为 5 分钟，代理层不要缓存带身份或分享头的 API 响应。
+
 ## 收银与顾客联
 
 更新至 `20261227123000_checkout_review.sql`、`20261227124000_ticket_receipts.sql`，重建 API 后再启用新版收银台。新版用 `POST /api/v1/sales/checkout` 复核逐台成交与整单金额。开单时核验员工、报价和顾客意向状态，保存勾选顺序和基准价。挂单仅暂存本次小程序进程中的设备及出价，取回时重新查询库存。仍按实际线下到账登记。
