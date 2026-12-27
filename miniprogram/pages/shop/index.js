@@ -1,6 +1,6 @@
 const { createPage } = require('../../utils/page');
 const api = require('../../api/index');
-const { brandAssetsBaseUrl, brandTitle } = require('../../config/index');
+const { brandAssetsBaseUrl, brandTitle, backend } = require('../../config/index');
 const { titleLayout } = require('../../utils/window');
 const live = require('../../utils/shop-live');
 const posters = require('../../utils/home-poster');
@@ -45,7 +45,7 @@ createPage({
     ...selection.defaults,
     titleTop: 44, titleHeight: 46, titleRight: 108, titleBottom: 90, homeSize: 'full', searchHeight: 106, inlineSearch: false,
     homeBlocks: [], homeSlide: 0, posterReady: [], readingBanner:null, posterExpanded:false,
-    spotlight: [], spotlightIndex: 0, tilePage: 0, tilePages: brandTiles(brandAssetsBaseUrl),
+    spotlight: [], spotlightIndex: 0, tilePage: 0, tilePages: brandTiles(brandAssetsBaseUrl, backend === 'vps'),
     brandImagesReady: {}, moreBrands: false, filters: EMPTY_FILTERS, tags: [], filterRaised: false, filtered: false,
     list: [], page: 1, total: null, hasMore: false, loading: true, error: '', filterVisible: false
   },
@@ -210,6 +210,12 @@ createPage({
   },
   onBrandTap(e) {
     return this.setFilters(applyBrandTile(this.data.filters, e.currentTarget.dataset.key));
+  },
+  onBrandImageError(e) {
+    const { group, index, key, src } = e.currentTarget.dataset;
+    const tile = this.data.tilePages[group]?.tiles[index];
+    if (!tile || tile.key !== key || !src || src !== tile.image || !src.endsWith('?format=webp')) return;
+    this.setData({ [`tilePages[${group}].tiles[${index}].image`]: src.split('?')[0] });
   },
   onBrandImageLoad(e) {
     const key = e.currentTarget.dataset.key;

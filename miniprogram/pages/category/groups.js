@@ -2,7 +2,7 @@ const { modelView } = require('../../utils/shop-models');
 const { SHOP_BRANDS, PHONE_CATEGORY, brandRank } = require('../../constants/shop-brands');
 
 /** 只统计服务端已允许展示的机型。这里的数量与现货列表一致，同批无串码设备按一款计。 */
-function groupsFor(categories, category, condition, imageBase) {
+function groupsFor(categories, category, condition, imageBase, webp = false) {
   const groups = [];
   let models = 0, total = 0;
   for (const kind of categories) {
@@ -23,7 +23,7 @@ function groupsFor(categories, category, condition, imageBase) {
         : SHOP_BRANDS.find(entry => entry.category === kind.value);
       groups.push({ key: kind.value + '/' + brand.value, category: kind.value, categoryName: kind.label,
         brand: brand.value, name: brand.label || brand.value, series, count,
-        icon: icon && imageBase ? imageBase + '/' + icon.key + '.png' : '' });
+        icon: icon && imageBase ? imageBase + '/' + icon.key + (webp ? '.png?format=webp' : '.png') : '' });
     }
   }
   return { groups, models, total };

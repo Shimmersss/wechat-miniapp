@@ -32,7 +32,7 @@
   <view wx:for="{{groups}}" wx:key="key" wx:for-item="group" class="brand-group">
     <view class="group-head" bindtap="onGroup" data-index="{{index}}" aria-role="button">
       <view class="group-art">
-        <image wx:if="{{group.icon}}" mode="aspectFit" src="{{group.icon}}" binderror="onIconError" data-index="{{index}}" data-key="{{group.key}}" />
+        <image wx:if="{{group.icon}}" mode="aspectFit" src="{{group.icon}}" binderror="onIconError" data-src="{{group.icon}}" data-index="{{index}}" data-key="{{group.key}}" />
         <image wx:else class="generic" src="/assets/icons/ui-box-on{{shopDark ? '-light' : ''}}.svg" />
       </view>
       <view class="flex-1">

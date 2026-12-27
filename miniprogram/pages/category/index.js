@@ -1,7 +1,7 @@
 const { createPage } = require('../../utils/page');
 const api = require('../../api/index');
 const { ROUTES } = require('../../utils/router');
-const { brandAssetsBaseUrl } = require('../../config/index');
+const { brandAssetsBaseUrl, backend } = require('../../config/index');
 const live = require('../../utils/shop-live');
 const selection = require('../../utils/shop-selection');
 const { groupsFor } = require('./groups');
@@ -49,7 +49,7 @@ createPage({
     } finally { if (revision === this.revision) this.setData({ loading: false }); }
   },
   updateGroups() {
-    this.setData(groupsFor(this.catalog || [], this.data.category, this.data.condition, brandAssetsBaseUrl));
+    this.setData(groupsFor(this.catalog || [], this.data.category, this.data.condition, brandAssetsBaseUrl, backend === 'vps'));
   },
   onCategoryTap(e) {
     this.setData({ category: e.currentTarget.dataset.value });
@@ -61,8 +61,10 @@ createPage({
     this.updateGroups();
   },
   onIconError(e) {
-    const { index, key } = e.currentTarget.dataset;
-    if (this.data.groups[index]?.key === key) this.setData({ ['groups[' + index + '].icon']: '' });
+    const { index, key, src } = e.currentTarget.dataset;
+    const row = this.data.groups[index];
+    if (!row || row.key !== key || !src || row.icon !== src) return;
+    this.setData({ ['groups[' + index + '].icon']: src.endsWith('?format=webp') ? src.split('?')[0] : '' });
   },
   onSearch() { this.$go(ROUTES.SEARCH); },
   onGroup(e) {

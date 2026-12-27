@@ -7,8 +7,8 @@ const EMPTY_SCOPE = { brand: '', brandKey: '', category: '', modelId: '', modelN
 const EMPTY_FILTERS = { ...EMPTY_SCOPE, condition: '', storage: '', color: '', grade: '', batteryMin: '', priceMin: '', priceMax: '', sort: '' };
 
 /** 首页入口固定展示，按 8 个一页分组；品牌展开由服务端完成，前端只传入口 key */
-function brandTiles(baseUrl = '') {
-  const tiles = SHOP_BRANDS.map((tile) => ({ key: tile.key, label: tile.label, type: tile.type, image: baseUrl ? `${baseUrl}/${tile.key}.png` : '' }));
+function brandTiles(baseUrl = '', webp = false) {
+  const tiles = SHOP_BRANDS.map((tile) => ({ key: tile.key, label: tile.label, type: tile.type, image: baseUrl ? `${baseUrl}/${tile.key}.png${webp ? '?format=webp' : ''}` : '' }));
   const pages = [];
   for (let i = 0; i < tiles.length; i += PAGE_SIZE) pages.push({ index: pages.length, tiles: tiles.slice(i, i + PAGE_SIZE) });
   return pages;

@@ -299,3 +299,18 @@ test('封面续签期间换账号，旧图片不能写入新列表，复用组�
   assert.equal(cover.data.src, rows[0].cover);
   assert.equal(cover.data.state, '');
 });
+
+test('首页插画解码失败时只重试当前入口的原 PNG，迟到事件不影响其他入口', async t => {
+  const { page, changes } = await openList(t, routes.SHOP);
+  const { key, image } = page.data.tilePages[0].tiles[0];
+  assert.match(image, /[.]png[?]format=webp$/);
+  const other = page.data.tilePages[0].tiles[1].image;
+  const error = tap({ group: 0, index: 0, key, src: image });
+  page.onBrandImageError(error);
+  const png = image.split('?')[0];
+  assert.equal(page.data.tilePages[0].tiles[0].image, png);
+  assert.equal(page.data.tilePages[0].tiles[1].image, other);
+  page.onBrandImageError(error);
+  page.onBrandImageError(tap({ group: 0, index: 0, key, src: png }));
+  assert.equal(changes.length, 1);
+});

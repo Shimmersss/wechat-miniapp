@@ -1,11 +1,11 @@
 const Fastify = require("fastify");
 const rateLimit = require("@fastify/rate-limit");
-const fs = require("node:fs/promises");
+const { brandAssets } = require("./brand-assets");
 const { randomUUID } = require("node:crypto");
-const path = require("node:path");
-const { runtimePath, routesFrom, verifyRelease, assets, assetNames } = require("./release");
+const { runtimePath, routesFrom, verifyRelease } = require("./release");
 const { requireReady } = require("./readiness");
 const { MAX_BYTES } = require("./storage");
+const { jsonDelivery } = require("./json-delivery");
 
 const envelope = (code, message) => ({ code, data: null, message });
 
@@ -63,12 +63,14 @@ async function createApp({ pool, storage, https, logger = false, release = verif
   app.get("/health", checks, health);
   app.get("/api/v1/health", checks, health);
 
+  const delivery = jsonDelivery();
   for (const { method, endpoint, handler, name } of routes.values()) {
     const freshLogin = method === "POST" && ["/auth/wx-login", "/auth/staff-wechat-login"].includes(endpoint);
     app.route({
       method,
       url: "/api/v1" + endpoint,
       exposeHeadRoute: false,
+      ...delivery(method, endpoint),
       config: { rateLimit: { max: name === "auth" ? 60 : 360, timeWindow: "1 minute" } },
       async handler(request, reply) {
         let sessionRow = null;
@@ -127,12 +129,7 @@ async function createApp({ pool, storage, https, logger = false, release = verif
     });
   }
 
-  app.get("/brand-assets/v1/:file", async (request, reply) => {
-    const { file } = request.params;
-    if (!assetNames.has(file)) return reply.code(404).send(envelope(404, "图片不存在"));
-    return reply.type("image/png").header("Cache-Control", "public, max-age=86400")
-      .send(await fs.readFile(path.join(assets, file)));
-  });
+  app.get("/brand-assets/v1/:file", brandAssets());
   return app;
 }
 module.exports = { createApp };
