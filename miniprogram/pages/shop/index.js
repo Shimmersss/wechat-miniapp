@@ -9,7 +9,7 @@ const events = require('../../utils/events');
 const { snapshot, save } = require('../../utils/shop-snapshot');
 const channel = require('../../utils/channel');
 const { ROUTES } = require('../../utils/router');
-const { windowFor, resultPatch } = require('../../utils/shop-page');
+const { windowFor, cardPatch } = require('../../utils/shop-page');
 const { render } = require('../../utils/shop-render');
 const { EMPTY_FILTERS, brandTiles, applyBrandTile, toQuery, tagsFor, removeTag } = require('../../utils/shop-filter');
 
@@ -64,6 +64,7 @@ createPage({
   onShopIdentityChanged() {
     this.selectComponent('#filter')?.close();
     this._units++;
+    this._listStamp = null;
     live.stop(this);
     this._dirty = true;
     const peer = this.data.user?.role === 'peer';
@@ -93,6 +94,7 @@ createPage({
   onHide() {
     clearTimeout(this._expiry);
     this.onCloseBanner();
+    this._units++;
     live.hide(this);
     this._visible = false;
     this._returning = true;
@@ -116,6 +118,10 @@ createPage({
     return this.loadUnits(true, keepPosition === true);
   },
   onReachBottom() { if (this.data.hasMore && !this.data.error && !this.data.filterVisible) this.loadUnits(false); },
+  onRetry() {
+    if (this.data.loading || !this.data.error) return;
+    return this.retryReset || !this.data.list.length ? this.refresh() : this.loadUnits(false);
+  },
   applyBanners(blocks,now,patch) {
     this._posterClock=Number.isFinite(now)?now-Date.now():0;
     const source=Array.isArray(blocks)?blocks:[];
@@ -166,9 +172,10 @@ createPage({
     }
     if (current()) this.applyBanners(this.data.homeBlocks.filter(b=>b.id!==id),Date.now()+(this._posterClock || 0));
   },
-  async loadUnits(reset, keepPosition = false, filters = this.data.filters) {
+  async loadUnits(reset, keepPosition = false, filters = this.data.filters, throughPage = this.data.page) {
     if (this.data.loading && !reset) return;
-    const oldStamp = this._watch?.stamp;
+    // 翻页开始时会停止轮询，失败重试仍需核对现有卡片的库存版本。
+    const oldStamp = this._listStamp;
     live.stop(this);
     const revision = this._units = (this._units || 0) + 1;
     const favoriteRevision = this._favoriteRevision;
@@ -180,9 +187,9 @@ createPage({
     const filtered = Object.keys(query).length > 0;
     const changed = filterKey !== this._filterKey;
     this._filterKey = filterKey;
-    const window = windowFor(this.data.page, reset, !changed && keepPosition);
+    const window = windowFor(throughPage, reset, !changed && keepPosition);
     render(this, { loading: true, error: '', scoped: !!source, filters, filtered, tags: tagsFor(filters),
-      ...(changed ? { list: [], total: null, spotlight: [] } : {}) });
+      ...(changed ? { list: [], page: 1, hasMore: false, total: null, spotlight: [] } : {}) });
     try {
       const r = await api.shop.units({ view: 'cards', ...query, ...window, ...(includeHome ? { includeHome: true } : {}) });
       if (revision !== this._units || source !== channel.getHeaderValue()) return;
@@ -191,9 +198,12 @@ createPage({
         if (!this._shopHidden) return this.refresh(true);
         return;
       }
+      const cards = cardPatch(this.data.list, r, window, reset);
+      if (!cards) return this.loadUnits(true, true, filters, window.page);
+      this._listStamp = r.stamp;
       live.watch(this, r.stamp, () => this.refresh(true));
       if (this.data.filterVisible && oldStamp !== r.stamp) this.selectComponent('#filter')?.onRefreshStock();
-      const patch = { ...resultPatch(this.data.list, r, window, reset), favoriteCount: r.favoriteCount || 0, loading: false };
+      const patch = { ...cards, favoriteCount: r.favoriteCount || 0, loading: false };
       if (includeHome && r.blocks) return this.applyBanners(r.blocks, r.homeNow, patch);
       render(this, { ...patch, ...(reset ? featured(this.data, patch.list, this.data.homeBlocks) : {}) });
       if (includeHome && !this._shopHidden) {
@@ -204,7 +214,9 @@ createPage({
         } catch (_) { if (active()) this.applyBanners([]); }
       }
     } catch (e) {
-      if (revision === this._units) this.setData({ loading: false, error: e.message || '暂时无法查看现货',
+      if (revision !== this._units || source !== channel.getHeaderValue()) return;
+      this.retryReset = reset;
+      this.setData({ loading: false, error: e.message || '暂时无法查看现货',
         ...(reset ? { list: [], total: null, hasMore: false, spotlight: [] } : {}) });
     }
   },

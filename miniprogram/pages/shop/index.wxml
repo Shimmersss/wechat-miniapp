@@ -97,15 +97,15 @@
       <view class="clear-applied" aria-role="button" bindtap="onReset" aria-label="清空当前列表筛选并恢复默认排序">{{tags.length ? '清空筛选' : '默认排序'}}</view>
     </view>
   </view>
-  <view wx:if="{{error}}" class="load-error" role="alert">{{error}}<button class="btn btn-line btn-sm" bindtap="refresh">重试</button></view>
   <view wx:if="{{loading && !list.length}}" class="grid-2 feed" aria-label="正在读取现货">
     <view wx:for="{{[1,2,3,4]}}" wx:key="*this" class="skeleton-card"><view></view><view></view><view></view></view>
   </view>
   <view wx:else class="grid-2 feed">
     <product-card wx:for="{{list}}" wx:key="id" unit="{{item}}" actions="{{!scoped}}" dark="{{shopDark}}" comparing="{{!!comparing[item.id]}}" bind:select="onUnitSelect" bind:favorite="onFavorite" bind:compare="onCompare" />
   </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="{{filtered ? '暂时没有符合这些条件的设备' : '暂时没有在售设备'}}" />
-  <view wx:if="{{list.length && (!hasMore || loading)}}" class="tiny muted end">{{loading ? '正在更新现货…' : '已显示全部 ' + total + ' 款现货'}}</view>
+  <view wx:if="{{error}}" class="load-error" role="alert">{{error}}<button class="btn btn-line btn-sm" bindtap="onRetry">重试</button></view>
+  <empty-state wx:elif="{{!loading && !list.length}}" text="{{filtered ? '暂时没有符合这些条件的设备' : '暂时没有在售设备'}}" />
+  <view wx:elif="{{list.length && (!hasMore || loading)}}" class="tiny muted end">{{loading ? '正在更新现货…' : '已显示全部 ' + total + ' 款现货'}}</view>
   <compare-tray wx:if="{{!scoped && !filterVisible && !readingBanner}}" placement="tab" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
 </view>
   <template is="home-poster-letter" data="{{readingBanner,dark:shopDark}}"/>

@@ -3,7 +3,7 @@ const api = require('../../../api/index');
 const { ROUTES } = require('../../../utils/router');
 const live = require('../../../utils/shop-live');
 const selection = require('../../../utils/shop-selection');
-const { windowFor, resultPatch } = require('../../../utils/shop-page');
+const { windowFor, cardPatch } = require('../../../utils/shop-page');
 const { render } = require('../../../utils/shop-render');
 const { storeTime, money } = require('../../../utils/format');
 const { display } = require('../../../utils/product-info');
@@ -44,13 +44,14 @@ createPage({
   },
   onShow() {
     live.show(this);
+    const scoped = this.data.scoped;
     selection.sync(this);
-    if (this.returning) {
+    if (this.returning || scoped !== this.data.scoped) {
       this.returning = false;
       return this.load(true, true);
     }
   },
-  onHide() { clearTimeout(this.typing); live.hide(this); this.returning = true; },
+  onHide() { clearTimeout(this.typing); this.revision++; live.hide(this); this.returning = true; },
   onUnload() { clearTimeout(this.typing); this.revision++; selection.detach(this); live.hide(this); },
   onReconnect() { if (this.data.user && !this.data.scoped) return this.load(true, true); },
   onPullDownRefresh() { return this.load(true).finally(() => wx.stopPullDownRefresh()); },
@@ -78,7 +79,7 @@ createPage({
     clearTimeout(this.typing);
     live.stop(this);
     this.revision++;
-    render(this, { input: e.detail.value, loading: true, error: '', list: [], total: 0, counts: {}, hasMore: false });
+    render(this, { input: e.detail.value, loading: true, error: '', list: [], page: 1, total: 0, counts: {}, hasMore: false });
     this.typing = setTimeout(() => this.onSearch(), 320);
   },
   onSearch() { return this.update({}); },
@@ -95,11 +96,11 @@ createPage({
     return this.update({ sort });
   },
   update(patch) {
-    render(this, { ...patch, list: [], total: 0, hasMore: false });
+    render(this, { ...patch, list: [], page: 1, total: 0, hasMore: false });
     wx.pageScrollTo({ scrollTop: 0, duration: 0 });
     return this.load(true);
   },
-  async load(reset, keep = false) {
+  async load(reset, keep = false, throughPage = this.data.page) {
     clearTimeout(this.typing);
     const revision = ++this.revision;
     const lastStamp = this._listStamp;
@@ -108,18 +109,19 @@ createPage({
       this.setData({ ...fresh });
       return;
     }
-    const { mode, sort, page } = this.data;
+    const { mode, sort } = this.data;
     const keyword = this.data.input.trim();
-    const range = windowFor(page, reset, keep && keyword === this.data.keyword);
+    const range = windowFor(throughPage, reset, keep && keyword === this.data.keyword);
     render(this, { loading: true, error: '', keyword });
     try {
       this.establishing = !this.data.user;
       const result = await api.shop.favorites({ ...range, view: 'saved', mode, sort: order[sort].value, keyword });
       if (revision !== this.revision || this.data.scoped) return;
       if (!reset && lastStamp && lastStamp !== result.stamp) return this.load(true, true);
+      const cards = cardPatch(this.data.list, { ...result, list: result.list.map(present) }, range, reset);
+      if (!cards) return this.load(true, true, range.page);
       this._listStamp = result.stamp;
-      render(this, { ...resultPatch(this.data.list, { ...result, list: result.list.map(present) }, range, reset),
-        counts: result.counts, favoriteCount: result.favoriteCount, loading: false });
+      render(this, { ...cards, counts: result.counts, favoriteCount: result.favoriteCount, loading: false });
       live.watch(this, result.stamp, () => this.load(true, true));
     } catch (error) {
       if (revision !== this.revision) return;

@@ -1,6 +1,7 @@
 <theme-shell>
 <view class="container favorites">
-  <view class="shelf" wx:if="{{!scoped && (favoriteCount || input || keyword || mode !== 'all')}}">
+<block wx:if="{{!scoped}}">
+  <view class="shelf" wx:if="{{favoriteCount || input || keyword || mode !== 'all'}}">
     <view class="finder">
       <view class="search-field">
         <image src="/assets/icons/ui-search{{shopDark ? '-light' : ''}}.svg" />
@@ -53,6 +54,7 @@
       <view wx:else class="option" bindtap="onRemove" data-id="{{item.id}}" aria-role="button">移除</view>
     </view>
   </view>
+</block>
   <view wx:if="{{scoped}}" class="saved-state">
     <view>返回普通商城后可查看个人收藏</view>
     <button class="btn btn-line" bindtap="onShop">查看分享商品</button>

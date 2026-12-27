@@ -6,7 +6,7 @@ const discover = require('./discovery');
 const { safe } = require('./saved');
 const live = require('../../../utils/shop-live');
 const selection = require('../../../utils/shop-selection');
-const { windowFor, resultPatch } = require('../../../utils/shop-page');
+const { windowFor, cardPatch } = require('../../../utils/shop-page');
 const { render } = require('../../../utils/shop-render');
 const { EMPTY_FILTERS, toQuery, tagsFor, removeTag } = require('../../../utils/shop-filter');
 
@@ -53,6 +53,7 @@ createPage({
   },
   onHide() {
     clearTimeout(this.typing);
+    this.revision++;
     live.hide(this);
     this.returning = true;
     this.selectComponent('#search-filter')?.close();
@@ -69,7 +70,7 @@ createPage({
     this.scope = selection.identity();
     this._listStamp = null;
     this.revision++;
-    this.resetIdeas({ list: [], total: 0, hasMore: false, history: readHistory(this.historyKey()),
+    this.resetIdeas({ list: [], page: 1, total: 0, hasMore: false, history: readHistory(this.historyKey()),
       input: '', keyword: '', names: {}, filters: EMPTY_FILTERS, tags: [] });
     this.readSaved();
     if (!this._shopHidden) return this.load(true);
@@ -79,7 +80,7 @@ createPage({
   onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.filterVisible && !this.data.error) this.load(false); },
   onSelectionUnavailable() { return this.load(true, true); },
   onRetry() { return this.load(this.retryReset); },
-  async load(reset, keepPosition = false) {
+  async load(reset, keepPosition = false, throughPage = this.data.page) {
     clearTimeout(this.typing);
     this.typing = null;
     // 请求失败会停止轮询，保留列表自身的版本，供翻页重试时核对。
@@ -88,12 +89,12 @@ createPage({
     live.stop(this);
     const revision = ++this.revision;
     const keyword = this.data.input.trim();
-    const window = windowFor(this.data.page, reset, keepPosition && this.data.keyword === keyword);
+    const window = windowFor(throughPage, reset, keepPosition && this.data.keyword === keyword);
     const clear = reset && (!keepPosition || this.data.keyword !== keyword);
     // 上一轮已查到普通商城有货时，按预算逛可与本次无条件查询并行。首次直接进入、分享和空店仍先查列表。
     const budgets = reset && !keyword && !this.data.tags.length && !this.data.scoped && this.data.total > 0;
     render(this, { loading: true, error: '', keyword, ...(reset ? this.bookmark() : {}),
-      ...(clear ? { ...discover.empty, list: [], total: 0, hasMore: false } : {}) });
+      ...(clear ? { ...discover.empty, list: [], page: 1, total: 0, hasMore: false } : {}) });
     try {
       const feed = api.shop.units({ view: 'cards', ...toQuery(this.data.filters), keyword, ...window });
       const facts = budgets ? api.shop.facets({}).catch(() => null) : null;
@@ -103,10 +104,12 @@ createPage({
         if (!this._shopHidden) return this.load(true, true);
         return;
       }
+      const cards = cardPatch(this.data.list, result, window, reset);
+      if (!cards) return this.load(true, true, window.page);
       this._listStamp = result.stamp;
       if (this.data.filterVisible && oldStamp !== result.stamp) this.selectComponent('#search-filter')?.onRefreshStock();
       live.watch(this, result.stamp, () => this.load(true, true));
-      render(this, { ...resultPatch(this.data.list, result, window, reset), loading: false });
+      render(this, { ...cards, loading: false });
       if (reset) return this.discover(revision, facts);
     } catch (error) {
       if (revision !== this.revision) return;
@@ -120,7 +123,7 @@ createPage({
     this.revision++;
     const input = e.detail.value;
     this.resetIdeas({ input, loading: true, error: '',
-      ...(input.trim() === this.data.keyword ? {} : { list: [], total: 0, hasMore: false }) });
+      ...(input.trim() === this.data.keyword ? {} : { list: [], page: 1, total: 0, hasMore: false }) });
     this.typing = setTimeout(() => this.load(true), 320);
   },
   onSearch() {

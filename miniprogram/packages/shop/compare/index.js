@@ -27,8 +27,9 @@ createPage({
   },
   onShow() {
     live.show(this);
+    const scoped = this.data.scoped;
     selection.sync(this);
-    if (this.returning) { this.returning = false; return this.load(); }
+    if (this.returning || scoped !== this.data.scoped) { this.returning = false; return this.load(); }
   },
   onHide() { this.revision++; this.returning = true; live.hide(this); },
   onUnload() { this.revision++; live.hide(this); selection.detach(this); },
@@ -47,6 +48,7 @@ createPage({
   async load() {
     live.stop(this);
     const revision = ++this.revision;
+    const favoriteRevision = this._favoriteRevision;
     const identity = selection.identity();
     const ids = selection.current().map(item => item.id);
     if (!ids.length || this.data.scoped) {
@@ -59,7 +61,7 @@ createPage({
       const ref = ids.includes(this.reference) ? this.reference : undefined;
       const { list, stamp, referenceId } = await api.shop.compare(ids, ref);
       if (revision !== this.revision || identity !== selection.identity()) return;
-      if (selection.current().map(row => row.id).join() !== ids.join()) return this.load();
+      if (favoriteRevision !== this._favoriteRevision || selection.current().map(row => row.id).join() !== ids.join()) return this.load();
       if (ref !== referenceId) this.reference = '';
       selection.updateTray(list);
       const table = comparison(list);

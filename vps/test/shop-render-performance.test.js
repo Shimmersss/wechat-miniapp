@@ -5,9 +5,9 @@ const { setTimeout: wait } = require('node:timers/promises');
 const { openPage, tap } = require('./page-driver');
 const routes = require('../../miniprogram/constants/routes');
 
-// 复用真实页面、路由、请求层、组件观察器和路径更新。固定只读输入以量化每次发给视图的 JSON，
+// 复用真实页面、路由、请求层、组件观察器和路径更新。用本地固定输入量化每次发给视图的 JSON，
 // 这里不测网络时间，实际在售范围与角色权限另由 integration.test.js 的 PostgreSQL 测试覆盖。
-async function openList(t, path) {
+async function openList(t, path, length = 110) {
   const previous = process.env.PUBLIC_ORIGIN;
   process.env.PUBLIC_ORIGIN = 'https://shop-render.invalid';
   t.after(() => {
@@ -15,29 +15,47 @@ async function openList(t, path) {
     else process.env.PUBLIC_ORIGIN = previous;
   });
   const user = { id: randomUUID(), role: 'customer' };
-  const stock = { stamp: 'stable', failPage: 0, blocks: [] };
-  const rows = Array.from({ length: 110 }, (_, i) => ({
+  const stock = { stamp: 'stable', failPage: 0, blocks: [], windows: [] };
+  const rows = Array.from({ length }, (_, i) => ({
     id: randomUUID(), name: '测试机 ' + i, price: 1200 + i, priceType: 'retail', storage: '256G', grade: '95新',
     color: i % 2 ? '白色' : '蓝色', battery: 95, mediaKind: 'photo', cover: process.env.PUBLIC_ORIGIN + '/' + i,
     favorite: true, ...(path === routes.FAVORITES ? { savedAt: '2026-12-05T08:00:00Z', savedPrice: 1200 + i, priceDelta: 0 } : {})
   }));
   const reply = data => ({ statusCode: 200, json: () => ({ code: 0, data }) });
   const app = {
-    async inject({ method, url, query }) {
+    async inject({ method, url, query, payload }) {
+      if (method === 'PUT' && url.startsWith('/api/v1/shop/favorites/')) {
+        const row = rows.find(item => url.endsWith('/' + item.id));
+        row.favorite = payload.active;
+        return reply({ unitId: row.id, active: row.favorite, favoriteCount: rows.filter(item => item.favorite).length });
+      }
       assert.equal(method, 'GET');
       if (url === '/api/v1/auth/me') return reply(user);
       if (url === '/api/v1/shop/home') return reply({ blocks: stock.blocks });
       if (url === '/api/v1/shop/facets') return reply({ total: rows.length, priceCounts: [rows.length] });
-      assert.match(url, /\/shop\/(units|favorites)$/);
       const params = new URLSearchParams(query);
+      if (url === '/api/v1/shop/units/' + rows[0]?.id) {
+        return reply({ ...rows[0], images: [], videos: [], modelId: 'model', stamp: stock.stamp });
+      }
+      if (url.startsWith('/api/v1/shop/shares/')) {
+        const unit = { id: rows[0].id, images: [], videos: [], priceType: 'agent', price: 1350 };
+        return reply({ shareId: url.split('/').pop(), units: [unit], stamp: 'shared' });
+      }
+      if (url === '/api/v1/shop/compare') {
+        const list = params.get('ids').split(',').map(id => rows.find(row => row.id === id));
+        return reply({ list: structuredClone(list), stamp: stock.stamp });
+      }
+      assert.match(url, /\/shop\/(units|favorites)$/);
       const page = Number(params.get('page')), pageSize = Number(params.get('pageSize'));
+      stock.windows.push([page, pageSize]);
       if (page === stock.failPage) return { statusCode: 503, json: () => ({ code: 503, message: '暂时不可用' }) };
       const list = structuredClone(rows.slice((page - 1) * pageSize, page * pageSize));
       return reply({ list, page, pageSize, total: rows.length, stamp: stock.stamp, blocks: stock.separate ? undefined : stock.blocks,
         favoriteCount: rows.filter(row => row.favorite).length, counts: { all: rows.length } });
     }
   };
-  const d = await openPage(t, { app, token: randomUUID(), route: path.slice(1) });
+  const query = path === routes.PRODUCT ? { id: rows[0].id } : {};
+  const d = await openPage(t, { app, token: randomUUID(), route: path.slice(1), query });
   const { page } = d, original = page.setData, changes = [];
   page.setData = function (patch, done) {
     changes.push(structuredClone(patch));
@@ -54,6 +72,20 @@ async function openList(t, path) {
   return { ...d, rows, stock, changes, back };
 }
 const bytes = changes => changes.reduce((sum, patch) => sum + Buffer.byteLength(JSON.stringify(patch)), 0);
+
+// 请求已经完成，只推迟微信成功回调。后续读写仍由同一客户端正常发起。
+function delayResponse(wx, suffix, method = 'GET') {
+  const request = wx.request;
+  let release;
+  wx.request = options => request({ ...options, success: response => {
+    if (!release && options.method === method && options.url.endsWith(suffix)) release = () => options.success(response);
+    else options.success(response);
+  } });
+  return () => {
+    assert.ok(release, '必须已有响应可交回页面');
+    release();
+  };
+}
 
 for (const [name, path] of [['首页', routes.SHOP], ['搜索', routes.SEARCH], ['收藏', routes.FAVORITES]]) {
   test(name + '翻页只追加，复核 100 台相同结果不重绘，变价和换签只改对应字段', async t => {
@@ -175,7 +207,18 @@ test('商品卡和可用封面挂载不产生额外数据回写，缺图与修�
   assert.equal(cover.data.state, '');
 });
 
-for (const path of [routes.SEARCH, routes.FAVORITES]) {
+for (const path of [routes.SHOP, routes.SEARCH, routes.FAVORITES]) {
+  test(path + ' 同版本跨页重排有重叠时核对读到的位置，不漏掉移到首位的款式', async t => {
+    const { page, rows, stock, idle } = await openList(t, path, 40);
+    rows.unshift(rows.pop());
+    page.onReachBottom();
+    await idle();
+    assert.deepEqual(stock.windows, [[1, 20], [2, 20], [1, 40]]);
+    assert.deepEqual(page.data.list.map(row => row.id), rows.map(row => row.id));
+    assert.equal(page.data.hasMore, false);
+    assert.equal(page.data.total, 40);
+  });
+
   test(path + ' 翻页失败重试若跨库存版本，重新核对首屏，不混入另一版本的后页', async t => {
     const { page, rows, stock, idle } = await openList(t, path);
     stock.failPage = 2;
@@ -196,18 +239,144 @@ for (const path of [routes.SEARCH, routes.FAVORITES]) {
   });
 }
 
+test('首页第六页失败后可原处重试，深翻页重排最多补读一窗 100 台', async t => {
+  const { page, stock, rows, idle, changes } = await openList(t, routes.SHOP, 400);
+  for (let n = 1; n < 5; n++) {
+    page.onReachBottom();
+    await idle();
+  }
+  stock.failPage = 6;
+  page.onReachBottom();
+  await idle();
+  assert.ok(page.data.error);
+  assert.equal(page.data.list.length, 100);
+  stock.failPage = 0;
+  changes.length = 0;
+  await page.onRetry();
+  assert.deepEqual(stock.windows.slice(-2), [[6, 20], [6, 20]]);
+  assert.equal(page.data.list.length, 120);
+  assert.ok(!changes.some(patch => 'list' in patch));
+  rows.unshift(rows.pop());
+  page.onReachBottom();
+  await idle();
+  assert.deepEqual(stock.windows.slice(-2), [[7, 20], [1, 100]]);
+  assert.deepEqual(page.data.list.map(row => row.id), rows.slice(0, 100).map(row => row.id));
+  page.onReachBottom();
+  await idle();
+  assert.deepEqual(page.data.list.map(row => row.id), rows.slice(0, 120).map(row => row.id));
+});
+
+for (const path of [routes.SEARCH, routes.FAVORITES]) {
+  test(path + ' 换词后首屏未回就切页，再显示不沿用旧页码或迟到的旧价格', async t => {
+    const { page, stock, rows, idle, wx, back } = await openList(t, path);
+    for (let n = 1; n < 5; n++) {
+      page.onReachBottom();
+      await idle();
+    }
+    const release = delayResponse(wx, path === routes.SEARCH ? '/shop/units' : '/shop/favorites');
+    page.onInput(tap({}, '测试机'));
+    const pending = page.onSearch();
+    await idle();
+    assert.equal(page.data.page, 1);
+    assert.equal(page.data.list.length, 0);
+    rows[0].price = 1100;
+    await back();
+    release();
+    await pending;
+    assert.deepEqual(stock.windows.slice(-2), [[1, 20], [1, 20]]);
+    assert.equal(page.data.list[0].price, 1100);
+  });
+}
+
+for (const target of ['详情', '同型号推荐', '对比']) {
+  test(target + ' 旧 GET 晚于取消收藏成功，只复核读取，不覆盖结果或重放操作', async t => {
+    const compare = target === '对比', related = target === '同型号推荐';
+    const { page, rows, load, idle, wx, requests } = await openList(t, compare ? routes.COMPARE : routes.PRODUCT);
+    if (compare) {
+      assert.ok(load('utils/shop-selection').add(rows.slice(0, 2)));
+      await page.load();
+    }
+    const current = () => compare ? page.data.list[0] : related ? page.data.sameModel[0] : page.data.unit;
+    const id = current().id;
+    const suffix = compare ? '/shop/compare' : related ? '/shop/units' : '/shop/units/' + id;
+    const release = delayResponse(wx, suffix);
+    const start = requests.length;
+    const pending = page.onReconnect();
+    await idle();
+    await page.onFavorite(tap({ id }));
+    assert.equal(current().favorite, false);
+    release();
+    await pending;
+    await idle();
+    assert.equal(current().favorite, false);
+    assert.equal(requests.slice(start).filter(r => r.method === 'PUT').length, 1);
+    assert.equal(requests.slice(start).filter(r => r.url.endsWith(suffix)).length, 2);
+  });
+}
+
+for (const shared of [false, true]) {
+  test('详情转至' + (shared ? '分享' : '同行账号') + '，原账号设备与取消收藏回执均不生效', async t => {
+    const { page, load, rows, idle, wx, requests, toasts } = await openList(t, routes.PRODUCT);
+    const id = rows[0].id;
+    const read = delayResponse(wx, '/shop/units/' + id);
+    const write = delayResponse(wx, '/shop/favorites/' + id, 'PUT');
+    const pending = page.onReconnect();
+    await idle();
+    const cancel = page.onFavorite(tap({ id }));
+    await idle();
+    if (shared) {
+      page.onHide();
+      load('utils/channel').captureFromLaunch({ query: { s: 'myCurrentShareId' } });
+      await page.onShow();
+    } else {
+      Object.assign(rows[0], { priceType: 'wholesale', price: 900, favorite: true });
+      load('utils/auth').saveSession({ token: randomUUID(), user: { id: randomUUID(), role: 'peer' } });
+    }
+    await idle();
+    const start = requests.length;
+    write();
+    read();
+    await Promise.all([cancel, pending]);
+    await idle();
+    assert.equal(requests.length, start);
+    assert.deepEqual(toasts, []);
+    assert.equal(page.data.unit.price, shared ? 1350 : 900);
+    assert.equal(page.data.unit.favorite, shared ? undefined : true);
+    if (shared) assert.deepEqual(page.data.sameModel, []);
+  });
+}
+
+for (const path of [routes.FAVORITES, routes.COMPARE]) {
+  test(path + ' 进入分享后普通商城迟到的个人列表不能再显示', async t => {
+    const { page, load, rows, idle, wx, requests } = await openList(t, path);
+    if (path === routes.COMPARE) {
+      assert.ok(load('utils/shop-selection').add(rows.slice(0, 2)));
+      await page.load();
+    }
+    assert.ok(page.data.list.length);
+    const release = delayResponse(wx, path === routes.COMPARE ? '/shop/compare' : '/shop/favorites');
+    const pending = page.onReconnect();
+    await idle();
+    const start = requests.length;
+    page.onHide();
+    load('utils/channel').captureFromLaunch({ query: { s: 'myCurrentShareId' } });
+    await page.onShow();
+    release();
+    await pending;
+    await idle();
+    assert.equal(requests.length, start);
+    assert.equal(page.data.scoped, true);
+    assert.deepEqual(page.data.list, []);
+    assert.deepEqual(page.data.compareRows, []);
+  });
+}
+
 for (const path of [routes.SHOP, routes.SEARCH]) {
   test(path + ' 在途列表迟到不能撤销已确认收藏状态，返回时按原条件只读复核', async t => {
     const { page, rows, wx, load, idle } = await openList(t, path);
-    let release;
-    const request = wx.request;
-    wx.request = options => request({ ...options, success: response => {
-      if (!release && options.url.endsWith('/shop/units')) release = () => options.success(response);
-      else options.success(response);
-    } });
+    const release = delayResponse(wx, '/shop/units');
     const old = page.onReconnect();
     await idle();
-    assert.ok(release);
     rows[0].favorite = false;
     load('utils/events').emit('shop:favorite', {
       unitId: rows[0].id, active: false, favoriteCount: rows.length - 1, scope: load('utils/shop-selection').identity()

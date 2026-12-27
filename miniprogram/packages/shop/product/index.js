@@ -29,11 +29,12 @@ createPage({
   onHide() { this._revision++; live.hide(this); this._returning = true; },
   onShow() {
     live.show(this);
-    selection.sync(this);
-    if (this._returning) {
+    const { shareId } = selection.sync(this);
+    const changed = !this._invalidShare && shareId !== this.data.shareId;
+    if (this._returning || changed) {
       this._returning = false;
-      if ((channel.getHeaderValue() || '') !== (this.data.shareId || '')) {
-        this.setData({ shareId: channel.getHeaderValue(), unit: null, share: null, similar: [], sameModel: [] });
+      if (changed) {
+        this.setData({ shareId, unit: null, share: null, similar: [], sameModel: [] });
       }
       // 原生大图返回时若已断网，保留本页同身份的实拍；联网后再核对。
       if (this.data.offline && this.data.unit && !this.data.loading) return;
@@ -59,6 +60,7 @@ createPage({
   async load() {
     live.stop(this);
     const revision = this._revision = (this._revision || 0) + 1;
+    const favoriteRevision = this._favoriteRevision;
     const context = [this.data.shareId, this.data.user?.role, this.data.user?.id].join(':');
     const same = this._context === context;
     this._context = context;
@@ -75,6 +77,8 @@ createPage({
         unit = await api.shop.unit(this.data.id, '');
       }
       if (revision !== this._revision) return;
+      // 复核期间仍可点收藏。旧快照不能覆盖已经确认的变更，只重新读取当前设备。
+      if (!share && favoriteRevision !== this._favoriteRevision) return this.load();
       this.setData({
         ...productInfo(unit), ...gallery.applyGallery(this, unit, share, same), unit, id: unit.id,
         priceLabel: PRICE_LABEL[unit.priceType] || '', share
@@ -91,6 +95,7 @@ createPage({
   },
   /** 同型号单独展示，有便于选择的同款时不混入其他品牌。分享只查看原合集。 */
   async loadSimilar(unit, revision) {
+    const favoriteRevision = this._favoriteRevision;
     const others = rows => rows.filter(row => row.id !== unit.id).slice(0, 4);
     let sameModel = [], similar = [];
     try {
@@ -98,7 +103,9 @@ createPage({
       if (revision !== this._revision) return;
       if (!sameModel.length && unit.brand) similar = others((await api.shop.units({ view: 'cards', brand: unit.brand, page: 1, pageSize: 5 })).list);
     } catch (_) { /* 推荐加载失败不遮挡主商品。 */ }
-    if (revision === this._revision) this.setData({ sameModel, similar });
+    if (revision !== this._revision) return;
+    if (favoriteRevision !== this._favoriteRevision) return this.loadSimilar(unit, revision);
+    this.setData({ sameModel, similar });
   },
   onSeeSameModel() {
     const { unit, shareId, scoped, sameModel } = this.data;
