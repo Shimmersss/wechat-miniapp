@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { migrate, readStatus, checkOwner } = require("../src/migrate");
-const { inspectDatabase } = require("../src/readiness");
+const { inspectDatabase, requireReady } = require("../src/readiness");
 const { createApp } = require("../src/app");
 const { verifyRelease } = require("../src/release");
 
@@ -36,6 +36,57 @@ module.exports = async function readinessTests(t, { owner, pool, app, storage })
       client.release();
     }
     assert.equal((await app.inject("/health")).statusCode, 200);
+  });
+
+  await t.test("审计日志越权或媒体授权不足时，启动、就绪和 doctor 均拒绝放行，恢复授权后重新就绪", async () => {
+    // 仅在本轮从空库完成迁移的 _test 库修改两个对象。撤权前确认该权限由当前所有者直接授予。
+    const permissions = async () => (await owner.query(`
+      SELECT right(current_database(), 5) = '_test' AND logs.relowner = owner.oid AND objects.relowner = owner.oid AS isolated,
+             service.rolsuper AS admin,
+             has_any_column_privilege(service.oid, logs.oid, 'UPDATE') AS edit,
+             has_table_privilege(service.oid, objects.oid, 'DELETE') AS remove,
+             EXISTS (SELECT FROM aclexplode(objects.relacl) acl WHERE acl.grantee = service.oid
+                     AND acl.grantor = owner.oid AND acl.privilege_type = 'DELETE' AND NOT acl.is_grantable) AS direct
+        FROM pg_roles service, pg_roles owner, pg_class logs, pg_class objects
+       WHERE service.rolname = 'service_role' AND owner.rolname = current_user
+         AND logs.oid = 'public.audit_logs'::regclass AND objects.oid = 'storage.objects'::regclass
+    `)).rows[0];
+    const initial = await permissions();
+    assert.deepEqual(initial, { isolated: true, admin: false, edit: false, remove: true, direct: true });
+    const doctor = () => spawnSync(process.execPath, [path.join(__dirname, "../src/doctor.js")], {
+      env: {
+        NODE_ENV: "test", DATABASE_URL: process.env.TEST_DATABASE_URL, PUBLIC_ORIGIN: process.env.PUBLIC_ORIGIN,
+        MEDIA_SIGNING_KEY: process.env.MEDIA_SIGNING_KEY, ANALYTICS_HASH_KEY: process.env.ANALYTICS_HASH_KEY,
+        MAINTENANCE_KEY: process.env.MAINTENANCE_KEY
+      }, timeout: 10000, encoding: "utf8"
+    });
+    for (const [change, restore, expected] of [
+      ["GRANT UPDATE ON public.audit_logs TO service_role", "REVOKE UPDATE ON public.audit_logs FROM service_role", /审计日志/],
+      ["GRANT UPDATE(reason) ON public.audit_logs TO service_role", "REVOKE UPDATE(reason) ON public.audit_logs FROM service_role", /审计日志/],
+      ["REVOKE DELETE ON storage.objects FROM service_role", "GRANT DELETE ON storage.objects TO service_role", /媒体存储/]
+    ]) {
+      await owner.query(change);
+      try {
+        await assert.rejects(requireReady(pool, release), expected);
+        const report = await inspectDatabase(pool, release, true);
+        assert.equal(report.ok, false);
+        assert.equal(report.history.current, true);
+        assert.match(report.problems[0], expected);
+        const health = await app.inject("/api/v1/health");
+        assert.equal(health.statusCode, 503);
+        assert.doesNotMatch(health.body, /审计|媒体|service_role|storage/);
+        assert.equal((await app.inject("/live")).statusCode, 200);
+        const cli = doctor();
+        assert.equal(cli.status, 1);
+        assert.ok(!(cli.stdout + cli.stderr).includes(process.env.TEST_DATABASE_URL));
+        assert.deepEqual(JSON.parse(cli.stdout).problems, report.problems);
+      } finally {
+        await owner.query(restore);
+      }
+      assert.deepEqual(await permissions(), initial);
+      assert.equal((await app.inject("/health")).statusCode, 200);
+    }
+    assert.equal(doctor().status, 0);
   });
 
   await t.test("数据库有当前版本不认识的迁移时阻止更新、启动和对外就绪", async () => {

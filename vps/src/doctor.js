@@ -9,9 +9,9 @@ async function doctor(strict = false) {
   let app;
   try {
     const https = readTls();
+    const database = await inspectDatabase(pool, release, true);
     app = await createApp({ ...system, https });
     await app.ready();
-    const database = await inspectDatabase(pool, release, true);
     const problems = database.problems.slice();
     if (strict) {
       if (!config.production) problems.push("发布检查需要 NODE_ENV=production");
@@ -24,8 +24,7 @@ async function doctor(strict = false) {
       migrations: database.history, problems, warnings: config.warnings
     };
   } finally {
-    if (app) await app.close();
-    await pool.end();
+    try { if (app) await app.close(); } finally { await pool.end(); }
   }
 }
 
@@ -37,9 +36,7 @@ if (require.main === module) {
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) process.exitCode = 1;
   })().catch(error => {
-    const problem = ["42883", "42P01", "3F000"].includes(error.code)
-      ? "数据库尚未完成初始化，请先检查 migrate:status" : publicProblem(error);
-    console.error(JSON.stringify({ ok: false, problems: [problem] }));
+    console.error(JSON.stringify({ ok: false, problems: [publicProblem(error)] }));
     process.exitCode = 1;
   });
 }

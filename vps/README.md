@@ -8,12 +8,12 @@
 
 ## 首次部署
 
-准备 Linux VPS、Node.js 22 或以上、PostgreSQL 17、Python 3、Caddy 和可用的域名。仓库应完整检出，构建会读取小程序、云函数业务源码和品牌插画。
+准备 Linux VPS、Node.js 22 或以上、PostgreSQL 17、Python 3、Caddy 和可用的域名。仓库应完整检出，构建会读取小程序、云函数业务源码和品牌插画。先用 `node --help | grep -F -- --env-file-if-exists` 确认当前 Node 支持项目启动参数。没有这一项时请换用支持它的版本。
 
 1. 建立独立 PostgreSQL 实例或选用专属于本项目的实例。监听本机，数据库用户用 SCRAM 密码。用 PostgreSQL 管理员执行 `psql -v ON_ERROR_STOP=1 -f vps/sql/init-roles.sql`。在 `psql` 中用 `\password erp_migration` 和 `\password erp_app` 设置不同口令。
 2. 复制 [迁移模板](.env.migration.example) 到 `vps/.env.migration`，填写迁移连接并设为仅管理员可读。执行 `npm --prefix vps ci --omit=dev`、`npm --prefix vps run build`、`npm --prefix vps run migrate`。迁移由独立用户执行，记录脚本摘要，补齐默认员工角色且保留已经调整过的权限。
 3. 按下文导入公开 TAC 目录。员工绑定、供应商、库存等按新库初始化流程建立。
-4. 从 [API 配置模板](.env.example) 创建 `vps/.env`，填写运行账号、自有 HTTPS 域名、微信 AppID 和 AppSecret。分别生成媒体签名、维护与访客去标识化密钥。先执行 `npm --prefix vps run doctor -- --strict`，直接运行可用 `npm --prefix vps start`。使用 systemd 时参考 [服务配置](deploy/erp-api.service)，将相同配置保存到权限为 `0600` 的 `/etc/erp/api.env`。按实际仓库和 Node 路径修改 unit 文件。
+4. 从 [API 配置模板](.env.example) 创建 `vps/.env`，填写运行账号、自有 HTTPS 域名、微信 AppID 和 AppSecret。分别生成媒体签名、维护与访客去标识化密钥。先执行 `npm --prefix vps run doctor -- --strict`，直接运行可用 `npm --prefix vps start`。使用 systemd 时将相同配置保存到权限为 `0600` 的 `/etc/erp/api.env`。[API](deploy/erp-api.service) 和[维护任务](deploy/erp-maintenance.service) 模板都用系统账号和组 `erp`。先创建该账号和组，或把两个服务的 `User` 和 `Group` 改为已有的专用非特权账号。PostgreSQL 初始化脚本只创建数据库角色。核对两个服务的仓库路径、Node 路径和文件权限，确保运行账号能进入目录、读取源码与构建结果，不能读取迁移和备份凭据。
 5. 用 [Caddyfile](deploy/Caddyfile) 配置 HTTPS 反向代理。将域名指向 VPS，开放 80/443，API 和数据库继续监听本机。确认 `curl -fsS https://你的域名/api/v1/health` 返回 `code: 0`。
 6. 在小程序项目目录执行 `node scripts/configure-vps.js https://你的域名`，通过 `./scripts/appid.sh` 设置本机 AppID。在微信公众平台核对 [request、uploadFile 与 downloadFile 合法域名](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)，开发者工具导入仓库根目录。小程序包里的 VPS 配置只包含公开地址。
 7. 需要显示品牌时，执行 `node scripts/configure-brand.js <品牌名> [--slogan 口号]` 生成小程序品牌配置，并在 `vps/.env` 填写 `BRAND_NAME`；不配置则显示中性名称「数码门店」。
@@ -48,12 +48,20 @@ npm --prefix vps run migrate
 npm --prefix vps run doctor -- --strict
 ```
 
-- `build` 先在同一磁盘的候选目录加载处理器，核对路由、插画、源码和生成文件摘要，再替换 `.runtime/`。构建或切换失败会保留原目录。进程异常终止后若发现 `.runtime-build-lock` 或 `.runtime-previous`，先确认没有活跃构建。保留上版文件，以干净发布目录重新构建和检查，避免手动拼接版本。运行和维护任务都校验构建清单。
+- `build` 在同级候选目录加载处理器，核对路由、插画和生成文件，再替换 `.runtime/`。清单覆盖 VPS 服务及备份工具、业务模块、共享常量、迁移、依赖清单和插画，也包括小程序 API 封装、上传入口和路由核对脚本。这些输入有变化时需要重建。启动和维护任务都校验清单。
+- 如果旧版 `.runtime/` 里没有 `.release.json`，请在独立的新版本目录构建，保留上版工作目录和服务。不要把旧运行目录复制到新版，也不要手写清单。核验新版本和数据库后再安排服务切换。
+- 构建会校验上一版清单和实际文件，拒绝覆盖无法辨认的目录或软链接。重命名失败时尝试恢复旧版。切换成功才逐项移除已核验的旧文件。若提示“新版本已切换，旧目录清理未完成”，磁盘上的版本已改变，请先保留两个目录并排查，暂缓重启。
 - `migrate:status` 只查询，退出码 0 表示版本一致，2 表示有待执行迁移，1 表示连接异常或存在历史缺口、内容变化、未知版本。迁移账号必须为独立的非管理员库所有者，应用账号只通过只读函数获取版本和摘要。共享业务迁移与 `vps/sql/migrations/` 运维迁移按文件名前 14 位排序，已执行的脚本禁止改写。
-- `doctor` 不启动监听，不写业务数据，不调用外部服务。检查运行配置、证书可读性及匹配、构建文件、路由注册、数据库授权、迁移摘要和人员角色。开发联调可省略 `--strict`。发布检查还要求生产模式、微信凭据和正式小程序码配置。它不能验证凭据有效性、合法域名、反向代理和真机扫码，仍需独立验收。
+- `doctor` 不启动监听，不写业务数据，不调用外部服务。检查运行配置、证书可读性及匹配、构建文件和路由注册。启动、就绪探测和预检共用数据库检查，核实应用登录账号与 `service_role` 分离、审计日志禁止改写或清空、媒体表读写授权、员工角色、迁移锁和迁移摘要。预检还将数据库迁移明细逐条与本地脚本比对，缺失、重复或摘要不符均会失败。开发联调可省略 `--strict`。发布检查还要求生产模式、微信凭据和正式小程序码配置。它不能验证凭据有效性、合法域名、反向代理和真机扫码，仍需独立验收。
 - `HOST` 只允许回环地址，生产数据库也使用本机回环连接。三把用途不同的密钥各至少 32 字节，生产环境必须分别设置。数据库连接 URL 只允许 SSL 相关查询参数，角色由服务端固定。使用 systemd 时，请用与服务相同的环境变量检查，避免从其他目录误读配置。
 - 切换后重启 API，验证 `/live` 返回 `alive`，`/health` 与 `/api/v1/health` 返回 `ready`。前者只检测进程，后两者数据库检查异常或迁移持锁时返回 503。健康检查失败时应在反向代理暂停分流，普通接口不会自动停止旧进程。SIGTERM 后先等请求完成，超过 30 秒关闭剩余连接。
 - API 回复包含 `X-Request-Id`。服务日志用相同编号、路由模板、状态码和耗时排查故障。勿在反向代理记录签名地址或原始查询参数。回退应用前也要核对迁移摘要。旧版无法识别新迁移时，保留数据核实并向前修复，或在独立库恢复验证后再安排切换，禁止删除迁移记录骗过检查。
+
+**构建中断后按目录状态恢复**
+
+1. 先暂停发布作业，确认没有活跃构建。若遗留空锁目录，在仓库根目录执行 `rmdir vps/.runtime-build-lock`。目录非空或无法确认归属时保留现场，改用独立发布目录。不要递归清理 `.runtime*`。
+2. 若只有 `.runtime-previous/` 而没有 `.runtime/`，再次执行 `npm --prefix vps run build` 会先校验上版生成文件并恢复目录，再开始新的构建。遗留的 `.runtime-stage-*` 候选目录不会被接管。若两个运行目录并存或清单无法核验，保留原文件，在全新发布目录重建。
+3. 目录恢复只涉及应用文件。再次核对 `migrate:status` 和 `doctor -- --strict`，通过后再重启并检查就绪状态。
 
 ## 图片与视频下载
 

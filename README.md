@@ -63,6 +63,8 @@
 
 修改前阅读 [AGENTS.md](AGENTS.md) 和 [业务框架](小程序与ERP整体框架_V0.3.md)。[交互原型](高保真交互原型_V0.3.html) 记录原始流程和文案。
 
+首次检出后在仓库根目录执行 `npm --prefix vps ci`。页面检查使用微信开发者工具的 `wcc` 和 `wcsc`，安装位置不同可用 `WECHAT_WCC_DIR` 指定所在目录。
+
 ```sh
 node scripts/check-miniprogram.js
 node scripts/staff-guide.js --check
