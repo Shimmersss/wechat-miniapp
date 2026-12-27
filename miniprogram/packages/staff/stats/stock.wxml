@@ -1,4 +1,4 @@
-<view class="row error" wx:if="{{stockError}}"><text class="flex-1">{{stockError}}</text><view class="retry" bindtap="onRefreshInventory">重试</view></view>
+<view class="row error" wx:if="{{stockError}}"><text class="flex-1">{{stockError}}</text><view class="retry" bindtap="onRetryInventory">重试</view></view>
 <view class="loading" wx:if="{{!inventoryNow && stockLoading}}">正在读取库存…</view>
 <block wx:if="{{inventoryNow}}">
   <view class="hero">
