@@ -20,6 +20,11 @@ function object(v,label) { if (!v || typeof v!=='object' || Array.isArray(v)) fa
 function rows(v,label) { if (!Array.isArray(v) || !v.length || v.length>100) fail(400,`${label}需为1～100项`); v.forEach(x=>object(x,label)); }
 function choice(v,allowed,label) { if (!allowed.includes(v)) fail(400,`${label}无效`); }
 function date(v) { text(v,'日期',10); if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v) fail(400,'日期格式无效'); }
+function saleId(id,label) {
+  const value=text(id,label,36).toLowerCase();
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)) fail(400,label+'格式无效');
+  return value;
+}
 function prepare(action, input, params, user) {
   const d={...object(input,'参数')}, p={...params};
   // 动态参数在函数层拦截无效 UUID；分类、模板、型号使用原来的字符串 ID。
@@ -313,7 +318,7 @@ function prepare(action, input, params, user) {
   if(action==='records.resolve') {choice(d.type,['unit','extra'],'差异类型');choice(d.resolution,d.type==='unit'?['pending','found','lost']:['pending','handled'],'处理结果');text(d.note,'处理说明',200);}
   if(action==='sales.quote'||action==='sales.create') {
     rows(d.items,'销售设备');const seen=new Set();
-    d.items=d.items.map(x=>{const unitId=text(x.unitId,'设备编号',36);if(seen.has(unitId))fail(400,'销售设备重复');seen.add(unitId);const channel=x.channel||'retail';choice(channel,['retail','wholesale','agent'],'销售渠道');if(x.price!==undefined)money(x.price);return {unitId,channel,priceVersion:x.priceVersion,...(x.price!==undefined?{price:x.price}:{})};}).sort((a,b)=>a.unitId.localeCompare(b.unitId));
+    d.items=d.items.map(x=>{const unitId=saleId(x.unitId,'设备编号');if(seen.has(unitId))fail(400,'销售设备重复');seen.add(unitId);const channel=x.channel||'retail';choice(channel,['retail','wholesale','agent'],'销售渠道');if(x.price!==undefined)money(x.price);return {unitId,channel,priceVersion:x.priceVersion,...(x.price!==undefined?{price:x.price}:{})};}).sort((a,b)=>a.unitId.localeCompare(b.unitId));
     if(action==='sales.create'){
       text(d.requestKey,'提交标识',80);
       choice(d.payMethod,['微信','支付宝','现金','银行卡','分期'],'付款方式');
@@ -346,7 +351,14 @@ function prepare(action, input, params, user) {
     text(d.reason,'退款原因',500);text(d.requestKey,'提交标识',80);
     choice(d.kind||'return',['return','adjustment'],'退款类型');rows(d.items,'退款项目');
     const seen=new Set();
-    for(const x of d.items){const id=text(x.itemId,'销售明细',36);if(seen.has(id))fail(400,'退款明细重复');seen.add(id);if(x.amount!==undefined)money(x.amount);else if(d.kind==='adjustment')fail(400,'差价退款需填写退款金额');}
+    d.items=d.items.map(x=>{
+      const itemId=saleId(x.itemId,'销售明细');
+      if(seen.has(itemId))fail(400,'退款明细重复');
+      seen.add(itemId);
+      if(x.amount!==undefined)money(x.amount);
+      else if(d.kind==='adjustment')fail(400,'差价退款需填写退款金额');
+      return {...x,itemId};
+    });
   }
   return {d,p};
 }

@@ -842,7 +842,16 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
     assert.equal(restocked.status, "in_stock");
     assert.equal(await card(), undefined); // 回库不等于重新上架
     assert.equal(restocked.soldArchived, undefined);
+    const originalRecord = () => call('GET', '/sales-orders/'+sale.id+'/record', {}, boss.token);
+    const duringReturn = await originalRecord();
+    assert.equal(duringReturn.items[0].blocked, 'restocked');
+    assert.equal(duringReturn.remaining, 0);
+    assert.equal(duringReturn.eligible, 0);
     const secondSale = await sell(restocked.priceVersion);
+    assert.equal((await originalRecord()).items[0].blocked, 'resold');
+    assert.equal((await call('GET','/sales-orders/'+secondSale.id+'/record',{},boss.token)).eligible,1);
+    await call('POST','/sales-orders/'+sale.id+'/refund/preview',
+      {kind:'return',items:[{itemId:sale.items[0].id}]},boss.token,409);
     assert.equal((await todayList()).total, 1);
     const byDate = { mode: "sold", from: today, to: today, keyword: "AIR 256 黑色" };
     const filtered = await stock("GET", "/sales/units", byDate);
@@ -1172,4 +1181,5 @@ test("VPS 网关与 PostgreSQL 集成", async (t) => {
   await require("./audit-flow")(t, { app, call, owner, session, boss, warehouse, sales, customer, fixturePhone });
   await require("./storefront")(t,{app,call,owner,session,boss,sales,customer,upload,publicImage,internalImage});
   await require("./label-flow")(t,{app,call,owner,session,boss,sales,customer,warehouse});
+  await require("./sale-dossier")(t,{app,call,owner,session,boss,sales,customer,warehouse,upload,fixturePhone});
 });

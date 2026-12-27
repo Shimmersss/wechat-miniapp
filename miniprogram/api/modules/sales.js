@@ -5,6 +5,10 @@ module.exports = {
   /** 通过 IMEI / 标签码查可售设备 */
   /** 代理订单锁定的设备须带 customerRequestId 才能查到 */
   lookup: (code, customerRequestId) => http.get('/sales/lookup', { code, ...(customerRequestId ? { customerRequestId } : {}) }),
+  /** 1 至 100 个标签编号、IMEI 或序列号 → {list:[{position,state,unit?}]}，不返回输入串码。 */
+  scan: codes => http.post('/sales/scan',{codes},{showError:false}),
+  /** 当前销售单内匹配 1 至 100 个标识 → {list:[{position,state,itemId?}]}，仅可用于退款选机。 */
+  match: (id,codes) => http.post(`/sales-orders/${id}/match`,{codes},{showError:false}),
   /** 库存多选 {unitIds} → 按选择顺序返回当前仍可售的设备、脱敏串码及报价版本，最多 100 台 */
   candidates: unitIds => http.post('/sales/candidates', { unitIds }),
   /** {items:[{unitId,priceVersion,channel?,price?}]} → {total,items}；服务端校验状态、版本及成交改价权限 */
@@ -29,8 +33,14 @@ module.exports = {
   sellers: () => http.get('/sales-orders/sellers', {}, { showError: false }),
   /** 销售单详情；agentSources:[{orderId,unitId,agentName,sharePrice,markup?,earnings?:[{kind,amount,status,settledAt}]}]，加价与收益仅代理审核/收益转账权限返回 */
   detail: (id) => http.get(`/sales-orders/${id}`),
+  /** 销售单编号 → 逐台成交与可退余额、凭证索引、电话尾号和按行关联的退款流水。 */
+  record: id => http.get(`/sales-orders/${id}/record`,{},{showError:false}),
+  /** 销售单编号 → { phone }，主动查看时重新鉴权。 */
+  contact: id => http.get(`/sales-orders/${id}/contact`,{},{showError:false}),
+  /** {kind,items:[{itemId,amount?}]} → 本次逐台金额、净收变化、代理收益处理和确认版本。 */
+  refundPreview: (id,data) => http.post(`/sales-orders/${id}/refund/preview`,data,{showError:false}),
   /** 补传收款凭证 {receipts:[{fileId}],reason} → 最新详情；凭证须为本人上传的内部图片，已关联本单的文件重试不重复记录 */
   addReceipts: (id, data) => http.post(`/sales-orders/${id}/receipts`, data, { loading: true }),
-  /** 退款 { requestKey, reason, kind: return/adjustment, items:[{itemId,amount?}] }：已售 → 复检待入库 */
-  refund: (id, data) => http.post(`/sales-orders/${id}/refund`, data, { loading: true })
+  /** 退款 { requestKey, reason, kind, items, reviewVersion, confirmed:true } → { id, refundId, amount, kind } */
+  refund: (id, data) => http.post(`/sales-orders/${id}/refund`, data, { showError: false })
 };

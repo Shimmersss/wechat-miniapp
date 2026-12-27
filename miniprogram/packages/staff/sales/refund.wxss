@@ -1,0 +1,27 @@
+.refund-heading,.refund-kinds,.refund-checkmark,.refund-scan,.refund-entry { display:flex;align-items:center; }
+.refund-heading { margin:12rpx 4rpx 26rpx; }
+.refund-step { color:var(--c-accent);font-size:23rpx;font-weight:600;letter-spacing:1rpx; }
+.refund-title { font-weight:730;font-size:44rpx;margin-top:5rpx; }
+.sale-banner.refund-backdrop { padding-top:32rpx; }
+.refund-kinds { gap:14rpx; }
+.refund-kind { flex:1;min-width:0;padding:26rpx;border-radius:var(--radius);background:var(--c-surface);box-shadow:var(--e1); }
+.refund-explain { font-size:23rpx;color:var(--c-muted);margin-top:6rpx;line-height:1.6; }
+.refund-kind.chosen { background:var(--c-accent-soft);color:var(--c-accent);box-shadow:inset 0 0 0 3rpx var(--c-accent); }
+.refund-kind.chosen .refund-explain { color:var(--c-accent); }
+.refund-tools { position:sticky;top:0;background:var(--c-bg);z-index:4;padding:20rpx 0 8rpx; }
+.refund-tools .row { gap:30rpx; }
+.refund-scan { font-size:27rpx;gap:10rpx;height:76rpx;justify-content:center;font-weight:600;color:var(--c-ink);background:var(--c-surface);border-radius:var(--radius-sm);flex:1; }
+.refund-scan image { width:34rpx;height:34rpx; }
+.refund-checkmark { flex:none;width:43rpx;height:43rpx;box-sizing:border-box;justify-content:center;border-radius:var(--radius-sm);box-shadow:inset 0 0 0 2rpx var(--c-ink-4); }
+.refund-checkmark image { width:31rpx;height:31rpx; }
+.refund-item { margin-top:14rpx; }
+.refund-item.picked { box-shadow:inset 0 0 0 2rpx var(--c-accent); }
+.refund-item.dimmed { opacity:.65; }
+.picked .refund-checkmark { background:var(--c-action);box-shadow:none; }
+.refund-entry { background:var(--c-well);border-radius:var(--radius-sm);gap:18rpx;margin-top:20rpx;padding:0 22rpx; }
+.refund-entry text { font-size:26rpx; }
+.refund-entry input { flex:1;min-width:0;height:84rpx;text-align:right;font-weight:660;font-size:32rpx; }
+.refund-placeholder { color:var(--c-muted);font-size:26rpx;font-weight:400; }
+.refund-check { margin-top:24rpx;padding-top:24rpx;border-top:1rpx solid var(--c-line); }
+.refund-effect { background:var(--c-orange-soft);color:var(--c-orange);font-size:24rpx;margin-top:12rpx;padding:14rpx 18rpx;border-radius:var(--radius-xs); }
+.refund-fine { font-size:25rpx;color:var(--c-muted);line-height:1.65;padding:4rpx 14rpx 28rpx; }

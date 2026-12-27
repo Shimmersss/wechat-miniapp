@@ -1,0 +1,101 @@
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<template name="refund-form">
+  <view class="refund-heading">
+    <view class="flex-1">
+      <view class="refund-step">{{preview?'第 2 步 · 确认入账':'第 1 步 · 选择明细'}}</view>
+      <view class="refund-title">{{preview?'核对退款':'办理退款'}}</view>
+    </view>
+    <view class="sale-eye" aria-role="button" aria-label="{{privacy?'显示金额':'隐藏金额'}}" bindtap="onPrivacy">
+      <image src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/>
+    </view>
+  </view>
+  <view wx:if="{{privacy}}" class="sale-panel">
+    <view class="sale-empty">退款金额已遮挡。请核对金额后再登记。</view>
+    <button class="btn btn-primary btn-block" bindtap="onPrivacy">显示金额</button>
+  </view>
+  <block wx:elif="{{preview}}">
+    <view class="sale-banner refund-backdrop">
+      <view class="sale-caption">本次{{preview.kind==='return'?'退货退款':'退差价'}} · {{preview.items.length}} 台</view>
+      <view class="sale-net num">¥{{f.money(preview.total,2)}}</view>
+      <view class="sale-stub">
+        <view class="flex-1"><view class="sale-caption">退款前净收</view><view class="sale-sum num">¥{{f.money(preview.before,2)}}</view></view>
+        <image src="/assets/icons/ui-arrow-white.svg"/>
+        <view class="flex-1"><view class="sale-caption">退款后净收</view><view class="sale-sum num">¥{{f.money(preview.after,2)}}</view></view>
+      </view>
+    </view>
+    <view class="sale-warn" wx:if="{{preview.retained}}">
+      退货后仍保留 ¥{{f.money(preview.retained,2)}}。这些设备一旦退货，本单不能再为它们登记退款。
+    </view>
+    <view class="sale-panel">
+      <view class="sale-card-title">{{preview.kind==='return'?'退回的设备将进入复检':'仅退差价，设备保持已售'}}</view>
+      <view wx:for="{{preview.items}}" wx:key="itemId" class="refund-check">
+        <view class="sale-item-row">
+          <view class="sale-marker">{{item.position}}</view>
+          <view class="flex-1">
+            <view class="sale-key">{{item.name}}</view>
+            <view class="sale-sub">{{item.spec}}</view>
+            <view class="sale-code">{{f.code(item)}}</view>
+          </view>
+          <view class="sale-item-side"><view class="sale-out num">¥{{f.money(item.amount,2)}}</view>
+            <view class="sale-sub" wx:if="{{preview.kind==='adjustment'}}">还可退 ¥{{f.money(item.after)}}</view>
+          </view>
+        </view>
+        <view class="refund-effect" wx:if="{{item.effectText}}">{{item.effectText}}{{item.earning===undefined?'':' ¥'+f.money(item.earning,2)}}</view>
+      </view>
+    </view>
+    <view class="refund-fine">请先在线下完成退款，再登记。这里不会自动向顾客转账。</view>
+  </block>
+  <block wx:else>
+    <view class="refund-kinds">
+      <view class="refund-kind {{editor.kind==='return'?'chosen':''}}" data-value="return" bindtap="onKind" role="button">
+        <view class="sale-card-title">退货退款</view><view class="refund-explain">收回设备，进入复检</view>
+      </view>
+      <view class="refund-kind {{editor.kind==='adjustment'?'chosen':''}}" data-value="adjustment" bindtap="onKind" role="button">
+        <view class="sale-card-title">只退差价</view><view class="refund-explain">保留设备的已售状态</view>
+      </view>
+    </view>
+    <view class="refund-tools">
+      <view class="row">
+        <view class="refund-scan" bindtap="onScan" role="button">
+          <image src="/assets/icons/ui-scan{{dark?'-light':'-ink'}}.svg"/>{{scanning?'识别中':'扫码选机'}}
+        </view>
+        <view class="sale-link" role="button" bindtap="onSelected" wx:if="{{editor.picked}}">{{showSelected?'看全部':'只看已选'}}</view>
+        <view class="sale-link" role="button" bindtap="onAll" wx:if="{{editor.available}}">{{editor.all?'取消全选':'全选'}}</view>
+      </view>
+    </view>
+    <view class="row sale-legend"><text>可选 {{editor.available}} 台</text><text>已选 {{editor.picked}} 台</text></view>
+    <view class="sale-panel sale-empty" wx:if="{{!editor.available}}">本单没有剩余差价可退</view>
+    <block wx:for="{{editor.items}}" wx:key="id">
+      <view class="sale-panel refund-item {{item.selected?'picked':''}} {{!item.enabled?'dimmed':''}}" wx:if="{{!showSelected || item.selected}}" id="back-{{index}}">
+        <view class="sale-item-row" role="checkbox" aria-checked="{{item.selected}}" aria-disabled="{{!item.enabled}}" data-index="{{index}}" bindtap="onItem">
+          <view class="refund-checkmark">
+            <image wx:if="{{item.selected}}" src="/assets/icons/ui-check-{{dark?'ink':'white'}}.svg"/>
+          </view>
+          <view class="flex-1">
+            <view class="sale-card-title">{{item.position}}. {{item.name}}</view>
+            <view class="sale-sub">{{item.spec}}</view>
+            <view class="sale-code">{{f.code(item)}}</view>
+          </view>
+          <view class="sale-item-side">
+            <view class="sale-sub">可退余额</view>
+            <view class="sale-money num">¥{{f.money(item.remaining,2)}}</view>
+          </view>
+        </view>
+        <view class="refund-effect" wx:if="{{item.changed}}">本台余额已变，请重新核对</view>
+        <view class="refund-entry" wx:if="{{item.selected}}">
+          <text>本次退款 ¥</text>
+          <input type="digit" maxlength="15" value="{{item.amount}}" data-index="{{index}}" bindinput="onAmount" placeholder-class="refund-placeholder"
+            placeholder="{{editor.kind==='return'?'默认退 ¥'+f.money(item.remaining,2):'填写已退差价'}}" disabled="{{saving || busy || loading || stale}}"/>
+        </view>
+      </view>
+    </block>
+  </block>
+  <view class="footer-space"></view>
+  <view class="footer-bar">
+    <button class="btn btn-soft" wx:if="{{preview}}" bindtap="onEditRefund" disabled="{{saving || loading}}">返回修改</button>
+    <button class="btn btn-soft" wx:else bindtap="onClose" disabled="{{saving || busy || loading || scanning}}">取消</button>
+    <button wx:if="{{stale}}" class="btn btn-primary" bindtap="onRetry" disabled="{{loading}}">更新余额</button>
+    <button wx:elif="{{!privacy && preview}}" class="btn btn-primary" bindtap="onSubmitRefund" loading="{{saving}}" disabled="{{saving || loading}}">确认已退款</button>
+    <button wx:elif="{{!privacy}}" class="btn btn-primary" bindtap="onReviewRefund" loading="{{busy}}" disabled="{{!editor.picked || saving || busy || loading || scanning}}">核对{{editor.picked?' '+editor.picked+' 台':''}}退款</button>
+  </view>
+</template>

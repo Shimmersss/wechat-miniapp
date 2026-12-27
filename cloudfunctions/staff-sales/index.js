@@ -36,6 +36,7 @@ async function listUnits(ctx) {
 const definitions = [
   ['GET', '/sales/register', 'sales.register', read],
   ['GET', '/sales/lookup', 'sales.lookup', [PERM.SALES_CREATE]],
+  ['POST', '/sales/scan', 'sales.scan', [PERM.SALES_CREATE]],
   ['POST', '/sales/candidates', 'sales.candidates', [PERM.SALES_CREATE]],
   ['POST', '/sales/quote', 'sales.quote', [PERM.SALES_CREATE]],
   ['POST', '/sales/reconcile', 'sales.reconcile', [PERM.SALES_CREATE, PERM.REFUND]],
@@ -43,6 +44,10 @@ const definitions = [
   ['GET', '/sales-orders', 'sales.list', read],
   ['GET', '/sales-orders/sellers', 'sales.sellers', read],
   ['GET', '/sales-orders/:id', 'sales.get', read],
+  ['GET', '/sales-orders/:id/record', 'sales.record', read],
+  ['GET', '/sales-orders/:id/contact', 'sales.contact', read],
+  ['POST', '/sales-orders/:id/match', 'sales.match', [PERM.REFUND]],
+  ['POST', '/sales-orders/:id/refund/preview', 'sales.refundPreview', [PERM.REFUND]],
   ['GET', '/sales-orders/:id/ticket', 'sales.ticketPreview', [PERM.SALES_CREATE, PERM.REFUND]],
   ['POST', '/sales-orders/:id/ticket', 'sales.ticket', [PERM.SALES_CREATE, PERM.REFUND]],
   ['POST', '/sales-orders/:id/refund', 'sales.refund', [PERM.REFUND]],
@@ -51,6 +56,9 @@ const definitions = [
 const handler = createHandler([['GET', '/sales/units', listUnits], ...definitions.map(([method,path,action,permissions]) => [method,path,async ctx => {
   const user = await requireUser(ctx);
   if (!user.staffNo || !permissions.some(p => user.permissions.includes(p))) fail(403, '无权限执行该操作');
+  if (['sales.record','sales.contact','sales.refundPreview','sales.scan','sales.match'].includes(action)
+    || action==='sales.refund' && (ctx.data.reviewVersion!==undefined || ctx.data.confirmed!==undefined))
+    return require('./work').run(action,ctx,user);
   if (action === 'sales.register') return require('./register').register(ctx.data, user);
   if (action === 'sales.candidates') {
     const ids = ctx.data.unitIds;

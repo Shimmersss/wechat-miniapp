@@ -219,7 +219,10 @@ function registerPage(devices) {
       const item = this.data.list[e.currentTarget.dataset.index];
       if (this.__authOk && item) wx.setClipboardData({ data: item.no });
     },
-    onSale(e) { this.$go(ROUTES.SALES_DETAIL, { id: e.currentTarget.dataset.id }); },
+    onSale(e) {
+      const {id,refund}=e.currentTarget.dataset;
+      this.$go(ROUTES.SALES_DETAIL,{id,...(refund?{refundId:refund}:{})});
+    },
     onUnit(e) {
       if (this.data.canViewUnits) this.$go(ROUTES.INVENTORY_DETAIL, { id: e.currentTarget.dataset.id });
     },

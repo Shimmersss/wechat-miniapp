@@ -59,7 +59,7 @@
   <view wx:if="{{error}}" class="row failed"><text class="flex-1">{{error}}</text><view bindtap="onRetry" aria-role="button" class="retry">重新加载</view></view>
   <block wx:for="{{list}}" wx:key="id">
     <view wx:if="{{!index || list[index-1].day !== item.day}}" class="day num">{{item.day}}</view>
-    <view class="entry" bindtap="onSale" data-id="{{item.orderId}}" aria-role="button">
+    <view class="entry" bindtap="onSale" data-id="{{item.orderId}}" data-refund="{{item.status==='return' || item.status==='adjustment'?item.id:''}}" aria-role="button">
       <view class="row item-meta">
         <view class="row-start flex-1">
           <view class="hour num">{{item.hour}}</view>

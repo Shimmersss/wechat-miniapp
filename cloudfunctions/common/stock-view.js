@@ -107,7 +107,13 @@ function sale(row,u,detail=false) {
   const items=row.items, refunds=row.refunds||[];
   const refundCents=refunds.reduce((n,x)=>n+Math.round(Number(x.amount)*100),0);
   const reverseCents=items.reduce((n,x)=>n+Math.round(Number(x.reversed||0)*100),0);
-  const r={id:row.id,no:row.no,status:items.length&&items.every(i=>i.returned)?'refunded':refunds.length?'partially_refunded':'paid',seller:row.seller,sellerId:row.seller_id,payMethod:row.pay_method,customer:row.customer,phone:row.phone,remark:row.remark,createdAt:row.created_at,amount:Number(row.amount),refundAmount:refundCents/100,netAmount:(Math.round(Number(row.amount)*100)-refundCents)/100,unitName:items.map(i=>i.name).join('、'),quantity:items.length,items:items.map(i=>({id:i.id,unitId:i.unit_id,modelId:i.model_id,name:i.name,spec:i.spec,store:i.store,price:Number(i.price),refunded:Number(i.refunded||0),returnable:!i.returned,channel:i.channel,...(canSee(u,'cost')?{cost:Number(i.cost)}:{})})),refunds:refunds.map(x=>({...x,amount:Number(x.amount)}))};
+  const r={id:row.id,no:row.no,status:items.length&&items.every(i=>i.returned)?'refunded':refunds.length?'partially_refunded':'paid',seller:row.seller,sellerId:row.seller_id,payMethod:row.pay_method,createdAt:row.created_at,amount:Number(row.amount),refundAmount:refundCents/100,netAmount:(Math.round(Number(row.amount)*100)-refundCents)/100,unitName:items.map(i=>i.name).join('、'),quantity:items.length,items:items.map(i=>({id:i.id,unitId:i.unit_id,modelId:i.model_id,name:i.name,spec:i.spec,store:i.store,price:Number(i.price),refunded:Number(i.refunded||0),returnable:!i.returned,channel:i.channel,...(canSee(u,'cost')?{cost:Number(i.cost)}:{})})),refunds:refunds.map(x=>({...x,amount:Number(x.amount)}))};
+  if ([PERM.SALES_CREATE,PERM.REFUND,PERM.CONSULT_MANAGE].some(k=>u.permissions.includes(k))) {
+    r.customer=row.customer;
+    if (detail) r.phone=row.phone;
+  }
+  if (canSee(u,'internalNote')) r.remark=row.remark;
+  else r.refunds=r.refunds.map(({reason,...rest})=>rest);
   if(canSee(u,'profit')&&u.permissions.includes(PERM.PROFIT_VIEW))r.profit=(Math.round(Number(row.amount)*100)-refundCents-Math.round(Number(row.cost_total)*100)+reverseCents)/100;
   if(row.attribution){const a=row.attribution;Object.assign(r,{customerRequestId:a.customer_request_id,source:a.source});if(u.permissions.includes(PERM.CONSULT_MANAGE))Object.assign(r,{shareId:a.share_id,shareOwnerId:a.share_owner_id});}
   if(detail){

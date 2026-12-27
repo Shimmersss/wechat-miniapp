@@ -2,7 +2,7 @@
 const config = require('../config/index');
 const { can, isStaff } = require('./permission');
 const { PERM } = require('../constants/roles');
-const { date } = require('./format');
+const { storeTime } = require('./format');
 const { confirmSensitive } = require('./confirm');
 const events = require('./events');
 
@@ -25,7 +25,7 @@ function read(user, kind) {
       !Number.isFinite(row.at) || (kind === 'refund' && !orderPattern.test(row.orderId))) {
     throw new Error('本机核对记录不完整，请先在销售总表核实账目');
   }
-  return { kind, requestKey: row.requestKey, at: row.at, time: date(row.at),
+  return { kind, requestKey: row.requestKey, at: row.at, time: storeTime(row.at),
     ...(kind === 'refund' ? { orderId: row.orderId } : {}) };
 }
 
@@ -65,7 +65,7 @@ function rejected(error) {
   return [400, 401, 403, 404, 409, 410, 413, 422, 429].includes(Number(error?.code));
 }
 
-async function check(user, row, reconcile) {
+async function check(user, row, reconcile, active = () => true) {
   if (!row || read(user, row.kind)?.requestKey !== row.requestKey) throw new Error('记录已变化，请重新进入页面');
   const refund = row.kind === 'refund';
   const confirm = await confirmSensitive({
@@ -73,7 +73,7 @@ async function check(user, row, reconcile) {
     content: '已入账会显示原销售单。未入账将结束这次提交，不会再次收款或退款。',
     needReason: true, confirmText: '核对'
   });
-  if (!confirm.confirmed) return null;
+  if (!confirm.confirmed || !active()) return null;
   if (wx.getStorageSync(config.storageKeys.user)?.id !== user.id) throw new Error('账号已变化，请重新登录');
   if (read(user, row.kind)?.requestKey !== row.requestKey) throw new Error('记录已变化，请重新进入页面');
   const result = await reconcile({
