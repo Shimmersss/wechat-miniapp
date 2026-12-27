@@ -47,6 +47,8 @@ test("仅允许的 JSON 集合按需压缩，字节可还原，私有错误、�
     assert.equal(res.headers["content-encoding"], undefined);
   for (const path of ["/auth/me", "/shop/requests", "/files/:id", "/shop/units/:id", "/staff", "/stats/exports"])
     assert.deepEqual(delivery("GET", path), {});
+  assert.equal(typeof delivery("GET", "/shop/covers").onSend, "function");
+  assert.deepEqual(delivery("POST", "/shop/covers"), {});
   assert.deepEqual(delivery("POST", "/units"), {});
 });
 

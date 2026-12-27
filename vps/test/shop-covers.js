@@ -42,6 +42,35 @@ module.exports = async function coverChecks(t, {app, call, customer, id, modelId
     assert.equal(rows.filter(row => row.cover).length, 1);
   });
 
+  await t.test('同屏 24 台封面逐台按身份排队，返回后整批核对，事件中切换分享立即废弃', async sub => {
+    const d = await openPage(sub, {app, call, token, route:'packages/shop/search/index',query:{modelId}});
+    const { renew } = d.load('utils/shop-covers');
+    const channel = d.load('utils/channel');
+    const events = d.load('utils/events');
+    const read = d.wx.getStorageSync;
+    let reads = 0;
+    d.wx.getStorageSync = key => { reads++; return read(key); };
+    const ids = Array.from({length:24}, () => randomUUID());
+    ids[9] = id;
+    const rows = await Promise.all(ids.map(renew));
+    assert.deepEqual(Array.from(rows, row => row?.id), ids);
+    assert.ok(rows[9].cover);
+    assert.equal(d.requests.filter(row => row.url.endsWith('/shop/covers')).length, 1);
+    assert.ok(reads <= 95, '分发结果时不应为每张封面重复读账号和分享来源，实测 ' + reads);
+
+    const off = events.on('shop:covers', () => channel.open(d.page, {s:'a'.repeat(16),preview:'1'}));
+    try {
+      assert.deepEqual(await Promise.all([renew(id), renew(ids[1])]), [null, null]);
+    } finally {
+      off();
+      channel.close(d.page);
+    }
+    d.wx.getStorageSync = () => { throw Error('读取身份失败'); };
+    assert.equal(await renew(id), null);
+    d.wx.getStorageSync = read;
+    assert.ok((await renew(id)).cover);
+  });
+
   await t.test('同屏封面失败合并一次续签，连续失败只提示手动重试，列表项复用后放弃旧图', async sub => {
     const d = await openPage(sub, {app,call,token,route:'packages/shop/search/index',query:{modelId}});
     const source = d.page.data.list.find(row => row.id === id);

@@ -7,7 +7,7 @@ const MAX_BYTES = 512 * 1024;
 const MAX_JOBS = 4;
 const lookups = new Set(["/sales/scan", "/sales/candidates", "/sales/checkout"]);
 const collections = new Set([
-  "/shop/units", "/shop/categories", "/shop/facets", "/units",
+  "/shop/units", "/shop/categories", "/shop/facets", "/shop/covers", "/units",
   "/models/library", "/stats/insights", "/sales/register"
 ]);
 

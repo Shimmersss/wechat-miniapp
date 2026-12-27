@@ -197,4 +197,4 @@ const methods = {
 };
 
 const defaults = { comparing: {}, compareRows: [], favoriteCount: 0, scoped: false, shopDark: false };
-module.exports = { LIMIT, methods, defaults, attach, sync, detach, identity, current, clear, add, choose, remove, updateTray };
+module.exports = { LIMIT, methods, defaults, attach, sync, detach, context, identity, current, clear, add, choose, remove, updateTray };
