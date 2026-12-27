@@ -158,7 +158,7 @@ createPage({
     const epoch = network.epoch();
     live.stop(this);
     this.setData({ saving: true, error: '' });
-    let row, actor;
+    let row, actor, refresh = false;
     try {
       wx.hideKeyboard();
       if (mode === 'order' || changed) {
@@ -189,12 +189,15 @@ createPage({
       this.readReceipt();
       this.setData({ error: uncertain ? '未收到回执，请核对原提交。' : error.message || '暂时无法提交，请稍后再试' });
       this.top();
-      if (!uncertain && [400, 404, 409, 410].includes(code)) {
-        this.setData({ saving: false });
-        await this.load(true);
-      }
+      refresh = !uncertain && [400, 404, 409, 410].includes(code);
     } finally {
-      if (this.__authOk && identity === this.identity) { this.setData({ saving: false }); this.watch(); }
+      if (this.__authOk && identity === this.identity) {
+        this.setData({ saving: false });
+        // 确认框打开期间可能已经重连。当时表单锁定，关框后补读一次，不能继续原提交。
+        if (this.__visible && !network.offline() && !this.locked() && (refresh || network.changed(epoch))) {
+          await this.load(true);
+        } else this.watch();
+      }
     }
   },
   showResult(record) {
