@@ -48,7 +48,7 @@
               <view>上期 {{comparedDates}}</view>
               <view>净收 {{f.currency(comparison.amount,privacy,2)}}，成交 {{comparison.qty}} 台次</view>
             </view>
-            <view class="totals num">
+            <view class="totals num {{!privacy && (overview.gross >= 1000000 || overview.refundAmount >= 1000000) ? 'wide' : ''}}">
               <view><view>收款</view><view class="money">{{f.currency(overview.gross,privacy)}}</view></view>
               <view><view>退款</view><view class="money">{{f.currency(overview.refundAmount,privacy)}}</view></view>
               <view><view>售出 / 退货</view><view class="money">{{overview.qty}} / {{overview.returnedQty}}</view></view>

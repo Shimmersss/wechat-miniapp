@@ -13,9 +13,10 @@
 .period { font-size: 23rpx; background: var(--hero-chip); padding: 0 20rpx; height: 56rpx; border-radius: var(--radius-pill); gap: 10rpx; max-width: 65%; }
 .period image { width: 28rpx; height: 28rpx; flex: none; }
 .balance { font-size: 60rpx; font-weight: 720; line-height: 1.18; color: var(--c-lime); letter-spacing: -1rpx; }
-.sums { margin-top: 24rpx; display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1.12fr) minmax(0,.8fr); gap: 16rpx; }
+/* 宽度不足时整组换行，保留小数和售退数量。 */
+.sums { margin-top: 24rpx; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16rpx; }
 .subtitle { color: var(--hero-ink-2); font-size: 23rpx; }
-.sum { font-size: 30rpx; font-weight: 650; margin-top: 4rpx; }
+.sum { white-space: nowrap; font-size: 30rpx; font-weight: 650; margin-top: 4rpx; }
 .wide .balance { font-size: 49rpx; }
 .wide .sum { font-size: 26rpx; }
 .meta { color: var(--c-muted); font-size: 24rpx; padding: 16rpx 2rpx 6rpx; }

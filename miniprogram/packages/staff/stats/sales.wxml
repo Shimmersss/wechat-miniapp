@@ -8,7 +8,7 @@
     <view>期内净收除以成交单数得到客单价。均台毛利按期内销售台次计算。</view>
     <view wx:if="{{overview.openingStock !== undefined}}">动销率为销售台次除以期初可售库存，期初为 {{overview.openingStock}} 台。期内补货后可能超过 100%。</view>
   </view>
-  <view class="figures">
+  <view class="figures financials {{!privacy && (overview.profit >= 100000 || overview.profit <= -100000 || overview.avgOrder >= 100000 || overview.avgOrder <= -100000 || overview.avgProfit >= 100000 || overview.avgProfit <= -100000) ? 'wide' : ''}}">
     <view><view class="tip">成交单数</view><view class="measure">{{overview.orders}}</view></view>
     <view><view class="tip">客单价</view><view class="measure">{{overview.orders ? f.currency(overview.avgOrder,privacy) : '—'}}</view></view>
     <view><view class="tip">动销率</view><view class="measure {{overview.sellThrough === undefined ? 'limited' : ''}}">{{overview.sellThrough === undefined ? '无权限查看' : overview.sellThrough === null ? '—' : f.percent(overview.sellThrough,privacy)}}</view></view>
