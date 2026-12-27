@@ -1,6 +1,7 @@
 const { createPage } = require('../../../utils/page');
 const { ROUTES, redirect } = require('../../../utils/router');
 const { PERM } = require('../../../constants/roles');
+const { can } = require('../../../utils/permission');
 const { today, offsetDay } = require('../../../utils/store-dates');
 const { confirmSensitive } = require('../../../utils/confirm');
 const pending = require('../../../utils/purchase-pending');
@@ -42,7 +43,26 @@ createPage({
     });
     wx.setNavigationBarTitle({title:query.id?'编辑采购单':'新建采购单'});
     if (this.readPending()) return;
-    return this.load(query.supplierId);
+    await this.load(query.supplierId);
+    if (!query.id && query.restockModel && can(this.data.user,PERM.INVENTORY_VIEW) && !this.locked()) {
+      return this.restockModel(query.restockModel);
+    }
+  },
+  async restockModel(modelId) {
+    this.setData({loadingModel:true});
+    let row;
+    try {
+      const levels=await api.inventory.levels({bucket:'all', modelId, pageSize:1});
+      if (!this.__authOk) return;
+      row=levels.list[0];
+      if (!row) return this.setData({issue:'该型号已不存在，请重新选择'});
+      if (!row.uncovered) return this.setData({issue:'当前现货和采购余量已覆盖最低量，未自动添加明细'});
+    } catch(error) {
+      if (this.__authOk) this.setData({issue:error.message});
+      return;
+    } finally {if (this.__authOk) this.setData({loadingModel:false});}
+    if (!this.locked()) return this.openLine({ key:key(), modelId:row.id, modelName:row.name,
+      attributes:{}, quantity:row.uncovered<=1000?row.uncovered:'', unitCost:'' });
   },
   onShow() {
     if (!this.data.saved && !this.data.blocked) this.readPending();

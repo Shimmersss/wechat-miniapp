@@ -1,7 +1,7 @@
-const theme = require('../../../utils/theme');
+const theme = require('../../utils/theme');
 const SIZE = 20;
-// 两本名录都保留返回前的筛选和滚动位置。请求在输入时立即作废，防止慢响应覆盖新条件。
-function paged() {
+// 保留返回前的筛选和滚动位置。请求在输入时立即作废，防止慢响应覆盖新条件。
+function paged(restorePages = 5) {
   return {
     data: {
       keyword:'', search:'', filter:'', page:0, total:null, list:[], counts:null, more:false,
@@ -10,6 +10,7 @@ function paged() {
     onShow() {
       this.setData({dark:theme.get()==='dark'});
       if (this.onResume && this.onResume()) return;
+      if (this.idle() && this.data.search.trim() !== this.data.keyword) return this.applySearch();
       if (this.idle()) return this.load(true);
     },
     invalidate() {
@@ -48,7 +49,7 @@ function paged() {
       this.invalidate();
       const rev=this.rev;
       this.retryReset=reset;
-      const page=reset?1:this.data.page+1, pageSize=reset?SIZE*Math.min(5,Math.max(1,this.data.page)):SIZE;
+      const page=reset?1:this.data.page+1, pageSize=reset?SIZE*Math.min(restorePages,Math.max(1,this.data.page)):SIZE;
       this.setData({loading:true,error:''});
       try {
         const pageData=await this.fetchPage({page,pageSize,keyword:this.data.keyword||undefined,view:'cards'});

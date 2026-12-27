@@ -48,6 +48,12 @@ exports.main = require("./shared/startup-timing")(
         )
           fail(403, "无权限执行该操作");
         if (a.startsWith("audit.")) return require("./journal")(a, ctx, u);
+        if (a === "dashboard" && ctx.data.view !== undefined) {
+          const mode = ctx.data.view;
+          if (!["work","todos"].includes(mode) || Object.keys(ctx.data).length !== 1)
+            fail(400, "工作台参数无效");
+          return rpc("api_staff_workspace", { p_user: u, p_mode: mode });
+        }
         if (a === "ageing" && !has("inventory:view"))
           fail(403, "无库存查看权限");
         if (

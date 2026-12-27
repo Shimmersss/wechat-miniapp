@@ -10,6 +10,40 @@ const repair = require("./repair-pending");
 const loan = require("./loan-pending");
 const submissions = require("./sales-pending");
 const { ROUTES } = require("./router");
+// 仅展示服务端按权限下发的工作项，路由与各业务看板的实际筛选条件一一对应。
+const TASKS = [
+  ['loanOverdue', '借还已逾期', 'LOANS', 'status=overdue', '单', 'late'],
+  ['repairOverdue', '维修已超期', 'REPAIR_BOARD', 'overdue=true', '单', 'late'],
+  ['purchaseException', '采购有异常', 'PURCHASE_LIST', 'status=exception', '单', 'late'],
+  ['stocktake', '盘点差异待查', 'STOCKTAKE', 'bucket=todo', '单'],
+  ['customerRequests', '顾客待跟进', 'CUSTOMER_REQUESTS', 'focus=new', '条'],
+  ['agentOrders', '代理订单待确认', 'AGENT_ORDERS_ADMIN', 'status=locked', '单'],
+  ['acceptance', '到货待验收', 'PURCHASE_LIST', 'bucket=inspection', '台'],
+  ['recheck', '库存待复检', 'INVENTORY', 'status=recheck', '台'],
+  ['loanRecheck', '归还复检跟进', 'LOANS', 'status=returned_recheck', '台'],
+  ['lowStock', '待补货型号', 'STOCK_LEVELS', 'bucket=alerts', '款'],
+  ['repairActive', '维修中', 'REPAIR_BOARD', 'status=active', '单'],
+  ['agentApplications', '代理申请待审核', 'AGENT_REVIEW', 'status=pending', '人'],
+  ['agentEarnings', '代理收益待转账', 'AGENT_SETTLEMENT', 'status=pending', '笔'],
+  ['ageing', '库龄满 31 天', 'INVENTORY', 'status=in_stock&ageingOver=31', '台', 'reminder']
+];
+const AGENDA = [
+  ['visitToday', '预约到店', 'CUSTOMER_REQUESTS', 'focus=today', '条'],
+  ['purchaseToday', '预计收货', 'PURCHASE_LIST', 'bucket=due', '单'],
+  ['loanToday', '借还到期', 'LOANS', 'status=today', '单'],
+  ['repairToday', '维修跟进', 'REPAIR_BOARD', 'status=today', '单']
+];
+function fromCounts(counts, types = TASKS) {
+  if (!counts) return [];
+  return types.filter(([key]) => counts[key] > 0).map(([key,text,page,query,unit,tone]) => {
+    const count = Number(counts[key]);
+    // 归还后既要复检又能从借还记录查看，代理锁单也在顾客跟进里。同一个任务在底栏只加一次。
+    const overlap = key === 'loanRecheck' ? counts.loanOverlap : key === 'agentOrders' ? counts.agentOverlap : 0;
+    return { key, text, count, unit, tone: tone || '', url: ROUTES[page] + '?' + query,
+      badgeCount: Math.max(0, count - (Number(overlap) || 0)) };
+  });
+}
+const agenda = counts => fromCounts(counts, AGENDA);
 function withDrafts(todos, user) {
   const local = [];
   for (const kind of ["sale", "refund"]) {
@@ -102,13 +136,13 @@ const SUBSET_OF = { repairOverdue: "repairActive" };
 // 库龄预警是提醒不是待办，不计入数量
 const UNCOUNTED = new Set(["ageing"]);
 /** 参与数量合计的待办：去掉提醒类和被其他项包含的子集 */
-function countable(todos) {
+function countable(todos, acrossTools = true) {
   const list = (todos || []).filter((t) => Number(t.count) > 0);
   const present = new Set(list.map((t) => t.key));
-  return list.filter(
-    (t) => !UNCOUNTED.has(t.key) && !present.has(SUBSET_OF[t.key]),
-  );
+  return list.filter(t => !UNCOUNTED.has(t.key) && !present.has(SUBSET_OF[t.key]))
+    .map(t => !acrossTools || t.badgeCount === undefined ? t : { ...t, count: t.badgeCount })
+    .filter(t => t.count > 0);
 }
 const total = (todos) =>
   countable(todos).reduce((sum, t) => sum + Number(t.count), 0);
-module.exports = { withDrafts, countable, total };
+module.exports = { fromCounts, agenda, withDrafts, countable, total };

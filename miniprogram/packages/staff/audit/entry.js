@@ -56,7 +56,7 @@ const fields={
   ...amounts, status:'状态', name:'名称',roleKey:'岗位', phoneTail:'手机尾号', wechatBound:'微信绑定',sessions:'有效员工会话',
   showInShop:'商城展示', sharePeer:'同行分享', shareAgent:'允许代理转发',customerDesc:'顾客描述',peerDesc:'同行描述',internalNote:'内部备注',
   channel:'渠道',kind:'业务类型',type:'类型',version:'版本',revision:'修订号',active:'启用',condition:'新旧',categoryLabel:'分类',
-  modelName:'型号',label:'名称',brand:'品牌',series:'系列',qty:'数量',quantity:'数量',count:'数量',accepted:'通过',rejected:'异常',
+  modelName:'型号',minimum:'最低可售数',label:'名称',brand:'品牌',series:'系列',qty:'数量',quantity:'数量',count:'数量',accepted:'通过',rejected:'异常',
   expectedCount:'应盘',scannedCount:'已盘',extraCount:'盘盈',changedCount:'期间变动',missingCount:'缺失',warrantyDays:'店保天数',
   refundCount:'退款笔数',width:'纸宽（毫米）',position:'顺序',total:'合计数量',size:'文件大小',viewDays:'热度天数',
   inspectionConfirmed:'已确认检测',receipt:'附凭证',costAccess:'包含成本',profitAccess:'包含毛利',resolution:'处理结论',result:'结果',

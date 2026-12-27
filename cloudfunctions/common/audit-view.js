@@ -52,7 +52,8 @@ function snapshot(source,a,rights) {
   let restricted=false;
   for (const [key,val] of Object.entries(source)) {
     if (val==null) continue;
-    if (numbers.has(key) && Number.isSafeInteger(val)) out[key]=val;
+    if (key==='minimum' && a.action==='设置型号补货提醒' && inventory && Number.isSafeInteger(val)) out.minimum=val;
+    else if (numbers.has(key) && Number.isSafeInteger(val)) out[key]=val;
     else if (booleans.has(key) && typeof val==='boolean') out[key]=val;
     else if (key==='payMethod' && permitted && ['微信','支付宝','现金','银行卡','分期'].includes(val)) out[key]=val;
     else if (codes.has(key) && code(val) && (key!=='payMethod' || permitted)) out[key]=val;

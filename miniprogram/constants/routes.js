@@ -41,6 +41,7 @@ module.exports = {
   TEMPLATES: '/packages/staff/templates/index',
   TEMPLATE_EDIT: '/packages/staff/templates/edit',
   INVENTORY: '/packages/staff/inventory/list',
+  STOCK_LEVELS: '/packages/staff/inventory/levels',
   INVENTORY_DETAIL: '/packages/staff/inventory/detail',
   STOCKTAKE: '/packages/staff/inventory/stocktake',
   STOCKTAKE_RUN: '/packages/staff/inventory/stocktake-run',

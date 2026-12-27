@@ -31,7 +31,6 @@
 .tool-img { display: block; width: 100%; height: 100%; }
 .tool-name { font-size: 26rpx; line-height: 36rpx; color: var(--c-ink); white-space: nowrap; font-weight: 550; }
 .tool-badge { position: absolute; top: -10rpx; right: -14rpx; z-index: 1; min-width: 38rpx; height: 38rpx; padding: 0 9rpx; border-radius: var(--radius-pill); background: var(--c-red); color: var(--c-on-ink); border: 3rpx solid var(--c-surface); font-size: 22rpx; font-weight: 700; line-height: 32rpx; text-align: center; }
-.more-block { margin-top: 28rpx; padding-top: 24rpx; border-top: 1rpx solid var(--c-line); }
 .more-title { margin-bottom: 20rpx; font-size: 26rpx; color: var(--c-muted); }
 .edit-entry { color: var(--c-accent); font-size: 26rpx; padding: 8rpx 0 8rpx 28rpx; font-weight: 650; }
 .todo { gap: 18rpx; padding: 16rpx 0; min-height: 86rpx; }
@@ -39,7 +38,7 @@
 .todo-icon, .urgent-icon { flex: none; width: 58rpx; height: 58rpx; }
 .todo-chevron { width: 30rpx; height: 30rpx; }
 .todo-text { flex: 1; min-width: 0; font-size: 28rpx; color: var(--c-ink); font-weight: 550; }
-.todo-count { min-width: 48rpx; padding: 4rpx 14rpx; border-radius: var(--radius-sm); background: var(--c-orange-soft); color: var(--c-orange); font-size: 26rpx; font-weight: 730; text-align: center; }
+.todo-count { min-width: 48rpx; padding: 4rpx 14rpx; border-radius: var(--radius-sm); background: var(--c-well); color: var(--c-ink-2); font-size: 26rpx; font-weight: 730; text-align: center; }
 .todo-empty { display: flex; align-items: center; gap: 14rpx; padding: 8rpx 0; font-size: 27rpx; color: var(--c-ink-2); }
 .todo-empty-icon { width: 48rpx; height: 48rpx; }
 .failure, .urgent { gap: 18rpx; padding: 24rpx; background: var(--c-orange-soft); color: var(--c-orange); font-size: 26rpx; border-radius: var(--radius); margin-bottom: var(--gap); }
@@ -69,3 +68,27 @@
 .tool-mark.add::after { transform: translate(-50%, -50%) rotate(90deg); }
 .edit-empty { padding: 24rpx 0; text-align: center; font-size: 26rpx; color: var(--c-muted); }
 .reset { padding: 12rpx 0 24rpx; text-align: center; font-size: 26rpx; color: var(--c-ink-2); }
+
+.day-list { border-radius:var(--radius-lg); background:var(--c-surface); padding:24rpx 28rpx; margin-bottom:var(--gap); box-shadow:var(--e1); }
+.day-title { font-weight:700; font-size:30rpx; margin-bottom:18rpx; }
+.day-rows { display:flex; gap:10rpx; }
+.day-entry { flex:1; min-width:0; padding:15rpx 6rpx; border-radius:var(--radius-sm); background:var(--c-well); text-align:center; }
+.day-name { color:var(--c-ink-2); font-size:24rpx; }
+.day-data { color:var(--c-accent); font-size:22rpx; }
+.day-num { margin-right:6rpx; font-size:35rpx; font-weight:730; overflow-wrap:anywhere; }
+.todo.late .todo-count { background:var(--c-orange-soft); color:var(--c-orange); }
+.expand-tasks { display:flex; align-items:center; justify-content:center; gap:10rpx; padding-top:18rpx; border-top:1rpx solid var(--c-line); font-size:25rpx; color:var(--c-ink-2); }
+.expand-tasks image { width:28rpx; height:28rpx; transform:rotate(90deg); }
+.expand-tasks image.up { transform:rotate(-90deg); }
+.tools-mask, .tools-sheet { position:fixed; left:0; right:0; bottom:0; }
+.tools-mask { top:0; background:var(--c-mask); z-index:501; }
+.tools-sheet { z-index:502; background:var(--c-sheet-bg); border-radius:var(--radius-xl) var(--radius-xl) 0 0; padding:24rpx 28rpx calc(22rpx + env(safe-area-inset-bottom)); }
+.tools-title, .tools-close, .tools-filter { display:flex; align-items:center; }
+.tools-title { justify-content:space-between; font-size:34rpx; font-weight:740; }
+.tools-close { width:62rpx; height:62rpx; justify-content:center; border-radius:var(--radius-pill); background:var(--c-well); }
+.tools-close image,.tools-filter image { width:36rpx; height:36rpx; }
+.tools-filter { gap:14rpx; background:var(--c-well); padding:0 22rpx; border-radius:var(--radius); margin:20rpx 0 4rpx; }
+.tools-filter input { flex:1; min-width:0; height:78rpx; font-size:28rpx; }
+.tools-scroll { height:58vh; }
+.tool-group { padding:30rpx 0; }
+.tool-group + .tool-group { border-top:1rpx solid var(--c-line); }

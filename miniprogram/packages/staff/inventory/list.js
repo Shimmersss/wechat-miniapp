@@ -70,6 +70,11 @@ createPage({
     const allowed = { label: can(user, PERM.LABEL_PRINT), pos: canSell, repair: can(user, PERM.REPAIR_HANDLE), loan: can(user, PERM.LOAN_MANAGE), pin: user.role === 'boss' && can(user, PERM.SHARE) };
     const pickFor = allowed[query.pick] === true ? query.pick : '';
     const filter = { ...emptyFilter, ageingOver: query.ageingOver || '' };
+    if (query.modelId && !pickFor) {
+      let name;
+      try { name = decodeURIComponent(query.modelName || '所选型号'); } catch (_) { name = '所选型号'; }
+      filter.model = { id: query.modelId, name };
+    }
     const lotId = query.lotId || '';
     this.revision = 0;
     this.setData({

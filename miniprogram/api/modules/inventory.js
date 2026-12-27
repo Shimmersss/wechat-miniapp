@@ -2,6 +2,10 @@
 const { http } = require('../../utils/request');
 
 module.exports = {
+  /** { bucket: alerts/empty/watch/all, keyword?, modelId?, page?, pageSize? } → 按型号汇总的现货、缺口与有权查看的采购余量 */
+  levels: params => http.get('/models/levels', params, { showError:false }),
+  /** 老板修改型号最低可售数。{ version, minimum, reason } → { id, minimum, version }。设为 0 关闭提醒。 */
+  setLevel: (id, data) => http.put(`/models/${id}/level`, data, { showError:false }),
   /** 切换已售自有设备归档 {archived, cycle, reason} → {id, archived}，仅老板 */
   setSoldArchive: (id, data) => http.patch(`/units/${id}/sold-archive`, data, { loading: true }),
   /** { status?, keyword?, imei?, modelId?, category?, lotId?, noSerial?, ageingOver?, minPrice?, maxPrice?, page?, pageSize? } → { list, total, counts, summary:{ inStock, retailTotal, costTotal? } }；summary 为全库在库（in_stock）汇总，不随筛选变化，costTotal 仅成本可见角色返回；keyword 支持型号、规格、可见串码及尾号；lotId 为按数量入库的同批，noSerial 只看无 IMEI 也无序列号的设备 */

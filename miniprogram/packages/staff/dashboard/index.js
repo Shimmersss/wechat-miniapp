@@ -9,7 +9,8 @@ const events = require('../../../utils/events');
 
 const { ROW_SIZE } = tools;
 const { ROUTES } = require('../../../utils/router');
-const { money } = require('../../../utils/format');
+const theme = require('../../../utils/theme');
+const { money, storeTime } = require('../../../utils/format');
 const { today } = require('../../../utils/store-dates');
 const CELL_RPX = 168; // 编辑网格的行高，与 index.wxss 的 .edit-tool 保持一致
 const DRAG_START = 6; // 手指移动超过这个距离才算拖动，避免点删除时误触发
@@ -25,9 +26,9 @@ createPage({
   permission: PERM.DASHBOARD_VIEW,
   data: {
     roleLabel: '', greeting: '', dateText: '', displayName: '',
-    stats: null, todos: [], urgent: [], todoKinds: 0, badges: {}, loading: false, error: '',
+    focus: null, stats: null, agenda: [], todos: [], urgent: [], todoKinds: 0, badges: {}, loading: false, error: '',
     amountSize: '', updatedAt: '', taskCount: 0, stockFocus: false, canViewSales: false, canViewInventory: false,
-    pinned: [], more: [], moreOpen: false,
+    pinned: [], more: [], moreOpen: false, groups: [], toolWord: '', dark: false, expanded: false, shownTodos: [],
     // 编辑模式：editItems 只增减不换位，顺序记在 this.order，这样格子能平滑移动
     editing: false, editItems: [], editMore: [], editRows: 0,
     dragKey: '', dragCol: 0, dragRow: 0, dragX: 0, dragY: 0
@@ -35,10 +36,11 @@ createPage({
 
   onLoad() {
     const { user } = this.data;
-    this.tools = tools.allowedTools((perm) => can(user, perm), user.role);
+    this.tools = tools.allowedTools((perm) => can(user, perm), user.role, user.visibleFields);
     this.storageKey = `${config.storageKeys.workbenchTools}:${user.id}`;
     this.setData({
       roleLabel: ROLE_LABELS[user.role],
+      focus: tools.workFocus(user, perm => can(user,perm)),
       displayName: user.name || user.nickname || ROLE_LABELS[user.role],
       stockFocus: can(user, PERM.INVENTORY_VIEW) && !can(user, [PERM.SALES_CREATE, PERM.REFUND, PERM.STATS_VIEW]),
       canViewSales: can(user, [PERM.SALES_CREATE, PERM.REFUND, PERM.STATS_VIEW]),
@@ -48,7 +50,19 @@ createPage({
   },
 
   onShow() {
-    this.load(this.day !== today());
+    this.setData({ dark:theme.get() === 'dark' });
+    return this.load(this.day !== today());
+  },
+  onHide() { clearTimeout(this.refreshTimer); },
+  schedule() {
+    clearTimeout(this.refreshTimer);
+    if (!this.__visible || !this.__authOk) return;
+    const untilMidnight = 86400000 - ((Date.now()+28800000)%86400000);
+    this.refreshTimer = setTimeout(() => {
+      if (!this.__visible || !this.__authOk) return;
+      if (this.data.editing || this.data.moreOpen || this.data.loading) this.schedule();
+      else this.load(true, true);
+    }, Math.min(60000,untilMidnight+500));
   },
   onRefresh() { if (!this.data.loading) return this.load(true); },
   onHeroTap() { return this.data.stockFocus ? this.onAvailable() : this.onReport(); },
@@ -56,6 +70,7 @@ createPage({
     if (this.data.canViewInventory) this.$go(ROUTES.INVENTORY, { status: e.currentTarget.dataset.status });
   },
   onReport() { this.$go(ROUTES.STATS); },
+  onVisits() { this.$go(ROUTES.STATS,{section:'visits', range:'day'}); },
   onDailyOrders(e) {
     if (this.data.canViewSales) this.$go(ROUTES.SALES_LIST, {
       mode: e?.currentTarget?.dataset?.mode === 'events' ? 'events' : 'orders',
@@ -73,31 +88,43 @@ createPage({
     this.load(true).finally(() => wx.stopPullDownRefresh());
   },
 
-  onUnload() { this.requestId = null; },
+  onUnload() { this.requestId = null; clearTimeout(this.refreshTimer); },
   updateTodos(stats) {
-    const todos = tools.pendingTodos(todoState.withDrafts(stats?.todos, this.data.user));
-    events.emit('dashboard:todos', { userId: this.data.user.id, todos: stats?.todos || [] });
+    const remote = todoState.fromCounts(stats?.counts);
+    const todos = tools.pendingTodos(todoState.withDrafts(remote, this.data.user));
+    events.emit('dashboard:todos', { userId: this.data.user.id, todos: remote });
     const length = money(stats?.sales?.amount, 2).length;
     const regular = todos.filter(t => !t.urgent);
     this.setData({
-      stats, todos: regular, urgent: todos.filter(t => t.urgent), todoKinds: regular.length,
+      stats, agenda: todoState.agenda(stats?.counts).filter(item=>!this.data.focus?.cells.some(c=>c.key===item.key)),
+      todos: regular, shownTodos: this.data.expanded ? regular : regular.slice(0,5),
+      urgent: todos.filter(t => t.urgent), todoKinds: regular.length,
       taskCount: todoState.total(todos), badges: tools.toolBadges(todos), amountSize: length > 14 ? 'fine' : length > 10 ? 'compact' : ''
     });
   },
-  async load(refresh = false) {
+  onExpand() {
+    const expanded = !this.data.expanded;
+    this.setData({ expanded, shownTodos:expanded ? this.data.todos : this.data.todos.slice(0,5) });
+  },
+  async load(refresh = false, background = false) {
+    if (!this.__authOk) return;
+    clearTimeout(this.refreshTimer);
     const id = this.requestId = (this.requestId || 0) + 1;
     const actor = this.data.user;
     const day = today();
     const changed = this.day !== day;
     this.day = day;
     const local = new Date(day + 'T12:00:00');
-    this.setData({ loading: true, error: '', dateText: tools.dateText(local) });
-    this.updateTodos(changed ? null : this.data.stats);
+    if (!background || changed) {
+      this.setData({ loading:true, error:'', dateText:tools.dateText(local) });
+      this.updateTodos(changed ? null : this.data.stats);
+    }
     try {
       const stats = await api.dashboard.overview({ refresh: refresh === true });
       if (id === this.requestId && actor.id === this.data.user?.id) {
+        this.day = stats.day;
         this.updateTodos(stats);
-        this.setData({ updatedAt: new Date(Date.now() + 8 * 3600000).toISOString().slice(11, 16) });
+        this.setData({ error:'', dateText:tools.dateText(new Date(stats.day + 'T12:00:00')), updatedAt:storeTime(stats.asOf,'HH:mm') });
       }
     } catch (e) {
       if (id === this.requestId && actor.id === this.data.user?.id) {
@@ -105,7 +132,10 @@ createPage({
         this.updateTodos(null);
       }
     } finally {
-      if (id === this.requestId) this.setData({ loading: false });
+      if (id === this.requestId && this.__authOk) {
+        this.setData({ loading: false });
+        this.schedule();
+      }
     }
   },
 
@@ -115,19 +145,33 @@ createPage({
   },
 
   onToggleMore() {
-    this.setData({ moreOpen: !this.data.moreOpen });
+    if (this.data.moreOpen) return this.setData({ moreOpen:false });
+    this.setData({ moreOpen:true, toolWord:'', groups:tools.groups(this.tools) });
   },
+  onToolSearch(e) {
+    const toolWord=e.detail.value;
+    this.setData({toolWord, groups:tools.groups(this.tools,toolWord)});
+  },
+  onChooseTool(e) {
+    const target=this.tools.find(t=>t.key===e.currentTarget.dataset.key);
+    if (!target) return;
+    this.setData({moreOpen:false});
+    this.$go(target.url);
+  },
+  keepOpen() {},
 
   // ---------- 编辑常用工具 ----------
 
   applyDraft(order, more) {
     this.order = order;
+    this.$warnOnLeave(order.join() !== this.savedOrder.join() || this.useDefault ? '工具顺序还没保存，确定离开？' : '');
     const pinned = order.map((key) => this.tools.find((t) => t.key === key));
     this.setData({ editItems: placed(pinned, order), editMore: more, editRows: Math.ceil(order.length / ROW_SIZE) });
   },
 
   onStartEdit() {
     this.useDefault = false;
+    this.savedOrder = this.data.pinned.map(t=>t.key);
     this.applyDraft(this.data.pinned.map((t) => t.key), this.data.more);
     this.setData({ editing: true, moreOpen: false }, () => this.measure());
     wx.pageScrollTo({ scrollTop: 0, duration: 200 });
@@ -144,6 +188,7 @@ createPage({
 
   onCancelEdit() {
     this.drag = null;
+    this.$warnOnLeave();
     this.setData({ editing: false, dragKey: '' });
   },
 
@@ -156,14 +201,15 @@ createPage({
     } catch (e) {
       return this.$toast('保存失败，请重试');
     }
+    this.$warnOnLeave();
     this.setData({ editing: false, dragKey: '', ...tools.resolveLayout(this.tools, saved) });
     return this.$toast('已保存');
   },
 
   onResetEdit() {
     const { pinned, more } = tools.resolveLayout(this.tools, null);
-    this.applyDraft(pinned.map((t) => t.key), more);
     this.useDefault = true;
+    this.applyDraft(pinned.map((t) => t.key), more);
     this.$toast('已恢复，点完成后生效');
   },
 
@@ -177,6 +223,7 @@ createPage({
 
   onAddTool(e) {
     const { key } = e.currentTarget.dataset;
+    if (this.order.includes(key) || !this.data.editMore.some(t=>t.key===key)) return;
     const order = this.order.concat(key);
     this.useDefault = false;
     this.applyDraft(order, this.data.editMore.filter((t) => t.key !== key));
@@ -218,6 +265,7 @@ createPage({
 
   onDragEnd() {
     this.drag = null;
+    this.$warnOnLeave(this.order.join() !== this.savedOrder.join() || this.useDefault ? '工具顺序还没保存，确定离开？' : '');
     this.setData({ dragKey: '', dragX: 0, dragY: 0 });
   }
 });

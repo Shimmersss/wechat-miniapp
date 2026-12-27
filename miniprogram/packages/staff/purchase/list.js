@@ -4,7 +4,7 @@ const { ROUTES } = require('../../../utils/router');
 const { PERM } = require('../../../constants/roles');
 const { PURCHASE_STATUS } = require('../../../constants/status');
 const { scan } = require('../../../utils/scan');
-const { paged } = require('./paged');
+const { paged } = require('../paged');
 const { card,access,validId,validTracking } = require('./common');
 const pending = require('../../../utils/purchase-pending');
 

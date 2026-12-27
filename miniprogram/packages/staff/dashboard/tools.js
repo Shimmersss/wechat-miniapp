@@ -12,9 +12,13 @@ const TOOLS = [
   { key: 'inventory', text: '库存查询', url: ROUTES.INVENTORY, perm: PERM.INVENTORY_VIEW },
   { key: 'inbound', text: '入库登记', url: ROUTES.INBOUND, perm: PERM.INBOUND },
   { key: 'consult', text: '顾客跟进', url: ROUTES.CUSTOMER_REQUESTS, perm: PERM.CONSULT_MANAGE },
-  { key: 'purchase', text: '快递验收', url: ROUTES.PURCHASE_LIST, perm: [PERM.PURCHASE_MANAGE, PERM.ACCEPTANCE] },
+  { key: 'purchase', text: '采购验收', url: ROUTES.PURCHASE_LIST, perm: [PERM.PURCHASE_MANAGE, PERM.ACCEPTANCE] },
   { key: 'repair', text: '维修开单', url: ROUTES.REPAIR_BOARD, perm: [PERM.REPAIR_HANDLE, PERM.REPAIR_QUOTE, PERM.REPAIR_CASH] },
   { key: 'loans', text: '出借借入', url: ROUTES.LOANS, perm: PERM.LOAN_MANAGE },
+  { key: 'stocktake', text: '库存盘点', url: ROUTES.STOCKTAKE, perm: PERM.STOCKTAKE, requireInventory: true },
+  { key: 'levels', text: '补货提醒', url: ROUTES.STOCK_LEVELS, perm: PERM.INVENTORY_VIEW },
+  { key: 'sales', text: '销售记录', url: ROUTES.SALES_LIST, perm: [PERM.SALES_CREATE, PERM.REFUND, PERM.STATS_VIEW] },
+  { key: 'suppliers', text: '供应商', url: ROUTES.SUPPLIERS, perm: PERM.SUPPLIER_VIEW, field:'supplier' },
   { key: 'share', text: '分渠道分享', url: ROUTES.SHARE, perm: PERM.SHARE },
   { key: 'labels', text: '设备标签', url: ROUTES.INVENTORY_LABEL, perm: PERM.LABEL_PRINT, requireInventory: true },
   { key: 'shopSort', text: '商城排序', url: ROUTES.SHOP_SORT, perm: PERM.SHARE, roles: ['boss'] },
@@ -34,6 +38,14 @@ const TODO_TOOL = {
   pendingPurchase: 'purchase',
   pendingAcceptance: 'purchase',
   recheck: 'inventory',
+  purchaseException: 'purchase',
+  stocktake: 'stocktake',
+  lowStock: 'levels',
+  pendingStocktake: 'stocktake',
+  pendingStaff: 'staff',
+  pendingRepair: 'repair',
+  pendingLoan: 'loans',
+  pendingTicket: 'sales',
   agentApplications: 'agentReview',
   agentOrders: 'agentOrders',
   agentEarnings: 'agentSettle',
@@ -60,8 +72,55 @@ const DEFAULT_ROWS = 2;
  * @param {(perm: string|string[]) => boolean} allow 当前账号是否有该权限
  * @param {string} [role] 当前角色；带 roles 的工具只对这些角色显示
  */
-function allowedTools(allow, role) {
-  return TOOLS.filter((t) => allow(t.perm) && (!t.requireInventory || allow(PERM.INVENTORY_VIEW)) && (!t.roles || t.roles.includes(role)));
+function allowedTools(allow, role, visibleFields = []) {
+  return TOOLS.filter(t => allow(t.perm) && (!t.requireInventory || allow(PERM.INVENTORY_VIEW))
+    && (!t.roles || t.roles.includes(role)) && (!t.field || visibleFields.includes(t.field)));
+}
+
+// 专岗把最常处理的单据放到首屏。没有对应权限时继续沿用通用工作台。
+function workFocus(user, allow) {
+  if (user.role==='engineer' && allow(PERM.REPAIR_HANDLE)) return {
+    title:'维修中的工单', key:'repairActive', unit:'单', link:'维修看板', url:ROUTES.REPAIR_BOARD+'?status=active',
+    cells:[
+      {key:'repairOverdue',text:'已超期',url:ROUTES.REPAIR_BOARD+'?status=overdue',unit:'单'},
+      {key:'repairToday',text:'今天跟进',url:ROUTES.REPAIR_BOARD+'?status=today',unit:'单'}
+    ]
+  };
+  if (user.role==='purchaser' && allow(PERM.ACCEPTANCE)) return {
+    title:'到货待验收', key:'acceptance', unit:'台', link:'查看待验收', url:ROUTES.PURCHASE_LIST+'?bucket=inspection',
+    cells:[
+      {key:'purchaseToday',text:'预计今天到',url:ROUTES.PURCHASE_LIST+'?bucket=due',unit:'单'},
+      {key:'purchaseException',text:'有异常',url:ROUTES.PURCHASE_LIST+'?status=exception',unit:'单'},
+      ...(allow(PERM.INVENTORY_VIEW)?[{key:'lowStock',text:'待补货',url:ROUTES.STOCK_LEVELS,unit:'款'}]:[])
+    ]
+  };
+  return null;
+}
+
+const GROUPS = [
+  ['销售与服务', ['scan','sales','consult','share']],
+  ['库存与采购', ['inventory','inbound','purchase','stocktake','levels','labels','suppliers','template']],
+  ['维修与借还', ['repair','loans']],
+  ['代理合作', ['agentOrders','agentReview','agentSettle']],
+  ['门店管理', ['shopHome','shopSort','staff','audit']]
+];
+const MATCH = {
+  scan:'开单 挂单 收款', sales:'销售单 退款 退货 小票 顾客联 成交 明细',
+  purchase:'到货 运单 物流 快递 签收 收货', inventory:'设备 查询 复检 改价 串码 imei sn 已售',
+  stocktake:'盘盈 差异 盘亏', levels:'缺货 断货 低库存 预警 最低', inbound:'批量 扫码 入仓',
+  consult:'咨询 预约 到店 联系', repair:'维修工单 检修 结单', loans:'出借 归还 逾期',
+  labels:'打印 条码 pdf',template:'型号 分类 规格 字段', staff:'岗位 人员 微信 角色',
+  audit:'日志 审计',shopHome:'轮播 排期 商城',shopSort:'置顶 排序 商城',share:'海报 同行 转发',
+  agentReview:'申请 审核',agentSettle:'转账 结算 抵扣',agentOrders:'锁定 成交'
+};
+function groups(allowed, search = '') {
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const byKey = new Map(allowed.map(t=>[t.key,t]));
+  return GROUPS.map(([title,keys]) => ({
+    title,
+    items:keys.map(key => byKey.get(key)).filter(t => t && words.every(word =>
+      [t.text, title, MATCH[t.key] || ''].some(text => text.includes(word))))
+  })).filter(g => g.items.length);
 }
 
 /**
@@ -97,7 +156,8 @@ function indexAt(col, row, total) {
 /** 待办角标：{ 工具 key: 显示文字 }；超期维修已含在维修中，不重复相加 */
 function toolBadges(todos) {
   const sums = {};
-  countable(todos).forEach((t) => {
+  // 每个入口分别显示它能处理的全部任务，跨入口去重只用于底栏总数。
+  countable(todos, false).forEach((t) => {
     const key = TODO_TOOL[t.key];
     if (key && t.count) sums[key] = (sums[key] || 0) + Number(t.count);
   });
@@ -122,4 +182,4 @@ function dateText(now) {
   return `${now.getMonth() + 1}月${now.getDate()}日 星期${week}`;
 }
 
-module.exports = { TOOLS, ROW_SIZE, allowedTools, resolveLayout, moveKey, indexAt, toolBadges, pendingTodos, greeting, dateText };
+module.exports = { workFocus, groups, TOOLS, ROW_SIZE, allowedTools, resolveLayout, moveKey, indexAt, toolBadges, pendingTodos, greeting, dateText };

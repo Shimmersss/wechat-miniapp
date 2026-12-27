@@ -24,6 +24,7 @@ function add(method,path,action,permissions) {
     if(action.startsWith('suppliers.')||['purchase.create','purchase.update','purchase.preview'].includes(action)||(action==='purchase.list'&&ctx.data.supplierId)) {
       if(!user.permissions.includes(PERM.SUPPLIER_VIEW)||!canSee(user,'supplier'))fail(403,'无权限查看供应商');
     }
+    if (action === 'models.levels' || action === 'models.setLevel') return require('./levels')(action,ctx,user);
     if (labels.handles(action,ctx.data)) return labels.run(action,ctx,user);
     if (action.startsWith('shopSort.')) return publish.run('sort',action.split('.')[1],ctx,user);
     if (action.startsWith('shopHome.')) return publish.run('home',action.split('.')[1],ctx,user);
@@ -160,6 +161,8 @@ add('POST','/catalog/categories','categories.create',[PERM.TEMPLATE_MANAGE]);
 add('PUT','/catalog/categories/:id','categories.update',[PERM.TEMPLATE_MANAGE]);
 add('GET','/models/brands','models.brands',[readModels]);
 add('GET','/models/series','models.series',[PERM.TEMPLATE_MANAGE]);
+add('GET','/models/levels','models.levels',inv);
+add('PUT','/models/:id/level','models.setLevel',inv);
 add('GET','/models/library','models.library',[readModels]);
 add('GET','/models/:id/profile','models.profile',[PERM.TEMPLATE_MANAGE]);
 add('GET','/models/tree','models.list',[readModels]);

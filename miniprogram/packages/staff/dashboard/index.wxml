@@ -21,6 +21,28 @@
     <view wx:if="{{error}}" class="failure">
       <text class="flex-1">{{error}}</text><button class="btn btn-line btn-sm" bindtap="load">重新加载</button>
     </view>
+    <view wx:elif="{{focus}}" class="hero">
+      <image class="hero-deco" src="/packages/staff/dashboard/tools/hero-deco.svg" mode="aspectFill" aria-hidden="true" />
+      <view class="hero-head">
+        <view class="hero-title">{{focus.title}}</view>
+        <view class="report-link" aria-role="button" bindtap="onNavigate" data-url="{{focus.url}}">{{focus.link}}<image src="/assets/icons/ui-chevron-white.svg" /></view>
+      </view>
+      <view class="hero-amount num" bindtap="onNavigate" data-url="{{focus.url}}" aria-role="button">
+        {{stats ? stats.counts[focus.key] : '—'}}<text class="currency"> {{focus.unit}}</text>
+      </view>
+      <view class="hero-footer">
+        <view wx:for="{{focus.cells}}" wx:key="key" class="hero-cell" aria-role="button" bindtap="onNavigate" data-url="{{item.url}}">
+          <view class="hero-label">{{item.text}}</view>
+          <view class="hero-digit num">{{stats ? stats.counts[item.key] : '—'}}<text class="currency"> {{item.unit}}</text></view>
+        </view>
+      </view>
+    </view>
+    <view wx:elif="{{!canViewInventory && !canViewSales}}" class="hero">
+      <view class="hero-head"><text class="hero-title">今日待办</text>
+        <view class="report-link" role="button" bindtap="onRefresh">刷新</view>
+      </view>
+      <view class="hero-amount num">{{stats ? taskCount : '—'}}<text class="currency"> 项</text></view>
+    </view>
     <view wx:else class="hero">
       <image class="hero-deco" src="/packages/staff/dashboard/tools/hero-deco.svg" mode="aspectFill" aria-hidden="true" />
       <view class="hero-head">
@@ -56,11 +78,11 @@
           <view class="hero-label">成交台次</view>
           <view class="hero-digit num">{{stats ? stats.sales.qty : '—'}}</view>
         </view>
-        <view class="hero-cell" role="button" bindtap="onAvailable">
+        <view wx:if="{{canViewInventory}}" class="hero-cell" role="button" bindtap="onAvailable">
           <view class="hero-label">在库可售</view>
           <view class="hero-digit num">{{stats ? stats.inventory.inStock : '—'}}</view>
         </view>
-        <view class="hero-cell" role="button" bindtap="onReport">
+        <view class="hero-cell" role="button" bindtap="onVisits">
           <view class="hero-label">今日访客</view>
           <view class="hero-digit num">{{stats ? stats.visits.uv : '—'}}</view>
         </view>
@@ -68,7 +90,7 @@
     </view>
 
     <section-card title="常用工具">
-      <view slot="extra" class="edit-entry" role="button" catchtap="onStartEdit">编辑</view>
+      <view slot="extra" class="edit-entry" aria-role="button" catchtap="onStartEdit">编辑</view>
       <view class="tool-grid">
         <view wx:for="{{pinned}}" wx:key="key" class="tool" hover-class="tool-press" bindtap="onNavigate" data-url="{{item.url}}">
           <view class="tool-icon">
@@ -77,30 +99,31 @@
           </view>
           <text class="tool-name">{{item.text}}</text>
         </view>
-        <view wx:if="{{more.length}}" class="tool" hover-class="tool-press" bindtap="onToggleMore">
+        <view wx:if="{{more.length || pinned.length > 8}}" class="tool" hover-class="tool-press" bindtap="onToggleMore">
           <view class="tool-icon"><image lazy-load="{{true}}" class="tool-img" src="/packages/staff/dashboard/tools/more.svg" /></view>
-          <text class="tool-name">{{moreOpen ? '收起' : '更多'}}</text>
-        </view>
-      </view>
-      <view wx:if="{{moreOpen}}" class="more-block">
-        <view class="more-title">更多工具</view>
-        <view class="tool-grid">
-          <view wx:for="{{more}}" wx:key="key" class="tool" hover-class="tool-press" bindtap="onNavigate" data-url="{{item.url}}">
-            <view class="tool-icon">
-              <image lazy-load="{{true}}" class="tool-img" src="/packages/staff/dashboard/tools/{{item.key}}.svg" />
-              <text wx:if="{{badges[item.key]}}" class="tool-badge">{{badges[item.key]}}</text>
-            </view>
-            <text class="tool-name">{{item.text}}</text>
-          </view>
+          <text class="tool-name">全部工具</text>
         </view>
       </view>
     </section-card>
 
+    <view class="day-list" wx:if="{{agenda.length}}">
+      <view class="day-title">今日安排</view>
+      <view class="day-rows">
+        <view wx:for="{{agenda}}" wx:key="key" class="day-entry" aria-role="button" bindtap="onNavigate" data-url="{{item.url}}">
+          <view class="day-name">{{item.text}}</view>
+          <view class="day-data"><text class="day-num num">{{item.count}}</text>{{item.unit}}</view>
+        </view>
+      </view>
+    </view>
+
     <section-card wx:if="{{stats || todos.length}}" title="待处理" subtitle="{{todoKinds ? todoKinds + ' 类' : ''}}">
-      <view wx:for="{{todos}}" wx:key="key" class="todo" hover-class="todo-press" bindtap="onNavigate" data-url="{{item.url}}">
+      <view wx:for="{{shownTodos}}" wx:key="key" class="todo {{item.tone}}" hover-class="todo-press" bindtap="onNavigate" data-url="{{item.url}}">
         <image lazy-load="{{true}}" class="todo-icon" src="/packages/staff/dashboard/tools/{{item.tool}}.svg" />
         <text class="todo-text">{{item.text}}</text>
-        <text class="todo-count">{{item.count}}</text><image class="todo-chevron" src="/assets/icons/ui-chevron.svg" />
+        <text class="todo-count">{{item.count}} {{item.unit}}</text><image class="todo-chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+      </view>
+      <view wx:if="{{todoKinds > 5}}" aria-role="button" class="expand-tasks" bindtap="onExpand">
+        <text>{{expanded ? '收起' : '再看 ' + (todoKinds - 5) + ' 类'}}</text><image class="{{expanded ? 'up' : ''}}" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
       </view>
       <view wx:if="{{!todos.length}}" class="todo-empty">
         <image lazy-load="{{true}}" class="todo-empty-icon" src="/packages/staff/dashboard/tools/done.svg" />
@@ -150,4 +173,32 @@
   <button class="btn btn-primary" bindtap="onSaveEdit">完成</button>
 </view>
 <staff-tabbar wx:else active="dashboard" dashboard-count="{{taskCount}}" />
+<block wx:if="{{moreOpen}}">
+  <view class="tools-mask" bindtap="onToggleMore" catchtouchmove="keepOpen"></view>
+  <view class="tools-sheet">
+    <view class="tools-title"><text>全部工具</text>
+      <view class="tools-close" aria-role="button" aria-label="关闭" bindtap="onToggleMore"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <view class="tools-filter">
+      <image src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input value="{{toolWord}}" bindinput="onToolSearch" maxlength="40" placeholder="搜工具或操作" placeholder-class="placeholder" />
+    </view>
+    <scroll-view class="tools-scroll" scroll-y="{{true}}" scroll-top="{{0}}">
+      <view wx:for="{{groups}}" wx:key="title" class="tool-group">
+        <view class="more-title">{{item.title}}</view>
+        <view class="tool-grid">
+          <view wx:for="{{item.items}}" wx:for-item="entry" wx:key="key" class="tool" aria-role="button"
+            hover-class="tool-press" bindtap="onChooseTool" data-key="{{entry.key}}">
+            <view class="tool-icon">
+              <image class="tool-img" src="/packages/staff/dashboard/tools/{{entry.key}}.svg" />
+              <text class="tool-badge" wx:if="{{badges[entry.key]}}">{{badges[entry.key]}}</text>
+            </view>
+            <text class="tool-name">{{entry.text}}</text>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{!groups.length}}" class="edit-empty">没有匹配的工具，换个词试试</view>
+    </scroll-view>
+  </view>
+</block>
 </theme-shell>

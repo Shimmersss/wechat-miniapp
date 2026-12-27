@@ -50,6 +50,7 @@
         "templates/index",
         "templates/edit",
         "inventory/list",
+        "inventory/levels",
         "inventory/detail",
         "inventory/label",
         "inventory/label-template",

@@ -1,5 +1,6 @@
 // 持久化最小核对信息。写入前验证登录和本机存储，收不到可验证的回执时只查原提交。
 const config = require('../config/index');
+const events = require('./events');
 const { isStaff } = require('./permission');
 const { storeTime } = require('./format');
 
@@ -26,6 +27,7 @@ function operations({ name, keyPrefix, titles, allowed, needsId, valid, reconcil
   function finish(user, row) {
     if (read(user)?.requestKey === row.requestKey) wx.removeStorageSync(keyFor(user));
     if (read(user)?.requestKey === row.requestKey) throw Error('本机记录无法清除，请重新核对');
+    events.emit('work:pending', user.id);
   }
   function accept(user, row, result) {
     if (result?.operation !== row.operation || !valid(result, row))
@@ -54,6 +56,7 @@ function operations({ name, keyPrefix, titles, allowed, needsId, valid, reconcil
       return accept(user, row, result);
     } catch (error) {
       if ([400,403,404,409,413,422].includes(Number(error.code))) finish(user, row);
+      else events.emit('work:pending', user.id);
       throw error;
     }
   }

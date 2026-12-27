@@ -44,13 +44,17 @@ function begin(user,kind,poId='',draftAt=0) {
   try {
     wx.setStorageSync(key,{kind,requestKey,at,poId,...(draftAt?{draftAt}:{})});
     const saved=read(user,kind);
-    if (saved?.requestKey===requestKey) return saved;
+    if (saved?.requestKey===requestKey) {
+      events.emit('work:pending',user.id);
+      return saved;
+    }
   } catch (_) {}
   throw Error('无法保存核对编号，本次未提交，请检查存储空间');
 }
 function finish(user,row) {
   try {
     if (read(user,row.kind)?.requestKey===row.requestKey) wx.removeStorageSync(keyFor(user,row.kind));
+    events.emit('work:pending',user.id);
     return !read(user,row.kind);
   } catch (_) { return false; }
 }
