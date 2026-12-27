@@ -5,7 +5,11 @@ const key = storageKeys.visitorId + ':outbox:v1';
 const BATCH = 100;
 const THRESHOLD = 30;
 const MAX_PENDING = 1500;
-let sequence = 0, pending, sending, again = false;
+// 小队列沿用原数组。积压后只写最近一段，每 50 条合回主键，避免每次翻页都同步写上千条。
+const tailKey = key + ':tail';
+const SEGMENT = 50;
+let sequence = 0, pending = [], restored = false, sending, again = false, retryAfter = 0;
+let anchor, tail = [];
 
 function visitorId() {
   let id = wx.getStorageSync(storageKeys.visitorId);
@@ -17,21 +21,51 @@ function visitorId() {
 }
 
 function queue() {
-  if (!pending) {
-    pending = [];
-    try {
-      const stored = wx.getStorageSync(key);
-      if (Array.isArray(stored)) pending = stored.filter(e => e && e.eventId && e.visitorId);
-    } catch (_) { /* 存储不可用时保留内存队列 */ }
-  }
+  if (restored) return pending;
+  try {
+    const stored = wx.getStorageSync(key);
+    const valid = e => e && e.eventId && e.visitorId;
+    const base = Array.isArray(stored) ? stored.filter(valid).slice(-MAX_PENDING) : [];
+    if (base.length >= THRESHOLD) {
+      anchor = base[base.length - 1].eventId;
+      const saved = wx.getStorageSync(tailKey);
+      // 先写主键再清尾段。即使两次操作间小程序退出，旧尾段也不能拼在新锚点后。
+      if (saved && saved.after === anchor && Array.isArray(saved.items))
+        tail = saved.items.filter(valid).slice(-SEGMENT);
+    }
+    const added = pending.length;
+    pending = base.concat(tail, pending).slice(-MAX_PENDING);
+    restored = true;
+    if (added) persist();
+  } catch (_) { /* 暂时只在内存追加，下次先重读，不能覆盖还没读到的记录 */ }
   return pending;
 }
 
 function persist() {
+  if (!restored) return;
   try {
-    if (pending.length) wx.setStorageSync(key, pending);
+    if (pending.length) wx.setStorageSync(key, pending.slice());
     else wx.removeStorageSync(key);
-  } catch (_) { /* 上报异常不能阻塞页面 */ }
+    anchor = pending.length >= THRESHOLD ? pending[pending.length - 1].eventId : null;
+    const dirty = tail.length;
+    tail = [];
+    if (dirty) wx.removeStorageSync(tailKey);
+  } catch (_) {
+    // 主键写入失败后不能再以旧锚点追加，下一次从内存中的完整队列重试。
+    anchor = null;
+  }
+}
+
+function append(item) {
+  if (!restored) return;
+  if (anchor && tail.length < SEGMENT - 1) {
+    tail.push(item);
+    try {
+      wx.setStorageSync(tailKey, { after: anchor, items: tail.slice() });
+      return;
+    } catch (_) { /* 单独的尾段写入失败时尝试保存完整数组 */ }
+  }
+  persist();
 }
 
 function enqueue(type, label, extra) {
@@ -48,8 +82,8 @@ function enqueue(type, label, extra) {
     };
     items.push(item);
     if (items.length > MAX_PENDING) items.splice(0, items.length - MAX_PENDING);
-    persist();
-    if (items.length >= THRESHOLD) flush();
+    append(item);
+    if (items.length >= THRESHOLD && Date.now() >= retryAfter) flush();
   } catch (_) { /* 微信本地存储错误不影响业务 */ }
 }
 
@@ -89,7 +123,12 @@ function flush() {
   sending = (async () => {
     do {
       again = false;
-      if (!await drain()) break;
+      if (!await drain()) {
+        // 统计服务暂不可用时不在每次翻页重发。重连、退到后台等主动 flush 仍立即尝试。
+        retryAfter = Date.now() + 15000;
+        break;
+      }
+      retryAfter = 0;
     } while (again && pending.length);
   })().catch(() => {}).finally(() => { sending = null; });
   return sending;
