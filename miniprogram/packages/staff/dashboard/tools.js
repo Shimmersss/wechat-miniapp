@@ -28,6 +28,7 @@ const TOOLS = [
   { key: 'agentOrders', text: '代理订单', url: ROUTES.AGENT_ORDERS_ADMIN, perm: [PERM.AGENT_REVIEW, PERM.SALES_CREATE, PERM.AGENT_SETTLE] },
   { key: 'agentSettle', text: '代理收益', url: ROUTES.AGENT_SETTLEMENT, perm: [PERM.AGENT_SETTLE, PERM.AGENT_REVIEW] },
   { key: 'staff', text: '员工权限', url: ROUTES.STAFF, perm: PERM.STAFF_MANAGE },
+  { key: 'parcels', text: '批量签收', url: ROUTES.PURCHASE_PARCELS, perm: [PERM.PURCHASE_MANAGE, PERM.ACCEPTANCE] },
   { key: 'audit', text: '操作日志', url: ROUTES.AUDIT, perm: PERM.AUDIT_VIEW }
 ];
 
@@ -38,6 +39,7 @@ const TODO_TOOL = {
   pendingPurchase: 'purchase',
   pendingAcceptance: 'purchase',
   pendingHandling: 'purchase',
+  pendingParcels: 'parcels',
   recheck: 'inventory',
   purchaseException: 'purchase',
   stocktake: 'stocktake',
@@ -100,7 +102,7 @@ function workFocus(user, allow) {
 
 const GROUPS = [
   ['销售与服务', ['scan','sales','consult','share']],
-  ['库存与采购', ['inventory','inbound','purchase','stocktake','levels','labels','suppliers','template']],
+  ['库存与采购', ['inventory','inbound','purchase','parcels','stocktake','levels','labels','suppliers','template']],
   ['维修与借还', ['repair','loans']],
   ['代理合作', ['agentOrders','agentReview','agentSettle']],
   ['门店管理', ['shopHome','shopSort','staff','audit']]
@@ -108,7 +110,7 @@ const GROUPS = [
 const MATCH = {
   scan:'开单 挂单 收款', sales:'销售单 退款 退货 小票 顾客联 成交 明细',
   purchase:'到货 运单 物流 快递 签收 收货', inventory:'设备 查询 复检 改价 串码 imei sn 已售',
-  stocktake:'盘盈 差异 盘亏', levels:'缺货 断货 低库存 预警 最低', inbound:'批量 扫码 入仓',
+  parcels:'包裹 到货 快递 运单 扫码 收货', stocktake:'盘盈 差异 盘亏', levels:'缺货 断货 低库存 预警 最低', inbound:'批量 扫码 入仓',
   consult:'咨询 预约 到店 联系', repair:'维修工单 检修 结单', loans:'出借 归还 逾期',
   labels:'打印 条码 pdf',template:'型号 分类 规格 字段', staff:'岗位 人员 微信 角色',
   audit:'日志 审计',shopHome:'轮播 排期 商城',shopSort:'置顶 排序 商城',share:'海报 同行 转发',

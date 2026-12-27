@@ -16,6 +16,10 @@ module.exports = {
   update: (id, data) => http.put(`/purchase-orders/${id}`, data, { loading: true, showError: false }),
   /** 绑定运单 { requestKey?, version, carrier:'SF'|'JD'|'OTHER', trackingNo } → { id, poId?, kind? } */
   addShipment: (id, data) => http.post(`/purchase-orders/${id}/shipments`, data, { loading: true, showError: false }),
+  /** { items:[{trackingNo,carrier?}] } → 按输入位置返回候选采购单、冲突状态与全部可签时的 reviewVersion */
+  previewParcels: data => http.post('/shipments/preview', data, { showError:false }),
+  /** { requestKey, reviewVersion, reason, items:[{trackingNo,carrier?,note?,receiptFileId?}] } → { signed, proofs, orders } */
+  receiveBatch: data => http.post('/shipments/receive-batch', data, { showError:false }),
   /** 实际收货后人工登记签收 { requestKey?, version, reason, note?, receiptFileId? } → { received, purchaseStatus?, poId?, shipmentId? }，写审计 */
   receiveShipment: (shipmentId, data) => http.post(`/shipments/${shipmentId}/receive`, data, { loading: true, showError: false }),
   /** { version, items: [{ lineId, templateVersion?, imei1?, imei2?, serialNo?, noSerialReason? }] } → 逐台串码检查结果 */

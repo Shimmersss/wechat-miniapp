@@ -28,6 +28,8 @@ function add(method,path,action,permissions) {
     if (labels.handles(action,ctx.data)) return labels.run(action,ctx,user);
     if (action.startsWith('shopSort.')) return publish.run('sort',action.split('.')[1],ctx,user);
     if (action.startsWith('shopHome.')) return publish.run('home',action.split('.')[1],ctx,user);
+    if (action.startsWith('parcels.')) return require('./parcels')(action.split('.')[1],ctx,user);
+    if (action==='purchase.reconcile' && ctx.data.kind==='batchReceive') return require('./parcels')('reconcile',ctx,user);
     const {d,p}=prepare(action,ctx.data,ctx.params,user);
     if (stocktake.handles(action,d)) return stocktake.run(action,p,d,user,ctx.requestId);
     if (action === 'suppliers.delete') {
@@ -193,6 +195,8 @@ add('DELETE','/purchase-orders/:id','purchase.void',[[PERM.PURCHASE_MANAGE,PERM.
 add('POST','/purchase-orders/:id/shipments','purchase.shipment',[PERM.PURCHASE_MANAGE]);
 add('GET','/purchase-orders/:id/acceptance','purchase.acceptance',[PERM.ACCEPTANCE]);
 add('POST','/purchase-orders/:id/acceptance','acceptance.submit',[PERM.ACCEPTANCE]);
+add('POST','/shipments/preview','parcels.preview',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
+add('POST','/shipments/receive-batch','parcels.receive',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
 add('POST','/shipments/:id/receive','shipment.receive',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
 add('GET','/shipments/:id/tracks','shipment.tracks',[[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE]]);
 add('POST','/purchase-orders/:id/verify','acceptance.verify',[PERM.ACCEPTANCE]);

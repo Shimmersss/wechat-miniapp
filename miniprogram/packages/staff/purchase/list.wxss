@@ -20,3 +20,7 @@
 .po-progress-label .num { color:var(--c-ink); font-weight:700; font-size:28rpx; }
 .po-tail { font-size:24rpx; color:var(--c-muted); padding-top:8rpx; gap:22rpx; }
 .po-tail .po-danger { font-weight:650; }
+.footer-bar button.btn { padding:0 6rpx; font-size:28rpx; }
+.footer-bar button.providers { flex:.78; }
+.po-count-unit { font-size:23rpx; font-weight:500; color:var(--hero-ink-2); }
+.po-title,.po-byline { position:relative; width:63%; overflow-wrap:anywhere; }

@@ -7,9 +7,10 @@ const validId = id => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 const api = require('../api/index');
 const names = {
   create:'新建采购单',update:'更新采购单',accept:'到货验收',reinspect:'异常复验',
-  bind:'绑定运单',receive:'登记签收',void:'删除采购单',return:'异常退货',dispute:'登记争议'
+  bind:'绑定运单',receive:'登记签收',void:'删除采购单',return:'异常退货',dispute:'登记争议',batchReceive:'批量签收'
 };
 function group(kind) {
+  if (kind==='batchReceive') return 'parcels';
   if (['create','update'].includes(kind)) return 'order';
   return ['accept','reinspect'].includes(kind) ? 'receipt' : 'handling';
 }
@@ -18,14 +19,14 @@ function keyFor(user,kind) {
   if (!user?.id || !isStaff(user) || !Object.keys(names).includes(kind)) return '';
   if (group(kind)==='order' && !(can(user,PERM.PURCHASE_MANAGE) && can(user,PERM.SUPPLIER_VIEW) && user.visibleFields?.includes('supplier'))) return '';
   if (group(kind)==='receipt' && !can(user,PERM.ACCEPTANCE)) return '';
-  if (group(kind)==='handling' && !can(user,[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE])) return '';
+  if (['handling','parcels'].includes(group(kind)) && !can(user,[PERM.PURCHASE_MANAGE,PERM.ACCEPTANCE])) return '';
   return ['purchase_pending_v1',config.env,config.backend,config.gatewayBaseUrl,user.id,group(kind)].map(encodeURIComponent).join(':');
 }
 function read(user,kind) {
   const key = keyFor(user,kind), row = key && wx.getStorageSync(key);
   if (!row) return null;
   if (!Object.keys(names).includes(row.kind) || group(row.kind)!==group(kind) || !Number.isFinite(row.at) ||
-    !/^[a-zA-Z0-9_-]{10,80}$/.test(row.requestKey||'') || (row.kind!=='create'&&!validId(row.poId))) {
+    !/^[a-zA-Z0-9_-]{10,80}$/.test(row.requestKey||'') || (!['create','batchReceive'].includes(row.kind)&&!validId(row.poId))) {
     throw Error('本机核对信息不完整，请先核实采购记录');
   }
   return { ...row,label:names[row.kind],time:storeTime(row.at,'MM-DD HH:mm') };
@@ -68,6 +69,12 @@ function finish(user,row) {
 function validResult(row,data) {
   if (!data) return false;
   if (group(row.kind)==='order') return validId(data.id) && (!row.poId || row.poId===data.id) && !!data.no && data.qty>0;
+  if (row.kind==='batchReceive') {
+    return data.kind===row.kind && Number.isInteger(data.signed) && data.signed>0 && data.signed<=50 &&
+      Number.isInteger(data.proofs) && data.proofs>=0 && data.proofs<=data.signed && Array.isArray(data.orders) &&
+      data.orders.every(x=>validId(x.poId) && x.no && Number.isInteger(x.signed) && x.signed>0) &&
+      data.orders.reduce((n,x)=>n+x.signed,0)===data.signed;
+  }
   if (data.poId!==row.poId) return false;
   if (group(row.kind)==='handling') {
     if (data.kind!==row.kind) return false;

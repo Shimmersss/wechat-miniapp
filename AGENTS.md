@@ -68,7 +68,7 @@
 
 ```
 miniprogram/
-  app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 65 页）、全局样式
+  app.js / app.json / app.wxss   入口、路由（主包 + shop/agent/staff 三个分包，共 66 页）、全局样式
   config/index.js                环境配置（后端选择与网关地址、品牌文案、storage key）
   constants/
     roles.js                     角色、权限点 PERM、默认角色权限、敏感字段可见角色
@@ -153,6 +153,7 @@ miniprogram/
 - [x] 员工登录：预绑定微信、登录失败提示（`pages/login`，`utils/auth.js`），两种后端相同；正式环境使用对应 AppID 的官方凭据
 - [x] 型号模板：每个分类一套模板（字段编辑、版本发布），型号单独配置容量/颜色，作为入库型号选择器回传 `modelId`（`staff/templates/*`）；入库/采购/验收统一读 `GET /models/:id/form`
 - [x] 采购单：供应商选择、明细行增删、运单绑定与扫码（首期不查轨迹），老板可删除采购单（保留审计）（`staff/purchase/*`、`staff/suppliers`）
+- [x] 批量签收（`staff/purchase/parcels`）。采购或验收人员可跨单核对 1～50 个实体包裹。承运商重号须选定，待处理项须明确移出或核实。签收只登记到店，按包裹留审计，不改变可售库存。核对丢失回执仍用原编号。
 - [x] 到货验收：逐台验收表单、异常分支、数量比对（`staff/acceptance`）
 - [x] 单台入库：按模板字段动态渲染（`staff/inbound/index`）；串码方式由分类决定：手机 IMEI，非手机推荐序列号、无序列号须说明原因，平板可另填 IMEI，无序列号时可按数量入库（同批共用 `lot_id`，一件一条记录）
 - [x] 批量入库：与单台共用 `staff/inbound/form.js`，同型号连续扫码或逐行粘贴，整批核验与逐台差异。新提交必须带 `requestKey`，按原顺序生成同一批次，核对接口不得重新执行入库。

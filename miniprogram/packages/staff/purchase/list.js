@@ -28,7 +28,7 @@ createPage({
   },
   onResume() {
     try {
-      const rows=['create','accept','receive'].map(k=>pending.read(this.data.user,k)).filter(Boolean);
+      const rows=['create','accept','receive','batchReceive'].map(k=>pending.read(this.data.user,k)).filter(Boolean);
       this.setData({pending:rows,pendingError:''});
     } catch(error) { this.setData({pendingError:error.message}); }
   },
@@ -66,6 +66,7 @@ createPage({
       if (!String(error.errMsg||'').includes('cancel')) this.$toast('可手动输入运单号查找');
     } finally { this.scanning=false; }
   },
+  onParcels() { if (this.idle()) this.$go(ROUTES.PURCHASE_PARCELS); },
   onProviders() { if (this.data.canSupplier) this.$go(ROUTES.SUPPLIERS); },
   onItemTap(e) { if (this.idle()) this.$go(ROUTES.PURCHASE_DETAIL,{id:e.currentTarget.dataset.id}); },
   onAdd() {
@@ -77,6 +78,7 @@ createPage({
   async onCheck(e) {
     const row=this.data.pending.find(x=>x.kind===e.currentTarget.dataset.kind);
     if (!this.idle() || !row) return;
+    if (row.kind==='batchReceive') return this.onParcels();
     this.setData({saving:true});
     try {
       const result=await pending.check(this.data.user,row);

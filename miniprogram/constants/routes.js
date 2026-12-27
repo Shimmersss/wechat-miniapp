@@ -34,6 +34,7 @@ module.exports = {
   PURCHASE_LIST: '/packages/staff/purchase/list',
   PURCHASE_DETAIL: '/packages/staff/purchase/detail',
   PURCHASE_EDIT: '/packages/staff/purchase/edit',
+  PURCHASE_PARCELS: '/packages/staff/purchase/parcels',
   ACCEPTANCE: '/packages/staff/acceptance/index',
   SUPPLIERS: '/packages/staff/suppliers/index',
   INBOUND: '/packages/staff/inbound/index',

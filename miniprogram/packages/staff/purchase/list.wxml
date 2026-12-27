@@ -23,11 +23,12 @@
       <view class="po-hero">
         <image class="po-truck" src="./shipping.svg" mode="aspectFit"/>
         <view class="po-title">{{search || supplierId ? '筛选结果' : '收货进度'}}</view>
-        <view class="po-byline" wx:if="{{counts}}">{{counts.open}} 单进行中<text wx:if="{{counts.late}}" class="po-late" bindtap="onFilterTap" data-value="late"> · {{counts.late}} 单超期未到</text><text wx:elif="{{counts.due}}"> · 今天预计到 {{counts.due}} 单</text></view>
+        <view class="po-byline" wx:if="{{filter==='inspection' && summary && !loading && !error}}">{{summary.orders}} 张采购单 · {{summary.remainingQty}} 台待验</view>
+        <view class="po-byline" wx:elif="{{counts}}">{{counts.open}} 单进行中<text wx:if="{{counts.late}}" class="po-late" bindtap="onFilterTap" data-value="late"> · {{counts.late}} 单超期未到</text><text wx:elif="{{counts.due}}"> · 今天预计到 {{counts.due}} 单</text></view>
         <view class="po-byline" wx:else>{{loading?'读取采购单…':'暂未取得进度'}}</view>
         <view class="po-shortcuts">
           <view wx:for="{{shortcuts}}" wx:key="key" class="po-stat {{filter===item.key?'chosen':''}}" data-value="{{item.key}}" bindtap="onFilterTap">
-            <view class="po-count num">{{counts ? counts[item.key] : '—'}}</view>
+            <view class="po-count num">{{counts ? counts[item.key] : '—'}}<text wx:if="{{counts}}" class="po-count-unit"> 单</text></view>
             <view class="row-start">{{item.label}}<image src="/assets/icons/ui-arrow-white.svg"/></view>
           </view>
         </view>
@@ -68,10 +69,11 @@
       <view wx:elif="{{loading}}" class="po-end">正在读取采购单…</view>
       <view wx:elif="{{!list.length}}" class="po-empty"><empty-state text="{{keyword||filter||supplierId?'没有匹配的采购单':'暂无采购单'}}" /><button wx:if="{{keyword||filter||supplierId}}" class="btn btn-soft btn-sm" bindtap="onReset">查看全部采购单</button></view>
       <view wx:elif="{{!more}}" class="po-end">共 {{summary.totalQty}} 台 · 还有 {{summary.remainingQty}} 台待验</view>
-      <view wx:if="{{canSupplier}}" class="footer-space"></view>
+      <view class="footer-space"></view>
     </view>
-    <view class="footer-bar" wx:if="{{canSupplier}}">
-      <button class="btn btn-soft" bindtap="onProviders">供应商</button>
+    <view class="footer-bar">
+      <button class="btn btn-soft providers" wx:if="{{canSupplier}}" bindtap="onProviders">供应商</button>
+      <button class="btn {{canCreate?'btn-soft':'btn-primary'}}" bindtap="onParcels" disabled="{{saving}}">批量签收</button>
       <button class="btn btn-primary" wx:if="{{canCreate}}" bindtap="onAdd" disabled="{{saving||pendingError}}">新建采购单</button>
     </view>
   </view>

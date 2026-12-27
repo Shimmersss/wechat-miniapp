@@ -72,7 +72,7 @@ function request(options) {
     authorization = headers.Authorization;
     try {
       const result = await send(headers);
-      if (headers.Authorization && method !== 'GET' && !/^\/(?:sales-orders\/[0-9a-f-]+\/(?:match|refund\/preview)|staff\/changes\/preview|repair-orders\/(?:intake|[0-9a-f-]+\/preview)|stocktake-sessions\/preview|purchase-orders\/(?:preview|[0-9a-f-]+\/verify)|inbound\/(?:identify-model|verify|check-imei|check-serial)|pricing\/suggest|agent\/units\/[^/]+\/quote|admin\/agent-earnings\/(?:preview|check))$/.test(url) && !/^\/(auth|visits|shop\/favorites|sales\/(?:candidates|quote|scan|checkout)|units\/labels\/preview|label-template\/preview|shop-(?:home|sort)\/preview|loans\/(?:candidates|verify)|units\/labels\/export|units\/share-flags\/check)(\/|$)/.test(url)) {
+      if (headers.Authorization && method !== 'GET' && !/^\/(?:sales-orders\/[0-9a-f-]+\/(?:match|refund\/preview)|staff\/changes\/preview|repair-orders\/(?:intake|[0-9a-f-]+\/preview)|stocktake-sessions\/preview|shipments\/preview|purchase-orders\/(?:preview|[0-9a-f-]+\/verify)|inbound\/(?:identify-model|verify|check-imei|check-serial)|pricing\/suggest|agent\/units\/[^/]+\/quote|admin\/agent-earnings\/(?:preview|check))$/.test(url) && !/^\/(auth|visits|shop\/favorites|sales\/(?:candidates|quote|scan|checkout)|units\/labels\/preview|label-template\/preview|shop-(?:home|sort)\/preview|loans\/(?:candidates|verify)|units\/labels\/export|units\/share-flags\/check)(\/|$)/.test(url)) {
         events.emit('business:changed');
       }
       return result;

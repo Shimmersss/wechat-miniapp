@@ -43,6 +43,7 @@
         "purchase/list",
         "purchase/detail",
         "purchase/edit",
+        "purchase/parcels",
         "acceptance/index",
         "suppliers/index",
         "inbound/index",

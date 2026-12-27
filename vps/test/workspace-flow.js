@@ -176,6 +176,15 @@ module.exports = async function workspaceFlow(t, { app,call,owner,boss,session,s
     p.onNavigate(tap({url:verification.url}));
     const inspection=await d.follow('packages/staff/purchase/list');
     assert.equal(inspection.page.data.filter,'inspection');
+    assert.equal(inspection.page.data.summary.remainingQty,verification.count);
+    const expected=inspection.page.data.total;
+    while (inspection.page.data.more) {
+      const previous=inspection.page.data.list.length;
+      await inspection.page.onReachBottom();
+      assert.ok(inspection.page.data.list.length>previous,inspection.page.data.error);
+    }
+    assert.equal(inspection.page.data.list.length,expected);
+    assert.equal(new Set(inspection.page.data.list.map(o=>o.id)).size,expected);
     assert.equal(inspection.page.data.list.reduce((sum,o)=>sum+o.remaining,0),verification.count);
     inspection.page.$back();
     await d.follow('packages/staff/dashboard/index');
