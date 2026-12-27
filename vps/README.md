@@ -15,7 +15,7 @@
 3. 按下文导入公开 TAC 目录。员工绑定、供应商、库存等按新库初始化流程建立。
 4. 从 [API 配置模板](.env.example) 创建 `vps/.env`，填写运行账号、自有 HTTPS 域名、微信 AppID 和 AppSecret。分别生成媒体签名、维护与访客去标识化密钥。先执行 `npm --prefix vps run doctor -- --strict`，直接运行可用 `npm --prefix vps start`。使用 systemd 时将相同配置保存到权限为 `0600` 的 `/etc/erp/api.env`。[API](deploy/erp-api.service) 和[维护任务](deploy/erp-maintenance.service) 模板都用系统账号和组 `erp`。先创建该账号和组，或把两个服务的 `User` 和 `Group` 改为已有的专用非特权账号。PostgreSQL 初始化脚本只创建数据库角色。核对两个服务的仓库路径、Node 路径和文件权限，确保运行账号能进入目录、读取源码与构建结果，不能读取迁移和备份凭据。
 5. 用 [Caddyfile](deploy/Caddyfile) 配置 HTTPS 反向代理。将域名指向 VPS，开放 80/443，API 和数据库继续监听本机。确认 `curl -fsS https://你的域名/api/v1/health` 返回 `code: 0`。
-6. 在小程序项目目录执行 `node scripts/configure-vps.js https://你的域名`，通过 `./scripts/appid.sh` 设置本机 AppID。在微信公众平台核对 [request、uploadFile 与 downloadFile 合法域名](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)，开发者工具导入仓库根目录。小程序包里的 VPS 配置只包含公开地址。
+6. 在开发机的仓库根目录执行 `node scripts/configure-vps.js https://你的域名`，再执行 `./scripts/appid.sh wx…`，将 `wx…` 换成该小程序的完整 AppID。无参数运行 `./scripts/appid.sh` 只查看本机设置。在微信公众平台核对 [request、uploadFile 与 downloadFile 合法域名](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)，开发者工具导入仓库根目录。小程序包里的 VPS 配置只包含公开地址。
 7. 需要显示品牌时，执行 `node scripts/configure-brand.js <品牌名> [--slogan 口号]` 生成小程序品牌配置，并在 `vps/.env` 填写 `BRAND_NAME`；不配置则显示中性名称「数码门店」。
 8. 员工登录页先使用微信登录，取得本人绑定编号。管理员执行 `npm --prefix vps run bootstrap -- <本人绑定编号> <姓名>` 初始化首位老板。再次登录即可进入工作台。后续员工走“员工权限”绑定。
 
@@ -189,13 +189,25 @@ npm --prefix vps run test:local -- --packed
 
 ### 使用自备测试库
 
+在独立的 PostgreSQL 17 或以上版本测试实例上，由管理员按[初始化脚本](sql/init-roles.sql)的角色定义和成员授权部分准备 `anon`、`authenticated`、`service_role`、`erp_migration`、`erp_app`。已有角色先核对，勿重复创建。两个登录账号都使用非管理员身份，应用账号还需 `GRANT service_role TO erp_app` 授权。新建账号后，在 psql 中分别用 `\password erp_migration` 和 `\password erp_app` 设置不同口令。
+
+跳过脚本中建立 `erp` 库的部分，改为创建专用空库。以下 SQL 仅在隔离测试实例执行。
+
+```sql
+CREATE DATABASE erp_integration_test OWNER erp_migration;
+REVOKE CONNECT, TEMPORARY ON DATABASE erp_integration_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE erp_integration_test TO erp_app;
+```
+
+在当前终端导出 `TEST_DATABASE_URL`（`erp_app`）和 `TEST_MIGRATION_DATABASE_URL`（`erp_migration`）。两个 PostgreSQL URL 须指向相同的回环地址、端口和以 `_test` 结尾的库，口令中的特殊字符要做 URL 编码，不能追加查询参数。测试不加载 `.env` 和 `.env.migration`。关闭其他到目标库的连接，保留空库，测试命令会先检查实例、授权和已有对象，再自动迁移。
+
 ```sh
 node scripts/audit-cloud-coverage.js --backend vps
 npm --prefix vps run build
-TEST_DATABASE_URL=... TEST_MIGRATION_DATABASE_URL=... npm --prefix vps test
+npm --prefix vps test
 ```
 
-测试命令只从当前进程读取这两个连接串，不加载 `.env` 和 `.env.migration`。两者须指向同一回环地址、端口和以 `_test` 结尾的**独立空库**，使用不同的账号与口令，不能追加连接参数。管理员建库时使用迁移账号作为所有者并允许应用账号连接。开始写入前核验实例版本、授权、其他连接和已有对象。每次测试会留下数据，重跑请另建空库，不要使用备份恢复、升级演练或开发联调的副本。
+每次测试会留下数据。重跑或改用编译包联调时，请另建空库并更新两个连接串。不要使用备份恢复、升级演练或开发联调的副本。
 
 开发者工具的本机联调使用可选 TLS 证书配置。不要将生产证书或数据库凭据写进小程序目录。
 
