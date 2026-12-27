@@ -99,7 +99,7 @@ function exercise(data, files, backend) {
   return { backend, compiledFiles: names.length, modulesLoaded: cache.size, pages: pages.size, components: components.length, compiledBytes: sizes };
 }
 
-function runIntegration(temp, data) {
+function runIntegration(temp, data, testEnv) {
   const compiledRoot = path.join(temp, 'compiled');
   for (const [file, code] of Object.entries(data)) {
     if (!file.endsWith('.js')) continue;
@@ -110,7 +110,7 @@ function runIntegration(temp, data) {
   }
   const result = require('node:child_process').spawnSync(process.execPath, ['--test', 'test/integration.test.js'], {
     cwd: path.join(root, 'vps'), stdio: 'inherit',
-    env: { ...process.env, TEST_MINIPROGRAM_ROOT: compiledRoot }
+    env: { ...testEnv, TEST_MINIPROGRAM_ROOT: compiledRoot }
   });
   if (result.error) throw result.error;
   assert.equal(result.status, 0, '编译后的 VPS 小程序联调未通过');
@@ -118,10 +118,17 @@ function runIntegration(temp, data) {
 
 async function main() {
   const integration = process.argv.includes('--test-vps');
-  if (integration) {
-    for (const key of ['TEST_DATABASE_URL', 'TEST_MIGRATION_DATABASE_URL'])
-      assert.ok(process.env[key] && /^\/[a-z0-9_]+_test$/.test(new URL(process.env[key]).pathname), key + ' 必须指向独立 _test 数据库');
+  const testEnv = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: os.tmpdir(), NODE_ENV: 'test' };
+  // 编译器使用不带数据库连接的环境，账号只交给最后的联调子进程。
+  for (const key of ['TEST_DATABASE_URL', 'TEST_MIGRATION_DATABASE_URL', 'TEST_MP4']) {
+    if (integration && process.env[key]) testEnv[key] = process.env[key];
+    delete process.env[key];
   }
+  for (const key of Object.keys(process.env)) {
+    if (/(^|_)DATABASE_URL$|^(PG[A-Z]+|WX_APP_ID|WX_APP_SECRET|MEDIA_SIGNING_KEY|ANALYTICS_HASH_KEY|MAINTENANCE_KEY|BACKUP_PASSPHRASE|BACKUP_MANIFEST_KEY)$/.test(key))
+      delete process.env[key];
+  }
+  if (integration) require('../vps/src/backup/test-targets').targets(testEnv);
   const directory = process.env.MINIPROGRAM_CI_DIR || path.join(root, '.local/mini-ci');
   let ciPath;
   try {
@@ -140,7 +147,7 @@ async function main() {
         project, threads: 3, desc: 'local', setting: { useProjectConfig: true }, onProgressUpdate() {}
       });
       console.log(JSON.stringify({ compiler: 'miniprogram-ci@' + ciVersion, ...exercise(data, files, backend) }));
-      if (integration && backend === 'vps') runIntegration(temp, data);
+      if (integration && backend === 'vps') runIntegration(temp, data, testEnv);
     } finally {
       fs.rmSync(temp, { recursive: true, force: true });
     }

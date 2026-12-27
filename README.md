@@ -68,9 +68,10 @@ node scripts/check-miniprogram.js
 node scripts/staff-guide.js --check
 node scripts/audit-cloud-coverage.js
 node scripts/audit-cloud-coverage.js --backend vps
+npm --prefix vps run test:local
 ```
 
-按 [VPS 验证步骤](vps/README.md#验证) 在独立 PostgreSQL 测试库运行接口和页面测试。涉及分包裁剪时，补跑[微信编译产物检查](vps/README.md#检查小程序打包结果)。改动共享业务代码时同时检查两种后端。
+本机自检需要 PostgreSQL 17 或以上版本的服务端工具。也可按 [VPS 验证步骤](vps/README.md#验证) 在独立 PostgreSQL 测试库运行接口和页面测试。涉及分包裁剪时，补跑[微信编译产物检查](vps/README.md#检查小程序打包结果)。改动共享业务代码时同时检查两种后端。
 
 发布前按[维护手册](docs/MAINTENANCE.md#四发版检查清单)核对备份、数据库迁移、API 版本和合法域名，先验收体验版。正式版本以微信公众平台审核与发布结果为准。
 

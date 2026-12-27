@@ -1,3 +1,4 @@
+const { reserveEmptyTarget } = require("./empty-target");
 const { createPool } = require("./db");
 const { migrations, compareHistory } = require("./schema");
 const { STAFF_ROLES, ROLE_LABELS, ROLE_PERMISSIONS, defaultVisibleFields } = require("../../miniprogram/constants/roles");
@@ -17,12 +18,18 @@ async function checkOwner(client) {
   if (!row?.ok) throw Error("迁移必须使用独立、非管理员的数据库所有者账号");
 }
 
-async function migrate(pool, onApplied = version => console.log(`已应用 ${version}`)) {
+async function migrate(pool, onApplied = version => console.log(`已应用 ${version}`), { blankOnly = false } = {}) {
   const entries = migrations();
   const client = await pool.connect();
   try {
     await checkOwner(client);
-    await client.query("SELECT pg_advisory_lock(hashtext('erp-vps-schema'))");
+    if (blankOnly) {
+      const { rows: [lock] } = await client.query("SELECT pg_try_advisory_lock(hashtext('erp-vps-schema')) AS ok");
+      if (!lock.ok) throw Error("测试库已有迁移或备份占用，请另建空库");
+      await reserveEmptyTarget(client);
+    } else {
+      await client.query("SELECT pg_advisory_lock(hashtext('erp-vps-schema'))");
+    }
     const status = await readStatus(client, entries);
     if (!status.compatible)
       throw Error("迁移记录有未知版本、缺口或已应用内容被修改，请检查 migrate:status");

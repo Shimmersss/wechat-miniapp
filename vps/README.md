@@ -167,13 +167,29 @@ npm --prefix vps run doctor -- --strict
 
 ## 验证
 
+### 在本机临时实例测试
+
+用非 root 账号安装好 VPS 依赖，确认 PostgreSQL 17 或以上版本的 `initdb`、`pg_ctl`、`psql` 在 PATH 中。命令会重新构建 VPS，只在回环地址的随机端口启动临时实例。不读取服务环境文件或已有数据库地址。结束后停止并移除这次运行创建的实例。不要把它当作开发者工具的常驻测试服务。
+
+```sh
+npm --prefix vps run test:local
+# 需要一并验证微信编译包时，按下节安装 miniprogram-ci 后改用这一条
+npm --prefix vps run test:local -- --packed
+```
+
+`--packed` 先测源码，再编译两种客户端，用 VPS 编译包和另一个新空库验证页面、权限与接口。支持通过 `TMPDIR` 指定可写的本机临时目录。指定 `TEST_MP4` 可附加真实视频分段校验，文件应大于 5 MiB、小于 25 MiB。加密归档与旧库升级的独立自检见[备份演练](BACKUP.md)。
+
+### 使用自备测试库
+
 ```sh
 node scripts/audit-cloud-coverage.js --backend vps
 npm --prefix vps run build
 TEST_DATABASE_URL=... TEST_MIGRATION_DATABASE_URL=... npm --prefix vps test
 ```
 
-验证库由管理员单独建立，库名必须以 `_test` 结尾，所有者使用迁移账号并允许应用账号连接。集成测试会写入该库。可令 `TEST_MP4` 指向 5～25 MiB MP4，附加分段校验回归。开发者工具的本机联调使用可选 TLS 证书配置。不要将生产证书或数据库凭据写进小程序目录。
+测试命令只从当前进程读取这两个连接串，不加载 `.env` 和 `.env.migration`。两者须指向同一回环地址、端口和以 `_test` 结尾的**独立空库**，使用不同的账号与口令，不能追加连接参数。管理员建库时使用迁移账号作为所有者并允许应用账号连接。开始写入前核验实例版本、授权、其他连接和已有对象。每次测试会留下数据，重跑请另建空库，不要使用备份恢复、升级演练或开发联调的副本。
+
+开发者工具的本机联调使用可选 TLS 证书配置。不要将生产证书或数据库凭据写进小程序目录。
 
 ### 检查小程序打包结果
 

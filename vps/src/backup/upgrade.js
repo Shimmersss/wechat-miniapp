@@ -1,43 +1,11 @@
+const { targets, preflight } = require("./test-targets");
 const { verifyBackup } = require("./index");
-const { connection, connected, tableDigest } = require("./database");
+const { tableDigest } = require("./database");
 const { createPool } = require("../db");
 const { SetupError } = require("../config");
-const { migrate, checkOwner, readStatus } = require("../migrate");
+const { migrate, readStatus } = require("../migrate");
 const { inspectDatabase } = require("../readiness");
 const { verifyRelease, routesFrom, runtimePath } = require("../release");
-
-// 仅使用恢复演练配置。应用和迁移连接不得从部署账号或备份源继承地址。
-function targets(env) {
-  const admin = connection(env.RESTORE_TEST_DATABASE_URL, true);
-  const owner = connection(env.TEST_MIGRATION_DATABASE_URL, true, "TEST_MIGRATION_DATABASE_URL");
-  const app = connection(env.TEST_DATABASE_URL, true, "TEST_DATABASE_URL");
-  const all = [admin, owner, app].map(t => t.options);
-  if (!all.every(t => ["host", "port", "database"].every(k => t[k] === admin.options[k])))
-    throw new SetupError("恢复、迁移、应用三个演练连接必须指向同一实例的同一 _test 数据库");
-  if (!all.every(t => t.password) || ["user", "password"].some(k => new Set(all.map(t => t[k])).size !== 3))
-    throw new SetupError("升级演练需要三个独立账号与各自的口令");
-  return { owner, app };
-}
-
-async function preflight({ owner, app }) {
-  // 预检后断开，恢复过程仍会验证空库、原所有者、来源隔离和连接独占。
-  try {
-    await connected(owner, checkOwner);
-    await connected(app, async client => {
-      await client.query("SET ROLE service_role");
-      const { rows: [role] } = await client.query(`
-        SELECT current_user='service_role' AND current_user<>session_user
-           AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolbypassrls OR r.rolreplication)
-           AND NOT pg_has_role(r.oid,db.datdba,'MEMBER') AS ok
-          FROM pg_roles r CROSS JOIN pg_database db
-         WHERE r.rolname=session_user AND db.datname=current_database()
-      `);
-      if (!role?.ok) throw new SetupError("请核对演练应用账号与 service_role 授权");
-    });
-  } catch (error) {
-    throw new SetupError("演练迁移或应用连接预检失败，请核对账号、口令、库所有者和角色授权", { cause: error });
-  }
-}
 
 const key = row => JSON.stringify([row.schema, row.name]);
 
@@ -81,7 +49,7 @@ async function compareOriginal(client, report, original, versions) {
 async function rehearse(dir, settings = process.env) {
   // 长时间解密与恢复之间保持同一组连接信息。
   const env = { ...settings };
-  const test = targets(env);
+  const test = targets(env, { restore: true });
   const release = verifyRelease();
   if (routesFrom(runtimePath).size !== release.routes) throw new SetupError("请重新构建 VPS 路由");
   await preflight(test);

@@ -4,10 +4,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomBytes } = require("node:crypto");
 const fs = require("node:fs/promises");
-const { execFileSync } = require("node:child_process");
-const net = require("node:net");
+const { isolatedPostgres } = require("./isolated-postgres");
 const path = require("node:path");
-const os = require("node:os");
 const { setTimeout: delay } = require("node:timers/promises");
 const { Client } = require("pg");
 const { createPool } = require("../src/db");
@@ -15,40 +13,18 @@ const { migrate } = require("../src/migrate");
 const { migrations, schemaDigest } = require("../src/schema");
 const { inspectDatabase } = require("../src/readiness");
 const { createBackup, verifyBackup } = require("../src/backup");
-const { connection } = require("../src/backup/database");
+const { connection, inventory } = require("../src/backup/database");
+const { targets, preflight } = require("../src/backup/test-targets");
 
 const random = () => randomBytes(32).toString("hex");
-async function freePort() {
-  const socket = net.createServer();
-  await new Promise((resolve, reject) => {
-    socket.on("error", reject);
-    socket.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = socket.address();
-  await new Promise(resolve => socket.close(resolve));
-  return port;
-}
-
 test("完整恢复演练", { timeout: 180000 }, async t => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "erp-drill-"));
-  const data = path.join(dir, "data");
-  const password = path.join(dir, "password");
-  const port = await freePort();
+  const { address, dir, credentials, sql, close, scripts } = await isolatedPostgres();
   const user = "drill_admin";
-  const credentials = { [user]: random(), erp_app: random(), erp_migration: random(), erp_backup: random() };
-  const address = (role, database) => "postgresql://" + role + ":" + credentials[role] + "@127.0.0.1:" + port + "/" + database;
   const env = {
     BACKUP_DATABASE_URL: address("erp_backup", "source_test"),
     RESTORE_TEST_DATABASE_URL: address(user, "mirror_test"),
     BACKUP_PASSPHRASE: random(), BACKUP_MANIFEST_KEY: random(), BACKUP_DIR: path.join(dir, "backup")
   };
-  const command = (tool, args, input) => execFileSync(tool, args, {
-    input, stdio: ["pipe", "pipe", "pipe"], timeout: 30000,
-    env: { PATH: process.env.PATH, HOME: dir, LC_ALL: "C", PGHOST: "127.0.0.1", PGPORT: String(port),
-      PGUSER: user, PGPASSWORD: credentials[user], PGSSLMODE: "disable", PGDATABASE: "postgres" }
-  });
-  const sql = (database, input) => command("psql", ["-Xq", "-v", "ON_ERROR_STOP=1", "-w", "-d", database], input);
-  let running = false;
   const clients = [];
   const admin = async () => {
     const client = new Client({ connectionString: address(user, "source_test"), ssl: false });
@@ -58,28 +34,16 @@ test("完整恢复演练", { timeout: 180000 }, async t => {
   };
   t.after(async () => {
     await Promise.allSettled(clients.map(client => client.end()));
-    if (running || await fs.stat(path.join(data, "postmaster.pid")).then(() => true, () => false))
-      command("pg_ctl", ["-D", data, "-w", "-m", "fast", "stop"]);
-    await fs.rm(dir, { recursive: true, force: true });
+    close();
   });
-  await fs.writeFile(password, credentials[user] + "\n", { mode: 0o600 });
-  command("initdb", ["-D", data, "--auth=scram-sha-256", "--encoding=UTF8", "--username=" + user, "--pwfile=" + password]);
-  await fs.unlink(password);
-  command("pg_ctl", ["-D", data, "-l", path.join(dir, "postgres.log"), "-w", "-o",
-    "-h 127.0.0.1 -p " + port + " -c unix_socket_directories='' -c log_min_error_statement=panic", "start"]);
-  running = true;
-  const scripts = async name => fs.readFile(path.join(__dirname, "../sql", name), "utf8");
-  sql("postgres", (await scripts("init-roles.sql")).replace(/\berp\b/g, "source_test"));
   sql("postgres", `
-    ALTER ROLE erp_migration PASSWORD '${credentials.erp_migration}';
-    ALTER ROLE erp_app PASSWORD '${credentials.erp_app}';
     CREATE DATABASE mirror_test OWNER erp_migration;
     REVOKE ALL ON DATABASE mirror_test FROM PUBLIC;
     GRANT CONNECT ON DATABASE mirror_test TO erp_app;
   `);
   const owner = createPool(address("erp_migration", "source_test"));
   try { await migrate(owner); } finally { await owner.end(); }
-  const grants = await scripts("grant-backup.sql");
+  const grants = scripts("grant-backup.sql");
   sql("source_test", grants);
   sql("source_test", grants);
   sql("source_test", "ALTER ROLE erp_backup PASSWORD '" + credentials.erp_backup + "';");
@@ -126,7 +90,7 @@ test("完整恢复演练", { timeout: 180000 }, async t => {
   });
 
   await t.test("错误密钥、清单改动、同长度密文损坏及不安全目标在写入前被拒绝", async () => {
-    assert.throws(() => connection(address(user, "erp"), true), /_test/);
+    assert.throws(() => connection(address(user, "source_test").replace(/source_test$/, "erp"), true), /_test/);
     assert.throws(() => connection(address(user, "mirror_test") + "?database=erp", true));
     const verify = options => verifyBackup(archive, true, { ...env, ...options });
     await assert.rejects(verify({ BACKUP_MANIFEST_KEY: random() }), /清单/);
@@ -166,6 +130,61 @@ test("完整恢复演练", { timeout: 180000 }, async t => {
       await assert.rejects(app.query("DELETE FROM public.audit_logs"), { code: "42501" });
     } finally { await app.end(); }
     await assert.rejects(verifyBackup(archive, true, env), /空白演练库/);
+  });
+  await t.test("业务测试不能重用已恢复的副本。拒绝前后迁移、表内容和附件摘要完全一致", async () => {
+    const test = {
+      TEST_MIGRATION_DATABASE_URL: address("erp_migration","mirror_test"), TEST_DATABASE_URL: address("erp_app","mirror_test")
+    };
+    const view = async () => {
+      const client = new Client({ connectionString:address(user,"mirror_test"), ssl:false });
+      await client.connect();
+      try {
+        await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        return await inventory(client);
+      } finally { await client.end(); }
+    };
+    const original = await view();
+    await preflight(targets(test));
+    const pool = createPool(test.TEST_MIGRATION_DATABASE_URL);
+    try {
+      await assert.rejects(migrate(pool, undefined, { blankOnly:true }), /空白演练库/);
+    } finally { await pool.end(); }
+    assert.deepEqual(await view(), original);
+  });
+
+  await t.test("业务测试写入前逐一拒绝错位账号、活动连接、其他命名空间和已有表", async () => {
+    sql("postgres", `
+      CREATE DATABASE guarded_test OWNER erp_migration;
+      REVOKE ALL ON DATABASE guarded_test FROM PUBLIC;
+      GRANT CONNECT ON DATABASE guarded_test TO erp_app;
+    `);
+    const app = address("erp_app","guarded_test"), owner = address("erp_migration","guarded_test");
+    const check = async (a=app,b=owner) => {
+      await preflight(targets({TEST_DATABASE_URL:a, TEST_MIGRATION_DATABASE_URL:b}));
+      const pool = createPool(b);
+      try { await migrate(pool, undefined, { blankOnly:true }); }
+      finally { await pool.end(); }
+    };
+    const untouched = () => assert.equal(sql("guarded_test",
+      "SELECT to_regnamespace('vps_meta') IS NULL AND to_regclass('public.units') IS NULL;").trim(),"t");
+    await assert.rejects(check(owner,app),/预检失败/);
+    await assert.rejects(check(address(user,"guarded_test")),/预检失败/);
+    untouched();
+    const client = new Client({ connectionString:app, ssl:false });
+    await client.connect();
+    try {
+      await assert.rejects(check(), /空白演练库/);
+      await client.query("SELECT pg_advisory_lock(hashtext('erp-vps-schema'))");
+      await assert.rejects(check(), /迁移或备份占用/);
+    } finally { await client.end(); }
+    untouched();
+    sql("guarded_test", "CREATE SCHEMA upstream;");
+    await assert.rejects(check(),/空白演练库/);
+    untouched();
+    sql("guarded_test", "DROP SCHEMA upstream; CREATE TABLE public.records(k integer); INSERT INTO public.records VALUES(37);");
+    await assert.rejects(check(),/空白演练库/);
+    untouched();
+    assert.equal(sql("guarded_test","TABLE public.records;").trim(), "37");
   });
   await require("./upgrade-drill")(t, { env, sql, grants, address, source });
 });

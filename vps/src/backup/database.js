@@ -1,3 +1,4 @@
+const { reserveEmptyTarget } = require("../empty-target");
 const { Client, escapeIdentifier } = require("pg");
 const { createHash } = require("node:crypto");
 const { databaseUrl, SetupError } = require("../config");
@@ -68,20 +69,7 @@ async function validateBackup(client) {
 async function validateTarget(client, session, meta) {
   if (fingerprint(session.database) === meta.source || session.owner !== meta.owner || session.major < meta.major)
     throw new SetupError("演练库须与来源不同名、所有者一致，且数据库主版本不能更低");
-  const { rows: [row] } = await client.query(`
-    SELECT pg_try_advisory_lock(hashtext('erp-vps-restore-test')) AS idle,
-      (SELECT rolsuper FROM pg_roles WHERE rolname=current_user) AS admin,
-      NOT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()) AND
-      NOT EXISTS(SELECT FROM pg_namespace WHERE left(nspname,3)<>'pg_' AND nspname NOT IN ('information_schema','public')) AND
-      NOT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace) AND
-      NOT EXISTS(SELECT FROM pg_proc WHERE pronamespace='public'::regnamespace) AND
-      NOT EXISTS(SELECT FROM pg_type WHERE typnamespace='public'::regnamespace) AND
-      NOT EXISTS(SELECT FROM pg_extension WHERE extname<>'plpgsql') AND
-      NOT EXISTS(SELECT FROM pg_event_trigger) AND NOT EXISTS(SELECT FROM pg_largeobject_metadata) AND
-      NOT EXISTS(SELECT FROM pg_default_acl) AS empty
-  `);
-  if (!row.admin) throw new SetupError("演练需要隔离实例管理员以恢复原对象所有者和授权");
-  if (!row.idle || !row.empty) throw new SetupError("只允许恢复到没有其他连接的空白演练库，请另建空库");
+  await reserveEmptyTarget(client, { admin: true });
 }
 
 // 排序行摘要，避免依赖物理行顺序；分批读取固定长度摘要，不向 Node 传输原始业务数据。

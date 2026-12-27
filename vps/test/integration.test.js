@@ -7,6 +7,7 @@ const { discover } = require("../../scripts/audit-cloud-coverage");
 const { isImei } = require("../../miniprogram/utils/validate");
 const { createPool } = require("../src/db");
 const { migrate } = require("../src/migrate");
+const { targets, preflight } = require("../src/backup/test-targets");
 const { bootstrap } = require("../src/bootstrap");
 const { runtime } = require("../src/runtime");
 const { createApp } = require("../src/app");
@@ -16,31 +17,21 @@ const origin = "https://127.0.0.1:3443";
 const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 const fixturePhone = "19900001234";
 
-function testUrl(name) {
-  const value = process.env[name];
-  if (!value || !/^\/[a-z0-9_]+_test$/.test(new URL(value).pathname))
-    throw new Error(`${name} 必须指向单独的 _test 数据库`);
-  return value;
-}
-
 test("VPS 网关与 PostgreSQL 集成", async (t) => {
   // 测试进程不继承正式微信、代理和 TLS 配置，所有网络只在隔离库和回环地址上验证。
   for (const name of ["WX_APP_ID", "WX_APP_SECRET", "WX_CODE_CHECK_PATH", "WX_CODE_ENV_VERSION", "TLS_CERT_FILE",
     "TLS_KEY_FILE", "HOST", "PORT", "TRUST_LOOPBACK_PROXY", "SESSION_HOURS", "AGENT_LOCK_MINUTES", "SHARE_HOURS"])
     delete process.env[name];
   process.env.NODE_ENV = "test";
-  process.env.DATABASE_URL = testUrl("TEST_DATABASE_URL");
+  await preflight(targets(process.env));
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
   process.env.PUBLIC_ORIGIN = origin;
   process.env.MEDIA_SIGNING_KEY = sha(randomUUID());
   process.env.MAINTENANCE_KEY = sha(randomUUID());
   process.env.ANALYTICS_HASH_KEY = sha(randomUUID());
-  const migrationUrl = testUrl("TEST_MIGRATION_DATABASE_URL");
-  const migrationTarget = new URL(migrationUrl);
-  const runtimeTarget = new URL(process.env.DATABASE_URL);
-  assert.equal(migrationTarget.host + migrationTarget.pathname, runtimeTarget.host + runtimeTarget.pathname);
-  const owner = createPool(migrationUrl);
+  const owner = createPool(process.env.TEST_MIGRATION_DATABASE_URL);
   t.after(() => owner.end());
-  await migrate(owner);
+  await migrate(owner, undefined, { blankOnly:true });
   await migrate(owner);
   const { pool, rpc, storage } = runtime();
   const app = await createApp({ pool, storage });
