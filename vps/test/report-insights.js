@@ -15,6 +15,33 @@ module.exports = async function reportInsights(t, { app, call, owner, session, b
      ('a','pv','agent','2024-02-29 00:01:00+08'),('b','pv','customer','2024-02-29 23:00:00+08'),
      ('c','event','natural','2024-02-29 15:00:00+08'), ('a','pv','natural','2024-03-01 00:00:00+08')) x(v,kind,s,d)`);
 
+  await t.test("报表来源分别去重，只有咨询的访客不算浏览，明细与总量以北京时间为界", async () => {
+    const product = 'packages/shop/product/index';
+    await owner.query(`INSERT INTO visit_events(visitor_hash,event_id,type,name,route,source,created_at)
+      SELECT repeat(md5(v),2),gen_random_uuid()::text,k,CASE k WHEN 'pv' THEN 'pv' ELSE 'consult_click' END,
+        $1,s,ts::timestamptz
+      FROM (VALUES
+        ('a','pv','natural','2022-03-31 15:59:59+00'),
+        ('a','pv','natural','2022-03-31 16:00:00+00'),
+        ('a','pv','agent','2022-04-01 12:00+08'),('a','pv','agent','2022-04-02 12:00+08'),
+        ('b','pv','peer','2022-04-03 12:00+08'),('b','pv','customer','2022-04-09 12:00+08'),
+        ('b','event','customer','2022-04-09 12:01+08'),('b','event','peer','2022-04-12 12:02+08'),
+        ('c','event','agent','2022-04-08 14:00+08'),
+        ('d','pv','unverified','2022-04-15 12:00+08'),('d','pv','other','2022-05-15 12:01+08'),
+        ('d','pv','other','2022-05-15 23:59:59+08'),('e','pv','other','2022-05-16 00:00+08')
+      ) x(v,k,s,ts)`, [product]);
+    const { visits, trend, daily } = await query({ from: "2022-04-01", to: "2022-05-15" });
+    assert.deepEqual(visits.bySource, { natural:1, agent:1, peer:1, customer:1, unverified:1, other:1 });
+    assert.deepEqual([visits.pv,visits.uv,visits.productViews,visits.shareVisits,visits.consultClicks], [8,3,8,7,2]);
+    assert.deepEqual([visits.consults, visits.appointments, visits.consultRequests], [0,0,0]);
+    assert.deepEqual(trend.map(d => d.uv), [2,1,1,0,0,0,1]);
+    assert.equal(daily.length, 45);
+    assert.deepEqual(daily.filter(d => d.uv).map(d => d.pv), [2,1,1,1,1,2]);
+    const empty = await query({ from: "2021-07-01", to: "2021-09-30" });
+    assert.deepEqual([empty.visits.pv,empty.visits.uv,empty.visits.consultClicks], [0,0,0]);
+    assert.ok(empty.trend.concat(empty.daily).every(d => d.uv === 0 && d.pv === 0));
+  });
+
   await t.test("经营报表按小时补零，退款发生日与前日比较，退货和差价分别冲回成本", async () => {
     const r = await query(day(second));
     assert.equal(r.grain, "hour");
