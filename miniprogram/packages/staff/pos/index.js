@@ -9,7 +9,7 @@ const api=require('../../../api/index');
 const {storeTime}=require('../../../utils/format');
 const holds=require('./holds');
 const {choose}=require('./choose');
-const {availability}=require('./cart');
+const {availability,editLine}=require('./cart');
 const {payment}=require('./payment');
 
 const blank=()=>({
@@ -95,6 +95,12 @@ createPage({
   },
   active() {return !!this.__authOk && this.data.user?.id===this.actor.id;},
   current(stamp) {return this.active() && this.__visible && stamp===this.viewSeq;},
+  setCartData(patch) {
+    // 连续扫码中只有第一台可能需要清空面板、搜索和错误提示。行路径已由 cartPatch 比对。
+    const changed={};
+    for (const key of Object.keys(patch)) if (this.data[key]!==patch[key]) changed[key]=patch[key];
+    if (Object.keys(changed).length) this.setData(changed);
+  },
   idle(retry=false) {
     const d=this.data;
     return this.active() && (retry || !d.retryCount) && !d.saving && !d.loading && !d.scanning && !d.uploading && !d.pending && !d.pendingIssue && !d.order;
@@ -129,7 +135,9 @@ createPage({
     }
     this.setData({filter,matches,found:Object.keys(matches).length});
   },
-  onClearFilter() {this.setData({filter:'',matches:null,found:0});},
+  onClearFilter() {
+    if (this.data.filter || this.data.matches) this.setData({filter:'',matches:null,found:0});
+  },
   onPriceOptions() {
     if (!this.idle() || this.data.privacy || this.data.quoting) return;
     const {cart}=this.data;
@@ -156,10 +164,8 @@ createPage({
         content:'本单将有 '+choice.count+' 台切换报价。'+(choice.reset?'其中 '+choice.reset+' 台原改价会清除。':'')+
           '库存标价不变。',confirmText:'切换'});
       if (!confirmed || !this.current(stamp)) return;
-      const cart=this.data.cart.map(u=>this.canSwitch(u,choice.channel)?{...u,price:'',channel:choice.channel,stale:false,previousPrice:null}:u);
-      this.setData({panel:'',cart,priceOptions:[]});
-      this.onClearFilter();
-      await this.requote();
+      const cart=this.data.cart.map(u=>this.canSwitch(u,choice.channel)?editLine(u,choice.channel):u);
+      await this.requote({cart,patch:{panel:'',priceOptions:[],filter:'',matches:null,found:0}});
     } finally {if (this.active()) this.setData({saving:false});}
   },
   onEdit(e) {
@@ -191,8 +197,9 @@ createPage({
     const price=this.data.canPrice?edit.price.trim():'';
     if (price!=='' && !/^\d{1,12}(\.\d{1,2})?$/.test(price))
       return this.setData({'edit.issue':'请填写有效成交价，最多两位小数'});
-    this.setData({['cart['+index+']']:{...cart[index],channel:edit.channel,price,stale:false,previousPrice:null},edit:null,panel:''});
-    return this.requote();
+    const next=cart.slice();
+    next[index]=editLine(cart[index],edit.channel,price);
+    return this.requote({cart:next,patch:{edit:null,panel:''}});
   },
   protectOrder() {
     const {cart,referral,pending,order,retryCount}=this.data;

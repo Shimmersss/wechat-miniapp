@@ -68,18 +68,18 @@
     <view wx:elif="{{!picking && canSoldLedger}}" class="link ledger" bindtap="onSoldLedger" aria-role="button">已售设备<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
   </view>
 
-  <view class="unit {{picking && selected[item.id] ? 'picked' : ''}} {{excluded[item.id] ? 'excluded' : ''}}" wx:for="{{list}}" wx:key="id" bindtap="onItemTap" data-index="{{index}}" data-id="{{item.id}}" aria-role="button">
+  <view class="unit {{picking && item.ordinal ? 'picked' : ''}} {{excluded[item.id] ? 'excluded' : ''}}" wx:for="{{list}}" wx:key="id" bindtap="onItemTap" data-index="{{index}}" data-id="{{item.id}}" aria-role="button">
     <view class="unit-main">
       <view class="cover">
         <image wx:if="{{item.thumbUrl}}" class="thumb" src="{{item.thumbUrl}}" lazy-load="{{true}}" mode="aspectFill" binderror="onImageError" data-id="{{item.id}}" data-index="{{index}}" />
         <view wx:else class="no-thumb">
           <image src="/assets/icons/ui-box{{dark ? '-light' : ''}}.svg" />暂无预览
         </view>
-        <view wx:if="{{picking}}" class="check {{selected[item.id] || excluded[item.id] ? 'checked' : ''}}">{{excluded[item.id] ? '已加' : selected[item.id] || ''}}</view>
+        <view wx:if="{{picking}}" class="check {{item.ordinal || excluded[item.id] ? 'checked' : ''}}">{{excluded[item.id] ? '已加' : item.ordinal || ''}}</view>
       </view>
       <view class="flex-1">
         <view class="unit-head"><view class="unit-name ellipsis flex-1">{{item.name}}</view><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-        <view class="spec ellipsis">{{item.ram ? item.ram + ' + ' : ''}}{{item.storage}}{{item.color ? '  ' + item.color : ''}}{{item.condition === 'new' ? '  全新' : item.grade ? '  ' + item.grade : ''}}{{f.battery(item.battery) ? '  电池 ' + f.battery(item.battery) : ''}}{{item.lotId ? '  同批入库' : ''}}</view>
+        <view class="spec ellipsis">{{item.ram ? item.ram + ' + ' : ''}}{{item.storage}}{{item.color ? '  ' + item.color : ''}}{{item.condition === 'new' ? '  全新' : item.grade ? '  ' + item.grade : ''}}{{f.battery(item.battery) ? '  电池 ' + f.battery(item.battery) : ''}}{{item.sameLot ? '  同批入库' : ''}}</view>
         <view class="unit-end">
           <view class="code num">{{item.tail ? '无串码 · 编号尾 ' + item.tail : f.code(item)}}</view>
           <view class="retail num"><text>零售</text>¥{{f.maskMoney(item.retail, privacy)}}</view>

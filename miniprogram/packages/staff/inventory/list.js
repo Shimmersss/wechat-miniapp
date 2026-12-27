@@ -9,9 +9,10 @@ const { scan, unitCode } = require('../../../utils/scan');
 const { confirmSensitive } = require('../../../utils/confirm');
 const theme = require('../../../utils/theme');
 const events = require('../../../utils/events');
-const { BATCH_LIMIT } = require('./label-pdf');
+const { BATCH_LIMIT } = require('./label-limit');
 const { PIN_LIMIT } = require('../shop-sort/config');
 const { unitTail, selectionState, selectionItem, reviewSearch, batchAction, toggleBatch } = require('./selection');
+const { pageRows, batchText, selectionPatch, listPatch, sameFields } = require('./list-data');
 
 const filters = [
   { value: '', label: '全部' }, { value: 'in_stock', label: '在库' },
@@ -97,15 +98,32 @@ createPage({
 
   onShow() {
     if (!this.data.saving && !this.data.receiptBusy) this.syncReceipt();
-    this.setData({ dark: theme.get() === 'dark' });
-    if (this.loaded && !this.data.panel && !this.data.saving) this.load(true, true);
+    const dark = theme.get() === 'dark';
+    if (this.data.dark !== dark) this.setData({ dark });
+    return this.resumeListing();
   },
   onUnload() {
     this.destroyed = true;
+    this.cardIndex = null;
+    this.scannedKeyword = '';
     clearTimeout(this.typing);
     if (this.offModel) this.offModel();
   },
-  onReconnect() { if (!this.data.panel && !this.data.saving) return this.load(true, true); },
+  onReconnect() { return this.resumeListing(true); },
+  resumeListing(force = false) {
+    if (this.data.panel || this.data.saving) return;
+    // 相机回调与 onShow 顺序不定。等两者都到齐再读一次库存，不先查原条件。
+    if (this.scanning) {
+      this.scanning.refresh = this.scanning.refresh || force || this.loaded;
+      return;
+    }
+    if (this.scannedKeyword) {
+      this.setData({ keyword: this.scannedKeyword });
+      this.scannedKeyword = '';
+      return this.load(true);
+    }
+    if (force || this.loaded) return this.load(true, true);
+  },
   onPullDownRefresh() {
     if (this.data.panel || this.data.saving) return wx.stopPullDownRefresh();
     return this.load(true).finally(() => wx.stopPullDownRefresh());
@@ -124,33 +142,30 @@ createPage({
         sort: sorts[this.data.sortIndex].value, sharing, condition, ageingOver, minPrice, maxPrice, noSerial: noSerial || undefined };
     }
     const clearList = reset && !keepPosition;
+    if (clearList) this.cardIndex = null;
     this.setData({ loading: true, error: '', ...(clearList ? { list: [], total: 0, hasMore: false, batchText: '' } : {}) });
     try {
       const res = await api.inventory.cards({ ...this.applied, page, pageSize: 20 * pages });
-      if (this.destroyed || revision !== this.revision) return;
-      const before = reset ? [] : this.data.list;
-      const seen = new Set(before.map(u => u.id));
-      const added = res.list.filter(u => !seen.has(u.id)).map(u =>
-        u.imeiMasked || u.serialMasked ? u : { ...u, tail: unitTail(u.id) });
-      const list = before.concat(added);
+      if (!this.__authOk || this.destroyed || revision !== this.revision) return;
+      const { added, index } = pageRows(res.list, this.data, reset ? undefined : this.currentIndex());
       const summary = res.summary || null;
+      const counts = res.counts || {};
       const wide = summary && (summary.retailTotal >= 1000000 || summary.costTotal >= 1000000);
       const current = reset ? Math.max(1, Math.min(pages, Math.ceil(res.total / 20))) : page;
-      const batch = this.batch(list);
-      const patch = { page: current, total: res.total, hasMore: res.list.length > 0 && current * 20 < res.total,
-        counts: res.counts || {}, summary, wide, batchText: batch?.text || '' };
-      // 翻页只向视图层发送新增卡片，避免重复序列化已经加载过的图片签名。
-      if (reset) patch.list = list;
-      else added.forEach((item, i) => { patch['list[' + (before.length + i) + ']'] = item; });
+      const patch = listPatch(this.data.list, added, reset);
+      if (!sameFields(this.data.counts, counts)) patch.counts = counts;
+      if (!sameFields(this.data.summary, summary)) patch.summary = summary;
+      const state = { loading: false, page: current, total: res.total, wide,
+        hasMore: res.list.length > 0 && current * 20 < res.total, batchText: batchText(index, this.data) };
+      for (const key of Object.keys(state)) if (state[key] !== this.data[key]) patch[key] = state[key];
+      this.cardIndex = index;
       this.setData(patch);
       this.loaded = true;
     } catch (error) {
-      if (!this.destroyed && revision === this.revision) {
+      if (this.__authOk && !this.destroyed && revision === this.revision) {
         this.retryReset = reset;
-        this.setData({ error: error.message || '库存读取失败' });
+        this.setData({ loading: false, error: error.message || '库存读取失败' });
       }
-    } finally {
-      if (!this.destroyed && revision === this.revision) this.setData({ loading: false });
     }
   },
 
@@ -158,21 +173,27 @@ createPage({
   onSoldLedger() { if (this.data.canSoldLedger) this.$go(ROUTES.SALES_UNITS); },
   onKeyword(e) {
     clearTimeout(this.typing);
+    this.scannedKeyword = '';
     this.revision++;
     this.setData({ keyword: e.detail.value, loading: true, batchText: '', error: '' });
     this.typing = setTimeout(() => this.load(true), 320);
   },
-  onClearKeyword() { this.setData({ keyword: '' }); return this.load(true); },
-  onSearch() { return this.load(true); },
+  onClearKeyword() { this.setData({ keyword: '' }); return this.onSearch(); },
+  onSearch() { this.scannedKeyword = ''; return this.load(true); },
   async onScan() {
+    if (!this.__authOk || !this.__visible || this.scanning || this.data.panel || this.data.saving) return;
+    this.scannedKeyword = '';
+    const attempt = this.scanning = { refresh: false };
     try {
       const keyword = unitCode(await scan());
-      if (!keyword || this.destroyed) return;
-      this.setData({ keyword });
-      return this.load(true);
+      if (keyword && this.__authOk) this.scannedKeyword = keyword;
     } catch (e) {
-      if (!this.destroyed && !/cancel/i.test(e.errMsg || '')) this.$toast('扫码失败，可输入设备编号或串码');
+      if (this.__authOk && !/cancel/i.test(e.errMsg || '')) this.$toast('扫码失败，可输入设备编号或串码');
+    } finally {
+      this.scanning = null;
     }
+    if (this.__authOk && this.__visible && !this.__needsVerification && (this.scannedKeyword || attempt.refresh))
+      return this.resumeListing(attempt.refresh);
   },
   onFilterTap(e) {
     const activeFilter = e.currentTarget.dataset.value;
@@ -217,6 +238,7 @@ createPage({
   },
   onResetDraft() { this.setData({ draft: { ...emptyFilter } }); },
   onClearFilters() {
+    this.scannedKeyword = '';
     this.setData({ keyword: '', activeFilter: this.data.picking && this.data.pickMode !== 'label' ? 'in_stock' : '' });
     return this.applyFilter({ ...emptyFilter }, '');
   },
@@ -267,16 +289,22 @@ createPage({
     this.finishPicking();
     return this.load(true);
   },
-  batch(list = this.data.list, selection = this.data) {
-    const { picking, pickMode, excluded, pick } = this.data;
-    return picking ? batchAction(list, pickMode, excluded, selection, pick.limit) : null;
+  currentIndex() {
+    if (this.cardIndex?.positions.size !== this.data.list.length)
+      this.cardIndex = pageRows(this.data.list, this.data).index;
+    return this.cardIndex;
   },
   updateSelection(rows, review) {
     if (this.data.pickMode === 'agent' && (this.data.receipt || this.data.receiptError))
       return this.$toast('请先核对上次库存操作');
     const state = selectionState(rows);
-    this.setData({ ...state, ...review, reviewNote: review ? this.data.reviewNote : '',
-      batchText: this.batch(this.data.list, state)?.text || '', panel: rows.length || review ? this.data.panel : '' });
+    const index = this.currentIndex();
+    const patch = selectionPatch(index, this.data, state);
+    const text = batchText(index, this.data, rows);
+    if (text !== this.data.batchText) patch.batchText = text;
+    if (!review && this.data.reviewNote) patch.reviewNote = '';
+    if (!rows.length && !review && this.data.panel) patch.panel = '';
+    this.setData({ ...patch, ...review });
   },
   onItemTap(e) {
     const { index, id } = e.currentTarget.dataset;
@@ -291,8 +319,9 @@ createPage({
     this.updateSelection(selectedRows.concat(selectionItem(item)));
   },
   onSelectAll() {
-    if (this.data.panel || this.data.saving || !this.data.batchText) return;
-    this.updateSelection(toggleBatch(this.data.selectedRows, this.batch()));
+    const { picking, panel, saving, batchText, selectedRows, list, pickMode, excluded, pick } = this.data;
+    if (!picking || panel || saving || !batchText) return;
+    this.updateSelection(toggleBatch(selectedRows, batchAction(list, pickMode, excluded, this.data, pick.limit)));
   },
   onReview() {
     if (this.data.selectedCount && !this.data.saving && !this.data.panel) this.showReview(this.data.reviewNote);

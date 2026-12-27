@@ -5,7 +5,7 @@ const media=require('../../../utils/media');
 const {maskMoney}=require('../../../utils/format');
 const {confirmSensitive}=require('../../../utils/confirm');
 const submissions=require('../../../utils/sales-pending');
-const {applyReview,intent,availability}=require('./cart');
+const {cartPatch,reviewPatch,intent,availability}=require('./cart');
 
 // 原生弹窗保持短句。多台单在页面内展开核对，弹窗不拼整单明细及顾客数据。
 function receiptSummary(payload,cart,review,referral) {
@@ -88,25 +88,27 @@ const payment={
     if (!this.idle()) return;
     this.setData({receipts:this.data.receipts.filter((_,i)=>i!==Number(e.currentTarget.dataset.index))});
   },
-  async requote(refreshed) {
+  async requote({cart=this.data.cart,refreshing=false,patch={}}={}) {
     const revision=++this.revision;
-    const cart=refreshed || this.data.cart;
-    if (!refreshed) this.interruptedQuote=null;
-    this.setData({quote:null,total:null,quoting:false,error:'',priorTotal:null});
-    if (!cart.length || this.data.offline) return;
+    if (!refreshing) this.interruptedQuote=null;
+    const ready=cart.length>0 && !this.data.offline;
+    const blocked=ready && cart.some(u=>u.unavailable);
+    // 选机或改价与旧报价失效同时生效。重连刷新仍等完整核价通过后才替换原单。
+    this.setCartData({...patch,...(refreshing?{}:cartPatch(this.data.cart,cart)),
+      quote:null,total:null,quoting:ready && !blocked,priorTotal:null,error:blocked?'请先处理已不可售的设备':''});
+    if (!ready || blocked) return;
     const epoch=network.epoch();
-    if (cart.some(u=>u.unavailable)) return this.setData({error:'请先处理已不可售的设备'});
-    this.setData({quoting:true});
+    let result={};
     try {
       const quote=await api.sales.checkout(intent({...this.data,cart}));
       if (this.active() && revision===this.revision && !network.changed(epoch)) {
-        this.setData({...applyReview(cart,quote),...availability([])});
+        result={...reviewPatch(this.data.cart,cart,quote),...availability([])};
         this.interruptedQuote=null;
       }
     } catch (e) {
-      if (this.active() && revision===this.revision) this.setData({error:e.message||'核价未完成，请重试'});
+      result={error:e.message||'核价未完成，请重试'};
     } finally {
-      if (this.active() && revision===this.revision) this.setData({quoting:false});
+      if (this.active() && revision===this.revision) this.setCartData({...result,quoting:false});
     }
   },
   onToPay() {
@@ -142,12 +144,14 @@ const payment={
       // 顾客、支付方式和附件可能在初次核价后才填写，提交前按完整内容复核。
       const review=await api.sales.checkout(payload);
       if (!this.current(stamp) || network.changed(epoch)) return;
-      this.setData(applyReview(cart,review));
+      // setData 的路径补丁会同步改变 this.data.cart，必须先比较本次复核前的逐台金额。
+      const patch=reviewPatch(this.data.cart,cart,review);
       if (review.total!==total || review.items.some((r,i)=>r.price!==cart[i].quoted || r.basePrice!==cart[i].base)) {
-        this.setData({warning:'已重新核价，请核对金额后再确认。',showLines:true,showUpdates:false});
+        this.setData({...patch,warning:'已重新核价，请核对金额后再确认。',showLines:true,showUpdates:false});
         this.jumpToTop();
         return;
       }
+      this.setCartData(patch);
       const changed=review.changeCount>0;
       const result=await confirmSensitive({
         title:changed?'确认成交改价与收款':'确认已经收款',

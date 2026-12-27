@@ -40,6 +40,12 @@ function previousTotal(last,cart) {
     ?last.total:null;
 }
 
+// 切换渠道时同步作废原渠道金额，避免新核价失败后用旧零售价对照同行价。
+function editLine(unit,channel,price='') {
+  return {...unit,price,channel,stale:false,previousPrice:null,
+    ...(channel===unit.channel?{}:{quoted:null,base:null,changed:false,repriced:false})};
+}
+
 function codesFrom(raw) {
   const codes=String(raw||'').split(/[\r\n,，;；\t]+/).map(v=>v.trim()).filter(Boolean).map(code);
   if (!codes.length) throw new Error('请输入设备编号、IMEI 或序列号');
@@ -77,6 +83,28 @@ function intent(data) {
     ...(receipts.length?{receipts:receipts.map(f=>({fileId:f.fileId}))}:{})
   };
 }
+
+// 每台设备只含 line() 取出的扁平字段。追加与改价只更新发生变化的路径。
+// 删除整行、顺序变化或重新授权后字段消失时必须整体覆盖，不能留下旧批发价和旧状态。
+function cartPatch(before,cart) {
+  if (before===cart) return {};
+  if (!before.length || cart.length<before.length) return {cart};
+  const patch={};
+  cart.forEach((unit,i)=>{
+    const old=before[i];
+    if (old===unit) return;
+    const path='cart['+i+']';
+    if (!old || old.id!==unit.id || Object.keys(old).some(key=>unit[key]===undefined)) {
+      patch[path]=unit;
+      return;
+    }
+    for (const key of Object.keys(unit)) {
+      if (old[key]!==unit[key]) patch[path+'.'+key]=unit[key];
+    }
+  });
+  return patch;
+}
+
 // 报价逐行核对编号与版本，一行缺失也不展示混合新旧价格的合计。
 function applyReview(cart,review) {
   if (!review?.reviewVersion || !Number.isFinite(review.total) || review.items?.length!==cart.length ||
@@ -88,10 +116,19 @@ function applyReview(cart,review) {
   const lines=cart.map((u,i)=>{
     const {price,basePrice,changed}=items[i];
     const repriced=u.stale && Number.isFinite(u.previousPrice) && u.previousPrice!==price;
+    if (u.quoted===price && u.base===basePrice && u.changed===changed && u.repriced===repriced) return u;
     return {...u,quoted:price,base:basePrice,changed,repriced};
   });
   quote.repriced=lines.filter(u=>u.repriced).length;
   quote.canSwitch=lines.some(u=>u.channel!=='agent' && u.wholesale!=null);
   return {cart:lines,quote,total:quote.total};
 }
-module.exports={line,revalidate,availability,previousTotal,codesFrom,merge,intent,applyReview};
+function reviewPatch(before,cart,review) {
+  const {cart:checked,quote,total}=applyReview(cart,review);
+  // 视图只接收展示值。开单仍须重新核价，确认后只提交当次服务端返回的 reviewVersion。
+  const {changeCount,repriced,canSwitch,baseTotal,discount,surcharge}=quote;
+  return {...cartPatch(before,checked),total,
+    quote:{changeCount,repriced,canSwitch,...(changeCount?{baseTotal,discount,surcharge}:{})}};
+}
+
+module.exports={line,revalidate,availability,previousTotal,editLine,codesFrom,merge,intent,cartPatch,applyReview,reviewPatch};

@@ -3,6 +3,7 @@ const { dotSize, code128, placeBarcode, paintBarcode, barcodeOverlay } = require
 const { encodeDeviceLabel } = require('../../../utils/device-label-code');
 const { money } = require('../../../utils/format');
 const { SIZE_OPTIONS } = require('./label-template-config');
+const { BATCH_LIMIT } = require('./label-limit');
 
 // 60 × 40 毫米标签，按 203 / 300 DPI 热敏标签机出图：文字为 12 像素/毫米位图，条形码为对齐打印点的矢量。
 const W = 60;
@@ -11,7 +12,6 @@ const PX = 12;
 const WIDTH = W * PX;
 const HEIGHT = H * PX;
 const MARGIN = 2.5;
-const BATCH_LIMIT = 50;
 const FONT_SCALE = { small: 0.9, standard: 1, large: 1.12 };
 
 /** 条码优先编码完整 IMEI；没有 IMEI 或无权查看完整串码时编码内部设备编号，收银和盘点都能识别。 */

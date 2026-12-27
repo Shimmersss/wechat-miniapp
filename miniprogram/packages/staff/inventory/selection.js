@@ -4,8 +4,9 @@ function unitTail(id) {
 }
 
 /** 只保存勾选顺序和核对设备所需的脱敏信息。切换筛选、翻页时保留其他结果里的选择。 */
-function selectionItem({ id, name, ram, storage, color, identifierMode, imeiMasked, serialMasked, flags }) {
-  return { id, name, ram, storage, color, identifierMode, imeiMasked, serialMasked, tail: unitTail(id), shareAgent: flags?.shareAgent === true };
+function selectionItem({ id, name, ram, storage, color, imeiMasked, serialMasked, flags }) {
+  return { id, name, ram, storage, color, ...(imeiMasked ? { imeiMasked } : {}),
+    ...(serialMasked ? { serialMasked } : {}), tail: unitTail(id), shareAgent: flags?.shareAgent === true };
 }
 
 function selectionState(rows) {
@@ -32,17 +33,25 @@ function reviewSearch(rows, reviewQuery = '') {
   return result;
 }
 
+function canPick(item, mode, excluded) {
+  return (mode === 'label' || item.status === 'in_stock') && !excluded[item.id];
+}
+
 function available(rows, mode, excluded) {
-  return rows.filter(item => (mode === 'label' || item.status === 'in_stock') && !excluded[item.id]);
+  return rows.filter(item => canPick(item, mode, excluded));
+}
+
+function batchStatus(size, checked, selectedCount, limit) {
+  const remaining = Math.max(0, limit - selectedCount);
+  const remove = checked > 0 && (!remaining || checked === size);
+  const count = remove ? checked : Math.min(remaining, size - checked);
+  return { remove, count, text: count ? (remove ? '取消勾选' : '选入') + ' ' + count + ' 台' : '' };
 }
 
 function batchAction(rows, mode, excluded, selection, limit) {
   const items = available(rows, mode, excluded);
   const checked = items.filter(item => !!selection.selected[item.id]).length;
-  const remaining = Math.max(0, limit - selection.selectedCount);
-  const remove = checked > 0 && (!remaining || checked === items.length);
-  const count = remove ? checked : Math.min(remaining, items.length - checked);
-  return { items, remove, count, text: count ? (remove ? '取消勾选' : '选入') + ' ' + count + ' 台' : '' };
+  return { items, ...batchStatus(items.length, checked, selection.selectedCount, limit) };
 }
 
 function toggleBatch(rows, batch) {
@@ -58,4 +67,4 @@ function toggleBatch(rows, batch) {
   return rows.concat(added);
 }
 
-module.exports = { unitTail, selectionItem, selectionState, reviewSearch, available, batchAction, toggleBatch };
+module.exports = { unitTail, selectionItem, selectionState, reviewSearch, canPick, available, batchStatus, batchAction, toggleBatch };

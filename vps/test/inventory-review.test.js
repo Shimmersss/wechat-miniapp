@@ -20,7 +20,15 @@ const units = Array.from({ length: 100 }, (_, i) => ({
 const ids = rows => rows.map(row => row.id);
 function open(mode = 'label') {
   const page = { ...definition, __authOk: true, revision: 0, data: structuredClone(definition.data),
-    setData(patch) { Object.assign(this.data, structuredClone(patch)); } };
+    setData(patch) {
+      // 与页面驱动一致，库存列表和已选行均使用小程序的增量数据路径。
+      for (const [path, value] of Object.entries(patch)) {
+        const fields = path.replace(/\[(\d+)\]/g, '.$1').split('.');
+        let target = this.data;
+        for (const key of fields.slice(0, -1)) target = target[key];
+        target[fields.at(-1)] = structuredClone(value);
+      }
+    } };
   page.setData({ pickMode: mode, picking: true, pick: { limit: mode === 'label' ? 50 : 100 } });
   return page;
 }

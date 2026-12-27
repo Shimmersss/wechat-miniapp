@@ -61,7 +61,6 @@ const choose={
       if (!this.active() || this.waitingSelection!==ids || network.changed(epoch)) return;
       const found=new Map(list.map(item=>[item.id,item]));
       this.waitingSelection=null;
-      this.setData({retryCount:0});
       return await this.receive(ids.map((id,i)=>({position:i+1,unit:found.get(id),
         state:found.has(id)?'matched':'unavailable'})));
     } catch (e) {
@@ -118,7 +117,7 @@ const choose={
       if (this.active() && !/cancel/i.test(e.errMsg||'')) {
         this.setData({panel:'manual',manualError:'扫码未完成，可重新扫码或手动输入'});
       }
-    } finally {if (this.active()) this.setData({scanning:false});}
+    } finally {if (this.active() && this.data.scanning) this.setData({scanning:false});}
   },
   consumeScan() {
     if (!this.cameraResult || !this.__visible || !this.idle() || this.__needsVerification || this.data.sessionState) return;
@@ -131,7 +130,7 @@ const choose={
   onAdd() {return this.identify(this.data.code);},
   async identify(raw) {
     if (!this.idle()) return;
-    this.setData({loading:true,manualError:'',warning:'',scanReport:null,error:''});
+    this.setCartData({loading:true,manualError:'',warning:'',scanReport:null,error:''});
     try {
       const codes=codesFrom(raw);
       const {list}=await api.sales.scan(codes);
@@ -144,15 +143,13 @@ const choose={
   },
   async receive(rows) {
     const {cart,added,rejected}=merge(this.data.cart,rows);
-    this.onClearFilter();
-    this.setData({cart,onlyBlocked:false,code:'',panel:'',messageOpen:false,manualError:'',scanReport:rejected.length?{added,rejected}:null,
-      expandedReport:false});
+    const patch={onlyBlocked:false,code:'',panel:'',messageOpen:false,manualError:'',retryCount:0,
+      scanReport:rejected.length?{added,rejected}:null,expandedReport:false,filter:'',matches:null,found:0};
+    const task=added?this.requote({cart,patch}):this.setCartData(patch);
     this.protectOrder();
     if (this.__visible) this.jumpToTop();
-    if (added) {
-      if (!rejected.length && this.__visible) this.$toast('已加入 '+added+' 台');
-      return this.requote();
-    }
+    if (added && !rejected.length && this.__visible) this.$toast('已加入 '+added+' 台');
+    return task;
   },
   onReport() {this.setData({expandedReport:!this.data.expandedReport});},
   onDismissReport() {this.setData({scanReport:null});},
@@ -201,7 +198,7 @@ const choose={
     this.rememberQuote();
     const epoch=network.epoch();
     this.onClearFilter();
-    this.setData({loading:true,quoting:false,quote:null,total:null,priorTotal:null,stage:atCheckout?'pay':'pick',panel:'',edit:null,
+    this.setCartData({loading:true,quoting:false,quote:null,total:null,priorTotal:null,stage:atCheckout?'pay':'pick',panel:'',edit:null,
       showLines:false,showUpdates:false,warning:'',error:''});
     try {
       const regular=original.filter(u=>u.channel!=='agent').map(u=>u.id);
@@ -219,14 +216,14 @@ const choose={
         this.setData({cart,...availability(cart,this.data.referral?.unitId,cart.length>=6),warning,stage:'pick'});
       } else {
         // 候选与核价两次读取都完成后再替换原单。任一环节中断，原核价和改价仍可用于下一次核对。
-        await this.requote(cart);
+        await this.requote({cart,refreshing:true});
         if (!this.active() || network.changed(epoch)) return;
         if (this.data.quote) {
           const count=this.data.quote.repriced;
           // 已列出的变价不再重复提醒，另有清除手工改价等情况时保留提示。
           const onlyUpdates=count>0 && !reset && stale===count;
           const notice=onlyUpdates?'':warning||'已重新核价，请确认实际到账金额。';
-          this.setData({
+          this.setCartData({
             priorTotal:count?prior:null,
             warning:atCheckout?notice:warning,
             showUpdates:atCheckout && count>0 && count<=3
