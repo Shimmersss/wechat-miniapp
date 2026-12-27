@@ -102,37 +102,63 @@ createPage({
     if (this.data.dark !== dark) this.setData({ dark });
     return this.resumeListing();
   },
+  onHide() { clearTimeout(this.typing); },
   onUnload() {
     this.destroyed = true;
     this.cardIndex = null;
+    this.scanning = null;
     this.scannedKeyword = '';
     clearTimeout(this.typing);
     if (this.offModel) this.offModel();
   },
   onReconnect() { return this.resumeListing(true); },
   resumeListing(force = false) {
-    if (this.data.panel || this.data.saving) return;
+    if (!this.__authOk || !this.__visible || this.__needsVerification || this.data.panel || this.data.saving) return;
     // 相机回调与 onShow 顺序不定。等两者都到齐再读一次库存，不先查原条件。
     if (this.scanning) {
+      this.scanning.canRetry = true;
       this.scanning.refresh = this.scanning.refresh || force || this.loaded;
-      return;
+      return this.scheduleSearch();
     }
     if (this.scannedKeyword) {
       this.setData({ keyword: this.scannedKeyword });
-      this.scannedKeyword = '';
       return this.load(true);
     }
+    if (this.pendingSearch) return this.load(true);
     if (force || this.loaded) return this.load(true, true);
+  },
+  scheduleSearch() {
+    clearTimeout(this.typing);
+    const attempt = this.scanning;
+    this.typing = setTimeout(() => {
+      if (!this.__authOk || !this.__visible || this.__needsVerification || this.scanning !== attempt) return;
+      // 若原生相机没有回调，恢复待查输入并允许重扫。未主动改条件时，稍后返回的扫码仍有效。
+      if (attempt) attempt.canRetry = true;
+      if (this.data.panel || this.data.saving || !(this.pendingSearch || attempt?.refresh)) return;
+      if (attempt) attempt.refresh = false;
+      this.load(true, !this.pendingSearch, attempt);
+    }, attempt ? 1200 : 320);
   },
   onPullDownRefresh() {
     if (this.data.panel || this.data.saving) return wx.stopPullDownRefresh();
     return this.load(true).finally(() => wx.stopPullDownRefresh());
   },
-  onReachBottom() { if (!this.data.panel && this.data.hasMore && !this.data.loading && !this.data.error) this.load(false); },
+  onReachBottom() {
+    if (!this.scanning?.refresh && !this.data.panel && this.data.hasMore && !this.data.loading && !this.data.error) this.load(false);
+  },
 
-  async load(reset, keepPosition = false) {
+  async load(reset, keepPosition = false, waitingScan = null) {
     clearTimeout(this.typing);
+    if (!this.__authOk || this.destroyed) return;
+    // 首次 onLoad 早于 onShow。普通隐藏和断线核验中的新条件交给页面工厂恢复后读取。
+    const deferred = this.__visible === false || this.__needsVerification;
+    if (reset) {
+      this.scanning = waitingScan;
+      this.scannedKeyword = '';
+      this.pendingSearch = !!deferred;
+    }
     const revision = ++this.revision;
+    if (deferred) return;
     const page = reset ? 1 : this.data.page + 1;
     const pages = reset && keepPosition ? Math.max(1, Math.min(this.data.page, 5)) : 1;
     if (reset) {
@@ -172,27 +198,32 @@ createPage({
   onRetry() { return this.load(this.retryReset); },
   onSoldLedger() { if (this.data.canSoldLedger) this.$go(ROUTES.SALES_UNITS); },
   onKeyword(e) {
-    clearTimeout(this.typing);
+    if (!this.__authOk) return;
+    this.scanning = null;
     this.scannedKeyword = '';
+    this.pendingSearch = true;
     this.revision++;
     this.setData({ keyword: e.detail.value, loading: true, batchText: '', error: '' });
-    this.typing = setTimeout(() => this.load(true), 320);
+    this.scheduleSearch();
   },
   onClearKeyword() { this.setData({ keyword: '' }); return this.onSearch(); },
-  onSearch() { this.scannedKeyword = ''; return this.load(true); },
+  onSearch() { return this.load(true); },
   async onScan() {
-    if (!this.__authOk || !this.__visible || this.scanning || this.data.panel || this.data.saving) return;
+    if (!this.__authOk || !this.__visible || (this.scanning && !this.scanning.canRetry) || this.data.panel || this.data.saving) return;
     this.scannedKeyword = '';
-    const attempt = this.scanning = { refresh: false };
+    const attempt = { refresh: !!this.scanning?.refresh };
+    this.scanning = attempt;
+    this.scheduleSearch();
     try {
       const keyword = unitCode(await scan());
-      if (keyword && this.__authOk) this.scannedKeyword = keyword;
+      if (keyword && this.__authOk && this.scanning === attempt) this.scannedKeyword = keyword;
     } catch (e) {
-      if (this.__authOk && !/cancel/i.test(e.errMsg || '')) this.$toast('扫码失败，可输入设备编号或串码');
-    } finally {
-      this.scanning = null;
+      if (this.__authOk && this.scanning === attempt && !/cancel/i.test(e.errMsg || '')) this.$toast('扫码失败，可输入设备编号或串码');
     }
-    if (this.__authOk && this.__visible && !this.__needsVerification && (this.scannedKeyword || attempt.refresh))
+    if (this.scanning !== attempt) return;
+    clearTimeout(this.typing);
+    this.scanning = null;
+    if (this.scannedKeyword || this.pendingSearch || attempt.refresh)
       return this.resumeListing(attempt.refresh);
   },
   onFilterTap(e) {
@@ -220,6 +251,7 @@ createPage({
     this.reviewUndo = [];
     this.setData({ panel: '', ...reviewSearch([]), reviewSize: 0,
       reviewNote: this.data.reviewSize > this.data.selectedCount ? '' : this.data.reviewNote });
+    if (this.pendingSearch || this.scannedKeyword || this.scanning?.refresh) return this.resumeListing();
   },
   onChooseModel() { this.$go(ROUTES.TEMPLATES, { select: '1', from: 'inventory' }); },
   onClearModel() { this.setData({ 'draft.model': null }); },
@@ -238,7 +270,6 @@ createPage({
   },
   onResetDraft() { this.setData({ draft: { ...emptyFilter } }); },
   onClearFilters() {
-    this.scannedKeyword = '';
     this.setData({ keyword: '', activeFilter: this.data.picking && this.data.pickMode !== 'label' ? 'in_stock' : '' });
     return this.applyFilter({ ...emptyFilter }, '');
   },

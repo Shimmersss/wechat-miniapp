@@ -173,6 +173,150 @@ test('离线扫码后改为手动输入，重连核验身份后只查最新条�
   assert.equal(d.page.data.keyword, '新条件');
 });
 
+// 只推进输入延时和原生扫码等待，不依赖主机调度速度。显示、隐藏和重连均走 createPage。
+async function searchSession(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const queries = [], cameras = [];
+  const d = await open(t, routes.INVENTORY, (method, url, body, query) => {
+    assert.equal(method, 'GET');
+    assert.equal(url, '/api/v1/units');
+    queries.push(query.get('keyword') || '');
+    return { list: [item(1)], total: 1 };
+  });
+  queries.length = 0;
+  d.wx.scanCode = options => cameras.push(options);
+  async function advance(ms = 2000) {
+    t.mock.timers.tick(ms);
+    await d.idle();
+  }
+  return { d, p: d.page, cameras, queries, advance };
+}
+
+test('库存待查输入隐藏后暂停，恢复时仅查询一次，权限变化后不借用新身份查询旧词', async t => {
+  const { d, p, queries, advance } = await searchSession(t);
+  p.onKeyword(tap({}, '临时输入'));
+  p.onHide();
+  await advance();
+  assert.deepEqual(queries, []);
+  await p.onShow();
+  await advance();
+  assert.deepEqual(queries, ['临时输入']);
+  p.onKeyword(tap({}, '原身份条件'));
+  p.onHide();
+  d.load('utils/auth').saveSession({ token: 'other', user: { ...operator, id: id(3010) } });
+  await advance();
+  await p.onShow();
+  await p.load(true);
+  await advance();
+  assert.ok(p.data.accessBlocked);
+  assert.deepEqual(queries, ['临时输入']);
+});
+
+test('隐藏与断线交叠的待查输入只在身份复核成功后发送一次', async t => {
+  const { d, p, queries, advance } = await searchSession(t);
+  let notify;
+  d.wx.onNetworkStatusChange = listener => { notify = listener; };
+  d.wx.getNetworkType = options => options.success({ networkType: 'wifi' });
+  await d.load('utils/network').start();
+  d.requests.length = 0;
+  p.onKeyword(tap({}, '需要复核'));
+  p.onHide();
+  notify({ isConnected: false });
+  await p.onShow();
+  await advance();
+  assert.deepEqual(queries, []);
+  notify({ isConnected: true });
+  await d.idle();
+  await advance();
+  assert.deepEqual(d.requests.map(r => r.url), ['/api/v1/auth/me', '/api/v1/units']);
+  assert.deepEqual(queries, ['需要复核']);
+});
+
+test('输入后立即扫码只发最新条件，扫码取消会补查原输入', async t => {
+  const { p, cameras, queries, advance } = await searchSession(t);
+  for (const mode of ['scan', 'cancelBeforeShow', 'cancelAfterShow']) {
+    queries.length = 0;
+    p.onKeyword(tap({}, '原输入'));
+    const capture = p.onScan();
+    p.onHide();
+    await advance();
+    assert.deepEqual(queries, []);
+    if (mode !== 'cancelBeforeShow') await p.onShow();
+    if (mode === 'scan') cameras.at(-1).success({ result: encodeDeviceLabel(id(3)) });
+    else cameras.at(-1).fail({ errMsg: 'scanCode:fail cancel' });
+    await capture;
+    if (mode === 'cancelBeforeShow') await p.onShow();
+    await advance();
+    assert.deepEqual(queries, [mode === 'scan' ? id(3) : '原输入']);
+    assert.equal(p.data.loading, false);
+  }
+});
+
+test('返回页面后新输入、手动刷新、筛选与清空都使先前相机回调失效', async t => {
+  const { p, cameras, queries, advance } = await searchSession(t);
+  for (const change of [
+    () => p.onKeyword(tap({}, '手输')),
+    () => p.onPullDownRefresh(),
+    () => p.onFilterTap(tap({ value: 'in_stock' })),
+    () => p.onSort(tap({}, 1)),
+    () => p.onClearFilters()
+  ]) {
+    queries.length = 0;
+    const capture = p.onScan();
+    p.onHide();
+    await p.onShow();
+    await change();
+    const keyword = p.data.keyword;
+    cameras.at(-1).success({ result: encodeDeviceLabel(id(9)) });
+    await capture;
+    await advance();
+    assert.equal(p.data.keyword, keyword);
+    assert.deepEqual(queries, [keyword]);
+  }
+});
+
+test('相机未回调时恢复待查输入并允许再扫，旧回调不能取消第二次扫码', async t => {
+  const { p, cameras, queries, advance } = await searchSession(t);
+  p.onKeyword(tap({}, '原输入'));
+  const lost = p.onScan();
+  await p.onScan();
+  assert.equal(cameras.length, 1);
+  p.onHide();
+  await p.onShow();
+  await advance();
+  assert.deepEqual(queries, ['原输入']);
+  assert.equal(p.data.loading, false);
+  const retry = p.onScan();
+  assert.equal(cameras.length, 2);
+  cameras[0].success({ result: encodeDeviceLabel(id(10)) });
+  await lost;
+  cameras[1].success({ result: encodeDeviceLabel(id(11)) });
+  await retry;
+  await advance();
+  assert.deepEqual(queries, ['原输入', id(11)]);
+});
+
+test('扫码没有触发页面隐藏时先恢复待查输入，迟到的有效结果仍能生效', async t => {
+  const { p, cameras, queries, advance } = await searchSession(t);
+  p.onKeyword(tap({}, '手输'));
+  const capture = p.onScan();
+  await advance(400);
+  assert.deepEqual(queries, []);
+  await advance();
+  assert.deepEqual(queries, ['手输']);
+  cameras[0].success({ result: encodeDeviceLabel(id(12)) });
+  await capture;
+  await advance();
+  assert.deepEqual(queries, ['手输', id(12)]);
+  p.onKeyword(tap({}, '继续搜索'));
+  p.onOpenFilter();
+  await advance();
+  assert.deepEqual(queries, ['手输', id(12)]);
+  await p.onClosePanel();
+  await advance();
+  assert.deepEqual(queries, ['手输', id(12), '继续搜索']);
+});
+
 function quote(items) {
   const lines = items.map(row => ({ ...row, price: Number(row.price || 1000), basePrice: 1000, changed: !!row.price }));
   return { items: lines, total: lines.reduce((sum, row) => sum + row.price, 0),
