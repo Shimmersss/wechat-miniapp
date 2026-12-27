@@ -3,6 +3,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { createPool } = require("../src/db");
 const { migrations } = require("../src/schema");
+const { prepareHistory } = require("./prepare-history");
 const { createBackup } = require("../src/backup");
 const { rehearse } = require("../src/backup/upgrade");
 
@@ -26,16 +27,7 @@ module.exports = async function upgradeDrill(t, { env, sql, grants, address, sou
     const owner = createPool(address("erp_migration", "old_test"));
     const client = await owner.connect();
     try {
-      await client.query(`CREATE SCHEMA vps_meta;
-        CREATE TABLE vps_meta.schema_migrations(
-          version text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now()
-        )`);
-      for (const row of previous) {
-        await client.query("BEGIN");
-        await client.query(row.sql);
-        await client.query("INSERT INTO vps_meta.schema_migrations(version,sha256) VALUES($1,$2)", [row.version,row.sha256]);
-        await client.query("COMMIT");
-      }
+      await prepareHistory(client, previous);
       const roles = (await source.query("SELECT role_key,label,permissions,visible_fields FROM public.roles")).rows;
       await client.query(`INSERT INTO public.roles(role_key,label,permissions,visible_fields)
         SELECT role_key,label,permissions,visible_fields

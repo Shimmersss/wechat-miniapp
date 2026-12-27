@@ -182,9 +182,13 @@ npm --prefix vps run doctor -- --strict
 
 ```sh
 npm --prefix vps run test:local
+# 比对营业报表、顾客筛选、库存和销售的查询结果与耗时
+npm --prefix vps run test:performance
 # 需要一并验证微信编译包时，按下节安装 miniprogram-ci 后改用这一条
 npm --prefix vps run test:local -- --packed
 ```
+
+`test:performance` 在新的本机临时实例应用截至 `20261227151000` 的历史迁移。各脚本在独立事务中补样、执行性能迁移、比较完整结果并回滚，预热后每项计时 21 次，输出毫秒。结果不同会失败，速度无固定阈值。此命令不读取本机 `.env` 或已部署数据库，日常角色、权限与最新版本仍由 `test:local` 验证。
 
 `--packed` 先测源码，再编译两种客户端，用 VPS 编译包和另一个新空库验证页面、权限与接口。支持通过 `TMPDIR` 指定可写的本机临时目录。指定 `TEST_MP4` 可附加真实视频分段校验，文件应大于 5 MiB、小于 25 MiB。加密归档与旧库升级的独立自检见[备份演练](BACKUP.md)。
 

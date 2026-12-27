@@ -194,4 +194,5 @@ miniprogram/
 ## 完成标准
 
 - 两种后端都要核对路由覆盖：`node scripts/audit-cloud-coverage.js`（云函数版）和 `node scripts/audit-cloud-coverage.js --backend vps`；VPS 版用 `npm --prefix vps run test:local` 创建临时 PostgreSQL 核对接口与角色权限。自备库时用独立空白 `_test` 库运行 `npm --prefix vps test`，不要复用演练副本。验收记录追加到 `docs/WORKLOG.md`。
+- 查询性能专项入口为 `npm --prefix vps run test:performance`，在临时 PostgreSQL 内比对报表、商城筛选、库存卡片与销售总表，说明见 `vps/README.md`。
 - 用 `node scripts/check-miniprogram.js` 核对页面、组件、主题变量、主包源码体积与微信开发者工具编译诊断。工具非默认安装位置时设置 `WECHAT_WCC_DIR` 指向含 wcc / wcsc 的目录。微信开发者工具编译无报错、无 WXML 警告。涉及依赖、分包或上传配置时，用 `node scripts/check-miniprogram-package.js` 验证编译后的中性副本。安装和编译后联调见 `vps/README.md`。

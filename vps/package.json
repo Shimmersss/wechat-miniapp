@@ -20,6 +20,7 @@
     "test:recovery": "npm run build && node --test test/recovery.js",
     "test": "node --test test/*.test.js",
     "test:local": "node test/local.js",
+    "test:performance": "node test/performance.js",
     "import:tac": "node --env-file-if-exists=.env.migration src/import-tac.js"
   },
   "dependencies": {
