@@ -38,6 +38,12 @@ createPage({
     const { user } = this.data;
     this.tools = tools.forUser(user);
     this.storageKey = `${config.storageKeys.workbenchTools}:${user.id}`;
+    // 核对回执可能晚于返回工作台。只在当前账号的可见页面重读，隐藏后由 onShow 补读。
+    this.offPending = ['inbound:pending', 'sales:pending', 'work:pending'].map(name =>
+      events.on(name, id => {
+        if (this.__visible && this.__authOk && !this.data.sessionState && id === this.data.user.id)
+          this.readLocalTodos();
+      }));
     this.setData({
       canLookup:this.tools.some(t=>t.key==='lookup'),
       roleLabel: ROLE_LABELS[user.role],
@@ -52,7 +58,8 @@ createPage({
 
   onShow() {
     this.openingLookup = false;
-    this.setData({ dark:theme.get() === 'dark' });
+    const dark = theme.get() === 'dark';
+    if (dark !== this.data.dark) this.setData({ dark });
     return this.load(this.day !== today());
   },
   onHide() { clearTimeout(this.refreshTimer); },
@@ -93,7 +100,12 @@ createPage({
     else this.onReport();
   },
   onStore() { this.$go(ROUTES.SHOP); },
-  onVerify(e) { tools.verify(this,e); },
+  onVerify(e) {
+    const before = this.data.urgent;
+    tools.verify(this,e);
+    // 点击前的复核发现记录已变化时，同步校正工具角标和底栏总数。
+    if (before !== this.data.urgent) this.readLocalTodos();
+  },
   onGuide() {
     this.setData({ moreOpen:false });
     this.$go(ROUTES.STAFF_GUIDE);
@@ -105,19 +117,36 @@ createPage({
     this.load(true).finally(() => wx.stopPullDownRefresh());
   },
 
-  onUnload() { this.requestId = null; clearTimeout(this.refreshTimer); },
-  updateTodos(stats) {
+  onUnload() {
+    this.requestId = null;
+    clearTimeout(this.refreshTimer);
+    this.offPending.forEach(off => off());
+  },
+  readLocalTodos() {
+    // 手存入库草稿没有事件。即使经营快照命中缓存，返回时也要逐项核对一次。
+    const local = todoState.withDrafts([], this.data.user);
+    if (JSON.stringify(local) === JSON.stringify(this.localTodos)) return;
+    this.localTodos = local;
+    this.updateTodos();
+  },
+  updateTodos(patch = {}) {
+    const { stats = this.data.stats } = patch;
     const remote = todoState.fromCounts(stats?.counts);
-    const todos = tools.pendingTodos(todoState.withDrafts(remote, this.data.user));
-    events.emit('dashboard:todos', { userId: this.data.user.id, todos: remote });
-    const length = money(stats?.sales?.amount, 2).length;
+    const todos = tools.pendingTodos(this.localTodos.concat(remote));
     const regular = todos.filter(t => !t.urgent);
-    this.setData({
-      stats, agenda: todoState.agenda(stats?.counts).filter(item=>!this.data.focus?.cells.some(c=>c.key===item.key)),
-      todos: regular, shownTodos: this.data.expanded ? regular : regular.slice(0,5),
-      urgent: todos.filter(t => t.urgent), todoKinds: regular.length,
-      taskCount: todoState.total(todos), badges: tools.toolBadges(todos), amountSize: length > 14 ? 'fine' : length > 10 ? 'compact' : ''
-    });
+    if (patch.stats !== undefined) {
+      const length = money(stats?.sales?.amount, 2).length;
+      patch.amountSize = length > 14 ? 'fine' : length > 10 ? 'compact' : '';
+      patch.agenda = todoState.agenda(stats?.counts).filter(item=>!this.data.focus?.cells.some(c=>c.key===item.key));
+      events.emit('dashboard:todos', { userId: this.data.user.id, todos: remote });
+    }
+    if (JSON.stringify(regular) !== JSON.stringify(this.data.todos)) {
+      patch.todos = regular;
+      patch.shownTodos = this.data.expanded ? regular : regular.slice(0,5);
+      patch.todoKinds = regular.length;
+    }
+    this.setData({ ...patch, urgent: todos.filter(t => t.urgent),
+      taskCount: todoState.total(todos), badges: tools.toolBadges(todos) });
   },
   onExpand() {
     const expanded = !this.data.expanded;
@@ -131,26 +160,40 @@ createPage({
     const day = today();
     const changed = this.day !== day;
     this.day = day;
-    const local = new Date(day + 'T12:00:00');
-    if (!background || changed) {
-      this.setData({ loading:true, error:'', dateText:tools.dateText(local) });
-      this.updateTodos(changed ? null : this.data.stats);
+    const current = () => id === this.requestId && this.__authOk && actor.id === this.data.user?.id;
+    let indicator;
+    if (changed) {
+      this.localTodos = todoState.withDrafts([], actor);
+      this.snapshot = null;
+      this.updateTodos({ stats:null, loading:true, error:'', dateText:tools.dateText(new Date(day + 'T12:00:00')) });
+    } else {
+      this.readLocalTodos();
+      if (!background) {
+        if (refresh || !this.data.stats) this.setData({ loading:true, error:'' });
+        // 命中缓存时没有等待，不让“正在更新”闪现。
+        else indicator = setTimeout(() => {
+          if (current() && this.__visible) this.setData({ loading:true });
+        }, 100);
+      }
     }
     try {
       const stats = await api.dashboard.overview({ refresh: refresh === true });
-      if (id === this.requestId && actor.id === this.data.user?.id) {
+      // 只认请求层返回的同一份快照，时效、切人、断网和业务失效仍由请求层判断。
+      if (current() && this.snapshot !== stats) {
         this.day = stats.day;
-        this.updateTodos(stats);
-        this.setData({ error:'', dateText:tools.dateText(new Date(stats.day + 'T12:00:00')), updatedAt:storeTime(stats.asOf,'HH:mm') });
+        this.snapshot = stats;
+        this.updateTodos({ stats, loading:false, error:'',
+          dateText:tools.dateText(new Date(stats.day + 'T12:00:00')), updatedAt:storeTime(stats.asOf,'HH:mm') });
       }
     } catch (e) {
-      if (id === this.requestId && actor.id === this.data.user?.id) {
-        this.setData({ error: e.message || '经营数据加载失败' });
-        this.updateTodos(null);
+      if (current()) {
+        this.snapshot = null;
+        this.updateTodos({ stats:null, loading:false, error:e.message || '经营数据加载失败' });
       }
     } finally {
-      if (id === this.requestId && this.__authOk) {
-        this.setData({ loading: false });
+      clearTimeout(indicator);
+      if (current()) {
+        if (this.data.loading) this.setData({ loading: false });
         this.schedule();
       }
     }
