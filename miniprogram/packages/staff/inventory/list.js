@@ -11,7 +11,7 @@ const theme = require('../../../utils/theme');
 const events = require('../../../utils/events');
 const { BATCH_LIMIT } = require('./label-pdf');
 const { PIN_LIMIT } = require('../shop-sort/config');
-const { selectionState, selectionItem, batchAction, toggleBatch } = require('./selection');
+const { unitTail, selectionState, selectionItem, reviewSearch, batchAction, toggleBatch } = require('./selection');
 
 const filters = [
   { value: '', label: '全部' }, { value: 'in_stock', label: '在库' },
@@ -64,7 +64,7 @@ createPage({
     panel: '', draft: emptyFilter, tags: [], dark: false,
     canInbound: false, canStocktake: false, canSell: false, canShare: false, canLabel: false,
     picking: false, pickMode: '', pickFor: '', pick: {}, saving: false, reviewNote: '', excluded: {}, batchText: '',
-    ...selectionState([])
+    ...selectionState([]), ...reviewSearch([]), reviewSize: 0
   },
 
   onLoad(query) {
@@ -106,7 +106,10 @@ createPage({
     if (this.offModel) this.offModel();
   },
   onReconnect() { if (!this.data.panel && !this.data.saving) return this.load(true, true); },
-  onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
+  onPullDownRefresh() {
+    if (this.data.panel || this.data.saving) return wx.stopPullDownRefresh();
+    return this.load(true).finally(() => wx.stopPullDownRefresh());
+  },
   onReachBottom() { if (!this.data.panel && this.data.hasMore && !this.data.loading && !this.data.error) this.load(false); },
 
   async load(reset, keepPosition = false) {
@@ -127,7 +130,8 @@ createPage({
       if (this.destroyed || revision !== this.revision) return;
       const before = reset ? [] : this.data.list;
       const seen = new Set(before.map(u => u.id));
-      const added = res.list.filter(u => !seen.has(u.id));
+      const added = res.list.filter(u => !seen.has(u.id)).map(u =>
+        u.imeiMasked || u.serialMasked ? u : { ...u, tail: unitTail(u.id) });
       const list = before.concat(added);
       const summary = res.summary || null;
       const wide = summary && (summary.retailTotal >= 1000000 || summary.costTotal >= 1000000);
@@ -191,7 +195,11 @@ createPage({
     return this.applyFilter({ ...filter, sharing: filter.sharing === 'agent_off' ? '' : 'agent_off' });
   },
   onOpenFilter() { this.setData({ panel: 'filter', draft: { ...this.data.filter } }); },
-  onClosePanel() { this.setData({ panel: '' }); },
+  onClosePanel() {
+    this.reviewUndo = [];
+    this.setData({ panel: '', ...reviewSearch([]), reviewSize: 0,
+      reviewNote: this.data.reviewSize > this.data.selectedCount ? '' : this.data.reviewNote });
+  },
   onChooseModel() { this.$go(ROUTES.TEMPLATES, { select: '1', from: 'inventory' }); },
   onClearModel() { this.setData({ 'draft.model': null }); },
   onToggleNoSerial() { this.setData({ 'draft.noSerial': !this.data.draft.noSerial }); },
@@ -246,14 +254,15 @@ createPage({
   onStartLabel() { if (this.data.canLabel) return this.startPicking('label'); },
   finishPicking() {
     this.waitingBatch = '';
+    this.reviewUndo = [];
     const filter = { ...this.data.filter };
     if (this.data.pickMode === 'agent') filter.sharing = this.preAgentSharing || '';
     this.setData({ picking: false, reviewNote: '', panel: '', pickMode: '', pickFor: '', excluded: {},
       filter, tags: filterTags(filter, this.data.lotId),
-      activeFilter: this.previousFilter || '', ...selectionState([]) });
+      activeFilter: this.previousFilter || '', ...selectionState([]), ...reviewSearch([]), reviewSize: 0 });
   },
   onCancelPick() {
-    if (this.data.saving || this.data.receiptBusy) return;
+    if (this.data.panel || this.data.saving || this.data.receiptBusy) return;
     if (this.data.pickFor) return this.$back();
     this.finishPicking();
     return this.load(true);
@@ -262,16 +271,17 @@ createPage({
     const { picking, pickMode, excluded, pick } = this.data;
     return picking ? batchAction(list, pickMode, excluded, selection, pick.limit) : null;
   },
-  updateSelection(rows) {
+  updateSelection(rows, review) {
     if (this.data.pickMode === 'agent' && (this.data.receipt || this.data.receiptError))
       return this.$toast('请先核对上次库存操作');
     const state = selectionState(rows);
-    this.setData({ ...state, reviewNote: '', batchText: this.batch(this.data.list, state)?.text || '', panel: rows.length ? this.data.panel : '' });
+    this.setData({ ...state, ...review, reviewNote: review ? this.data.reviewNote : '',
+      batchText: this.batch(this.data.list, state)?.text || '', panel: rows.length || review ? this.data.panel : '' });
   },
   onItemTap(e) {
-    const { index } = e.currentTarget.dataset;
+    const { index, id } = e.currentTarget.dataset;
     const item = this.data.list[index];
-    if (!item || this.data.saving) return;
+    if (!item || (id && item.id !== id) || this.data.saving || this.data.panel) return;
     if (!this.data.picking) return this.$go(ROUTES.INVENTORY_DETAIL, { id: item.id });
     const { selectedRows, selected, pick, excluded } = this.data;
     if (excluded[item.id]) return this.$toast('已经选入，返回后可移除');
@@ -281,18 +291,51 @@ createPage({
     this.updateSelection(selectedRows.concat(selectionItem(item)));
   },
   onSelectAll() {
-    if (this.data.saving || !this.data.batchText) return;
+    if (this.data.panel || this.data.saving || !this.data.batchText) return;
     this.updateSelection(toggleBatch(this.data.selectedRows, this.batch()));
   },
-  onReview() { if (this.data.selectedCount && !this.data.saving) this.setData({ panel: 'review' }); },
-  onRemoveSelected(e) { this.updateSelection(this.data.selectedRows.filter(item => item.id !== e.currentTarget.dataset.id)); },
-  onClearSelected() { this.updateSelection([]); },
+  onReview() {
+    if (this.data.selectedCount && !this.data.saving && !this.data.panel) this.showReview(this.data.reviewNote);
+  },
+  showReview(reviewNote) {
+    this.reviewUndo = [];
+    const reviewSize = this.data.selectedCount;
+    this.setData({ panel: reviewSize ? 'review' : '', reviewSize, reviewNote, ...reviewSearch([]) });
+  },
+  onReviewInput(e) {
+    if (this.data.panel === 'review') this.setData(reviewSearch(this.data.selectedRows, e.detail.value));
+  },
+  onResetReview() { this.setData(reviewSearch([])); },
+  onRemoveSelected(e) { this.editReview('remove', e.currentTarget.dataset.id); },
+  onClearSelected() { this.editReview('clear'); },
+  onUndoSelected() { this.editReview('undo'); },
+  editReview(action, id) {
+    const { panel, selectedRows, reviewMatches, pickMode, receipt, receiptError, saving, receiptBusy } = this.data;
+    if (!this.__authOk || panel !== 'review' || saving || receiptBusy || (pickMode === 'agent' && (receipt || receiptError))) return;
+    // 只在本次抽屉内保留移除的脱敏行。按原位置逐步撤销，打印、置顶和回传顺序保持一致。
+    const rows = selectedRows.slice();
+    if (action === 'undo') {
+      const last = this.reviewUndo.pop();
+      if (!last) return;
+      rows.splice(last.index, 0, ...last.items);
+    } else if (action === 'clear') {
+      if (!rows.length || reviewMatches) return;
+      this.reviewUndo.push({ index: 0, items: rows.splice(0) });
+    } else {
+      const index = rows.findIndex(item => item.id === id);
+      if (index < 0 || (reviewMatches && !reviewMatches[id])) return;
+      this.reviewUndo.push({ index, items: rows.splice(index, 1) });
+    }
+    const review = reviewSearch(rows, this.data.reviewQuery);
+    if (action === 'remove' && review.reviewMatches && !review.reviewFound) review.removedTail = unitTail(id);
+    this.updateSelection(rows, review);
+  },
   async reconcileSharing(ids, error) {
     let states;
     try {
       ({ states } = await api.inventory.checkShareAgent(ids));
     } catch (_) {
-      if (this.__authOk) this.setData({ reviewNote: '未能核对当前状态，已保留选择。请重新核对后再操作。', panel: 'review' });
+      if (this.__authOk) this.showReview('未能核对当前状态，已保留选择。请重新核对后再操作。');
       return;
     }
     if (!this.__authOk || this.data.pickMode !== 'agent') return;
@@ -301,13 +344,10 @@ createPage({
     const missing = ids.length - kept.length;
     const changed = kept.filter(item => item.flagChanged).length;
     this.updateSelection(kept);
-    this.setData({
-      panel: kept.length ? 'review' : '',
-      reviewNote: ([404,409].includes(Number(error.code)) ? '未写入本次修改。' : '未收到回执，已重新核对。')
-        + (missing ? '已移除 ' + missing + ' 台不可选设备。' : '')
-        + (changed ? changed + ' 台转发状态已变化。' : '')
-        + (kept.length ? '已保留其余选择。' : '')
-    });
+    this.showReview(([404,409].includes(Number(error.code)) ? '未写入本次修改。' : '未收到回执，已重新核对。')
+      + (missing ? '已移除 ' + missing + ' 台不可选设备。' : '')
+      + (changed ? changed + ' 台转发状态已变化。' : '')
+      + (kept.length ? '已保留其余选择。' : ''));
     await this.load(true);
   },
   async receiptResolved(row, result) {
@@ -324,7 +364,7 @@ createPage({
   },
   async onAgentShare(e) {
     const ids = this.data.selectedRows.map(item => item.id);
-    if (!ids.length || this.data.saving || this.data.pickMode !== 'agent' || this.blockedByReceipt()) return;
+    if (!this.__authOk || this.data.panel || !ids.length || this.data.saving || this.data.pickMode !== 'agent' || this.blockedByReceipt()) return;
     const expected = this.data.selectedRows.map(row => row.shareAgent);
     const shareAgent = e.currentTarget.dataset.on === '1';
     const label = shareAgent ? '开启' : '关闭';
@@ -358,7 +398,7 @@ createPage({
   },
   onConfirmPick() {
     const ids = this.data.selectedRows.map(item => item.id);
-    if (!ids.length || this.data.saving) return;
+    if (!this.__authOk || this.data.panel || !ids.length || this.data.saving) return;
     if (this.data.pickFor) {
       events.emit(this.data.pickFor + ':units-selected', ids);
       return this.$back();

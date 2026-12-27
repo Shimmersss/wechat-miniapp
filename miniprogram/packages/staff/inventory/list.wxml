@@ -68,7 +68,7 @@
     <view wx:elif="{{!picking && canSoldLedger}}" class="link ledger" bindtap="onSoldLedger" aria-role="button">已售设备<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
   </view>
 
-  <view class="unit {{picking && selected[item.id] ? 'picked' : ''}} {{excluded[item.id] ? 'excluded' : ''}}" wx:for="{{list}}" wx:key="id" bindtap="onItemTap" data-index="{{index}}" aria-role="button">
+  <view class="unit {{picking && selected[item.id] ? 'picked' : ''}} {{excluded[item.id] ? 'excluded' : ''}}" wx:for="{{list}}" wx:key="id" bindtap="onItemTap" data-index="{{index}}" data-id="{{item.id}}" aria-role="button">
     <view class="unit-main">
       <view class="cover">
         <image wx:if="{{item.thumbUrl}}" class="thumb" src="{{item.thumbUrl}}" lazy-load="{{true}}" mode="aspectFill" binderror="onImageError" data-id="{{item.id}}" data-index="{{index}}" />
@@ -81,7 +81,7 @@
         <view class="unit-head"><view class="unit-name ellipsis flex-1">{{item.name}}</view><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
         <view class="spec ellipsis">{{item.ram ? item.ram + ' + ' : ''}}{{item.storage}}{{item.color ? '  ' + item.color : ''}}{{item.condition === 'new' ? '  全新' : item.grade ? '  ' + item.grade : ''}}{{f.battery(item.battery) ? '  电池 ' + f.battery(item.battery) : ''}}{{item.lotId ? '  同批入库' : ''}}</view>
         <view class="unit-end">
-          <view class="code num ellipsis flex-1">{{f.code(item)}}</view>
+          <view class="code num">{{item.tail ? '无串码 · 编号尾 ' + item.tail : f.code(item)}}</view>
           <view class="retail num"><text>零售</text>¥{{f.maskMoney(item.retail, privacy)}}</view>
         </view>
       </view>
@@ -106,9 +106,9 @@
   <view wx:if="{{picking}}" class="footer-space"></view>
 </view>
 <view wx:if="{{picking}}" class="footer-bar pick-bar">
-  <view class="review" bindtap="onReview" aria-role="button">
+  <view class="review" bindtap="onReview" aria-role="button" aria-disabled="{{!selectedCount || saving}}">
     <view>已选 <text class="num">{{selectedCount}} / {{pick.limit}}</text></view>
-    <view class="hint">{{selectedCount ? '查看已选' : '可跨页选择'}}</view>
+    <view class="hint row-start">{{selectedCount ? '查看已选' : '可跨页选择'}}<image wx:if="{{selectedCount}}" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
   </view>
   <button class="btn btn-primary unit-check" wx:if="{{pickMode === 'agent' && (receipt || receiptError)}}" bindtap="onCheckReceipt" loading="{{receiptBusy}}" disabled="{{saving || receiptBusy}}">核对原提交</button>
   <block wx:elif="{{pickMode === 'agent'}}">
@@ -123,10 +123,16 @@
   <view class="veil" bindtap="onClosePanel" catchtouchmove="noop"></view>
   <view class="sheet">
     <view class="sheet-head row">
-      <view class="pick-title">{{panel === 'filter' ? '筛选库存' : '已选 ' + selectedCount + ' 台'}}</view>
+      <view class="pick-title flex-1">{{panel === 'filter' ? '筛选库存' : '已选 ' + selectedCount + ' 台'}}<text wx:if="{{reviewMatches && selectedCount && !removedTail}}" class="review-found">找到 {{reviewFound}} 台</text></view>
+      <view wx:if="{{reviewSize > selectedCount && selectedCount && !removedTail}}" class="link" bindtap="onUndoSelected" aria-role="button">撤销移除</view>
       <view class="close" bindtap="onClosePanel" aria-role="button" aria-label="关闭"><image src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
     </view>
-    <scroll-view class="sheet-body" scroll-y="{{true}}">
+    <view wx:if="{{panel === 'review' && selectedCount && reviewSize > 1}}" class="review-search row-start">
+      <image class="search-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input class="flex-1" value="{{reviewQuery}}" bindinput="onReviewInput" maxlength="60" confirm-type="search" placeholder="在已选里找型号、颜色或尾号" placeholder-class="placeholder" aria-label="查找已选设备" />
+      <view class="clear" wx:if="{{reviewQuery}}" bindtap="onResetReview" aria-role="button" aria-label="清空已选搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <scroll-view class="sheet-body {{panel === 'review' ? 'review-body' : ''}} {{reviewSize >= 4 && selectedCount ? 'review-long' : ''}}" scroll-y="{{true}}">
       <view wx:if="{{panel === 'filter'}}" class="form">
         <view class="field-name">设备型号</view>
         <view class="model field-control row" bindtap="onChooseModel">
@@ -152,14 +158,31 @@
         <view class="serial row" bindtap="onToggleNoSerial" aria-role="button">只看无串码设备<view class="toggle {{draft.noSerial ? 'on' : ''}}"><view /></view></view>
       </view>
       <view wx:else class="chosen">
-        <view wx:if="{{reviewNote}}" class="check-note">{{reviewNote}}</view>
-        <view class="chosen-item row" wx:for="{{selectedRows}}" wx:key="id">
-          <view class="ordinal num">{{index + 1}}</view>
-          <view class="flex-1"><view class="ellipsis">{{item.name}} {{item.storage}}</view><view class="hint ellipsis">{{f.code(item)}}  {{item.color || ''}}</view>
-            <view wx:if="{{pickMode === 'agent'}}" class="hint {{item.flagChanged ? 'flag-changed' : ''}}">{{item.flagChanged ? '已变更 · ' : ''}}{{item.shareAgent ? '允许转发' : '未开启转发'}}</view>
-          </view>
-          <view class="link remove" bindtap="onRemoveSelected" data-id="{{item.id}}" aria-role="button">移除</view>
+        <view wx:if="{{pickMode === 'agent' && (receipt || receiptError)}}" class="check-note">请先核对上次库存操作，再调整选择。</view>
+        <view wx:elif="{{reviewNote && selectedCount}}" class="check-note">{{reviewNote}}</view>
+        <view wx:if="{{!selectedCount}}" class="review-empty">已清空本次选择</view>
+        <view wx:elif="{{removedTail}}" class="review-empty">
+          <view class="review-mark"><image src="/assets/icons/ui-check-on{{dark ? '-light' : ''}}.svg" /></view>
+          <view class="chosen-name">已移出清单</view>
+          <view class="hint">设备编号尾号 {{removedTail}}，其余 {{selectedCount}} 台已保留</view>
+          <view class="link" bindtap="onUndoSelected" aria-role="button">撤销移除</view>
         </view>
+        <view wx:elif="{{reviewMatches && !reviewFound}}" class="review-empty">
+          <view class="chosen-name">已选清单里没有匹配的设备</view>
+          <view class="hint">试试型号、颜色、串码尾号或设备编号后六位</view>
+        </view>
+        <block wx:for="{{selectedRows}}" wx:key="id">
+          <view wx:if="{{!reviewMatches || reviewMatches[item.id]}}" class="chosen-item row">
+            <view class="ordinal num">{{index + 1}}</view>
+            <view class="flex-1">
+              <view class="chosen-name">{{item.name}}</view>
+              <view wx:if="{{item.ram || item.storage || item.color}}" class="chosen-spec">{{item.ram || ''}}{{item.ram && item.storage ? ' + ' : ''}}{{item.storage || ''}} {{item.color || ''}}</view>
+              <view class="chosen-codes num"><text wx:if="{{item.imeiMasked || item.serialMasked}}">{{f.code(item)}}</text><text>编号尾 {{item.tail}}</text></view>
+              <view wx:if="{{pickMode === 'agent'}}" class="hint {{item.flagChanged ? 'flag-changed' : ''}}">{{item.flagChanged ? '已变更 · ' : ''}}{{item.shareAgent ? '允许转发' : '未开启转发'}}</view>
+            </view>
+            <view wx:if="{{pickMode !== 'agent' || (!receipt && !receiptError)}}" class="link remove" bindtap="onRemoveSelected" data-id="{{item.id}}" aria-role="button" aria-label="移除第 {{index + 1}} 台 {{item.name}} 编号尾 {{item.tail}}">移除</view>
+          </view>
+        </block>
       </view>
     </scroll-view>
     <view wx:if="{{panel === 'filter'}}" class="sheet-actions">
@@ -167,8 +190,10 @@
       <button class="btn btn-primary" bindtap="onApplyFilter">应用筛选</button>
     </view>
     <view wx:else class="sheet-actions">
-      <button class="btn btn-soft" bindtap="onClearSelected">清空</button>
-      <button class="btn btn-primary" bindtap="onClosePanel">核对完成</button>
+      <button wx:if="{{!selectedCount && reviewSize}}" class="btn btn-soft" bindtap="onUndoSelected">撤销清空</button>
+      <button wx:elif="{{reviewMatches}}" class="btn btn-soft" bindtap="onResetReview">显示全部</button>
+      <button wx:elif="{{pickMode !== 'agent' || (!receipt && !receiptError)}}" class="btn btn-soft" bindtap="onClearSelected">清空已选</button>
+      <button class="btn btn-primary" bindtap="onClosePanel">{{selectedCount ? '核对完成' : '继续选机'}}</button>
     </view>
   </view>
 </block>
