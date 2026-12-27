@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
 <view class="container invitation">
   <view wx:if="{{error}}" class="problem row" aria-role="alert">
     <text class="flex-1">{{error}}</text><button class="btn btn-sm btn-line" bindtap="onRetry">重试</button>

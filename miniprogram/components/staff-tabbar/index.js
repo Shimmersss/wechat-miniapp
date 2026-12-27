@@ -9,6 +9,12 @@ const { can, isStaff } = require('../../utils/permission');
 const { PERM } = require('../../constants/roles');
 const { STAFF_TABS: TABS } = require('../../constants/navigation');
 
+function awaitingIdentity() {
+  const stack = getCurrentPages();
+  const page = stack[stack.length - 1];
+  return page?.data?.accessBlocked || page?.__needsVerification;
+}
+
 Component({
   properties: { dashboardCount: { type: Number, value: 0 }, active: { type: String, value: 'dashboard' } },
   data: { tabs: [], todoCount: 0, dark: false },
@@ -23,8 +29,9 @@ Component({
         network.listen(offline => {
           clearTimeout(this.todoTimer);
           this.currentRequest = null;
-          if (!offline) this.scheduleTodos(450);
+          if (!offline && !awaitingIdentity()) this.scheduleTodos(450);
         }),
+        events.on('session:resumed', () => this.scheduleTodos(250)),
         events.on('inbound:pending', id => this.updateBadge(id)),
         events.on('sales:pending', id => this.updateBadge(id)),
         events.on('work:pending', id => this.updateBadge(id)),
@@ -74,7 +81,7 @@ Component({
     async refreshTodos() {
       clearTimeout(this.todoTimer);
       const user = auth.getCachedUser();
-      if (network.offline() || !this.showing || this.detached || this.data.active === 'dashboard' || !can(user, PERM.DASHBOARD_VIEW)) return;
+      if (network.offline() || !this.showing || this.detached || this.data.active === 'dashboard' || !can(user, PERM.DASHBOARD_VIEW) || awaitingIdentity()) return;
       const current = this.currentRequest = {};
       this.updateBadge(user.id);
       try {
@@ -93,7 +100,7 @@ Component({
       if (!tab || key === this.data.active || !can(auth.getCachedUser(), tab.perm)) return;
       const pages = getCurrentPages();
       const page = pages[pages.length - 1];
-      if (!page?.__visible || !page.__authOk) return;
+      if (!page?.__visible || !page.__authOk || page.data?.sessionState) return;
       this.switching = true;
       let navigating = false;
       try {

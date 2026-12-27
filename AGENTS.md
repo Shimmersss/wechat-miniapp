@@ -109,7 +109,7 @@ miniprogram/
 - 联网恢复时只对当前页面调用 `onReconnect()`，受限页面先复核会话。该回调只做读取，不能重放写入、发起付款或自动核销待确认编号。断网时可用 `onDisconnect()` 撤销过期报价，勿在此发送请求。
 - 需要保护未提交表单时用 `this.$warnOnLeave(提示文字)`，保存或清空后用 `this.$warnOnLeave()` 取消。`utils/leave-guard.js` 在上传、切页和权限变更时统一管理原生提醒，页面不要直接开关原生提醒。
 - 工作台和员工“我的”共用 `staff/dashboard/tools.js` 的工具清单和权限条件，图标放同目录 `tools/<key>.svg`。常用工具布局按账号存本机（`storageKeys.workbenchTools`）。快捷查单在 `staff/lookup/`，查询页只传业务编号到原单页。新增工具同步维护 `staff/guide/entries.js` 的岗位操作指南，执行 `node scripts/staff-guide.js --write` 更新 `docs/STAFF-GUIDE.md`。
-- 员工页加 `requireStaff: true` + `permission: PERM.xxx`；代理页加 `requireAgent: true`。受限页面最外层使用 `<theme-shell wx:if="{{!accessBlocked}}">`，身份或权限变更时由页面工厂撤下内容、清理轮询并负责跳转。
+- 员工页加 `requireStaff: true` + `permission: PERM.xxx`；代理页加 `requireAgent: true`。受限页面最外层使用 `<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">`，身份或权限变更时由页面工厂撤下内容、清理轮询并负责跳转。
 - 跳转用 `ROUTES` 常量 + `this.$go(path, query)`；WXML 里可用 `bindtap="onNavigate" data-url="..."`。
 - 员工端一级页（工作台/库存/收银/报表/我的）底部放 `<staff-tabbar active="..." />`，容器加 `has-staff-tabbar`。
 - 正式版页面只展示可用入口和真实业务状态，不放测试角色、测试数据或功能占位提示。

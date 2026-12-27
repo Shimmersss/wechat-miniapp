@@ -25,6 +25,7 @@ createPage({
   },
   onLoad(query = {}) {
     this.identity = 0;
+    this.contactVersion = null;
     this.revision = 0;
     this.actor = this.data.user;
     const unitId = query.unitId || '';
@@ -58,6 +59,7 @@ createPage({
     if (previous?.id === user?.id && previous?.role === user?.role) return;
     const firstPeer = !previous && user?.role === 'peer';
     this.identity++;
+    this.contactVersion = null;
     this.revision++;
     live.stop(this);
     this.setData({
@@ -80,7 +82,7 @@ createPage({
     if (this.locked()) return;
     live.stop(this);
     const revision = ++this.revision;
-    const { unitId, unit: old, sourceShareId } = this.data;
+    const { unitId, sourceShareId } = this.data;
     this.setData({ loading: true, problem: '', ...(background === true ? {} : { error: '' }) });
     try {
       if (unitId && !receipt.validId(unitId)) throw Error('设备编号无效，请返回店铺选择');
@@ -96,7 +98,9 @@ createPage({
       if (options && form.date && (form.date < options.minDate || form.date > options.maxDate)) form.date = '';
       if (options && !options.timeSlots.includes(form.timeSlot)) form.timeSlot = '';
       const agent = unit?.priceType === 'agent';
-      const change = !!old && old.contactVersion !== unit?.contactVersion;
+      // 一页固定一台设备和分享来源。读取失败时撤掉设备卡片，仍保留上次成功版本供恢复后比对。
+      const change = !!this.contactVersion && this.contactVersion !== unit?.contactVersion;
+      this.contactVersion = unit?.contactVersion || null;
       this.setData({
         ...schedule, unit, form, brokenImage: false, tabs: modes(agent), changed: this.data.changed || change,
         priceLabel: priceLabels[unit?.priceType] || '当前价格',
@@ -201,6 +205,7 @@ createPage({
     }
   },
   showResult(record) {
+    this.contactVersion = null;
     this.setData({
       result: fields.outcome(record), pending: null, form: fields.blank(), error: '', loading: false,
       unit: null, alerts: {}, presets: []

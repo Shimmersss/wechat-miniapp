@@ -2,7 +2,7 @@
 <import src="./activity.wxml"/>
 <import src="./action.wxml"/>
 <wxs module="f" src="../../../utils/filters.wxs"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="rp-page padded">
     <template is="repair-receipt" data="{{pending,pendingIssue,saving}}"/>
     <view wx:if="{{loadIssue}}" class="rp-issue" bindtap="load">{{loadIssue}}，点此重试</view>

@@ -1,5 +1,5 @@
 <page-meta page-style="{{entry ? 'overflow:hidden' : ''}}" />
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
 <view class="container handbook">
   <view class="toolbar">
     <view class="find row-start">

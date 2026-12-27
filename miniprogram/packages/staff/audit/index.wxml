@@ -1,4 +1,4 @@
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="journal">
     <view class="log-head">
       <view class="row gap-sm">

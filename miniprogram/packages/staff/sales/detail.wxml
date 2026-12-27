@@ -1,7 +1,7 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <import src="./pending.wxml"/>
 <import src="./refund.wxml"/>
-<theme-shell wx:if="{{!accessBlocked}}" network-text="{{pending?'保留核对记录，请勿重复退款':'余额可能已变化，联网后请核对'}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession" network-text="{{pending?'保留核对记录，请勿重复退款':'余额可能已变化，联网后请核对'}}">
   <view class="container sale-page">
     <view wx:if="{{pendingIssue || error}}" class="sales-error" role="alert">
       <view>{{pendingIssue || error}}</view>

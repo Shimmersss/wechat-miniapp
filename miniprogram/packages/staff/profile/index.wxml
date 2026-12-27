@@ -1,5 +1,5 @@
 <import src="../dashboard/directory.wxml" />
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
 <view class="container has-staff-tabbar account">
   <view class="identity">
     <image src="/assets/account/wave.svg" class="wave" aria-hidden="{{true}}" />

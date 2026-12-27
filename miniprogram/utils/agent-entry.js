@@ -1,4 +1,5 @@
 const auth = require('./auth');
+const network = require('./network');
 const { isAgent } = require('./permission');
 const { ROUTES } = require('./router');
 const { maskMoney } = require('./format');
@@ -21,16 +22,19 @@ function applicationState(record = {}, privacy = false) {
 }
 
 async function openAgentCenter(page, refreshStatus, target = ROUTES.AGENT_CENTER) {
-  if (page.data.checkingAgent) return;
+  const visit = page.__visit;
+  const epoch = network.epoch();
+  const current = () => page.__authOk && page.__visible && page.__visit === visit;
+  if (!current() || page.data.checkingAgent) return;
   page.setData({ checkingAgent: true });
   try {
-    const user = await auth.refreshMe();
-    if (!page.__visible) return;
+    const user = await auth.refreshMe(current);
+    if (!current() || network.changed(epoch)) return;
     if (isAgent(user)) return page.$go(target);
     page.$toast(user?.agentStatus === 'disabled' ? '代理资格已停用，请联系门店' : '代理资格尚未开通');
     await refreshStatus();
   } catch (error) {
-    if (page.__visible) page.$toast(error.message || '无法确认代理身份，请重试');
+    if (current()) page.$toast(error.message || '无法确认代理身份，请重试');
   } finally {
     if (page.__authOk) page.setData({ checkingAgent: false });
   }

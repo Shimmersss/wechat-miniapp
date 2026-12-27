@@ -1,6 +1,6 @@
 <wxs src="../../../utils/filters.wxs" module="f"/>
 <import src="./label-preview.wxml"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="container print-main">
     <view wx:if="{{!allowed}}" class="card">查看设备标签还需要库存查看权限</view>
     <view wx:elif="{{pending || pendingIssue}}" class="card">

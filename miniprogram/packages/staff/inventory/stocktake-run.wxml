@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="container ct-page">
     <include src="./count-pending.wxml"/>
     <block wx:if="{{!pending && !pendingIssue}}">

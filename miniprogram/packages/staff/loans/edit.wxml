@@ -2,7 +2,7 @@
 <import src="./loan-device.wxml"/>
 <import src="./loan-photos.wxml"/>
 <wxs module="f" src="../../../utils/filters.wxs"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="ln-page ln-create">
     <template is="loan-receipt" data="{{pending,pendingIssue,saving}}"/>
     <view class="ln-issue" wx:if="{{forbidden}}">出借设备需要查看库存权限，请联系管理员。</view>

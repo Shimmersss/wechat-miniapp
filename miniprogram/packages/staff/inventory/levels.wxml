@@ -1,4 +1,4 @@
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="levels">
     <view class="level-hero">
       <view class="row between">

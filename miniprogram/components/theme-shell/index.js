@@ -21,6 +21,7 @@ Component({
   },
 
   properties: {
+    sessionState: { type:String, value:'' },
     networkText: { type:String, value:'信息可能已变化，联网后请核对' },
     customNetwork: { type:Boolean, value:false }
   },
@@ -28,6 +29,7 @@ Component({
     themeClass:'theme-root', offline:false, dark:false
   },
   methods: {
+    onVerify() { this.triggerEvent('verify'); },
     onCheckNetwork() { return network.retry(); }
   },
 

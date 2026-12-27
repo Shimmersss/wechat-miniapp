@@ -1,6 +1,6 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
 <import src="../sales/pending.wxml"/>
-<theme-shell wx:if="{{!accessBlocked}}" network-text="{{pending?'保留核对记录，请勿重复收款':order?'请联网后查看原单或开具小票':cart.length?'选机还在，联网后核价再收款':'请联网核价，核实到账后再出库'}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession" network-text="{{pending?'保留核对记录，请勿重复收款':order?'请联网后查看原单或开具小票':cart.length?'选机还在，联网后核价再收款':'请联网核价，核实到账后再出库'}}">
   <view class="container till {{stage==='pick'?'has-staff-tabbar':''}}">
     <view class="row till-head">
       <view class="h1">{{order?'收款完成':pending?'核对原单':stage==='pay'?'核对收款':cart.length?'收银单':referral?'到店选机':'新开一单'}}</view>

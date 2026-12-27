@@ -1,4 +1,4 @@
 <wxs src="../../../utils/filters.wxs" module="f" />
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <include src="../../../templates/contact-index.wxml" />
 </theme-shell>

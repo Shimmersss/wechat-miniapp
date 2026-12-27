@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="po-page">
     <view class="po-strip">
       <view class="row">

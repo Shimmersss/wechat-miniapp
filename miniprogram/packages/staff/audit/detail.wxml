@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="journal entry-page">
     <view wx:if="{{error}}" class="j-error" bindtap="load">{{error}}，点此重试</view>
     <view wx:elif="{{loading && !record}}" class="j-foot">正在读取操作明细…</view>

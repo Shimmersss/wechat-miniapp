@@ -1,4 +1,4 @@
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="container ct-page">
     <view class="ct-hero ct-cover {{counts.open>999||counts.outstanding>999?'ct-big':''}}">
       <image src="./count-art.svg" class="ct-art" mode="aspectFit"/>

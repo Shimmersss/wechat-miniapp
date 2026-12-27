@@ -53,17 +53,32 @@ function blockAccess(page, requireStaff, reason) {
   exitWhenActive(page);
 }
 
-// 只有显式声明的只读刷新参与联网恢复。离开页面、再次断网或失权都会取消后续动作。
-async function reconnect(page, protectedPage, refresh) {
-  const epoch = network.epoch();
+// 断网期间隐藏过的受限页面，要等新身份核实后才可以显示或执行原来的 onShow。
+// 栈顶断线时仍可看本次表单。恢复只读，失败保留输入和手动重试入口。
+async function resume(page, refresh) {
+  if (!page.__authOk || !page.__visible || page.__resuming || network.offline()) return;
   const visit = page.__visit;
-  const active = () => page.__authOk && page.__visible && visit === page.__visit && !network.changed(epoch);
-  try {
-    if (protectedPage && !await auth.verifySession(true)) return;
-    if (refresh && active()) await refresh.call(page);
-  } catch (_) {
-    if (active()) page.$toast('未能刷新，请联网后再试');
+  const epoch = network.epoch();
+  const active = () => page.__authOk && page.__visible && page.__visit === visit && !network.changed(epoch);
+  if (page.__needsVerification) {
+    page.__resuming = true;
+    page.setData({ sessionState: 'checking' });
+    let verified;
+    try { verified = await auth.verifySession(true); } catch (_) { /* 在当前页提供重试 */ }
+    if (!active()) return;
+    page.__resuming = false;
+    if (!verified || accessKey(verified) !== page.__access) {
+      page.setData({ sessionState: 'failed' });
+      return;
+    }
+    page.__needsVerification = false;
+    page.setData({ sessionState: '', privacy: getApp().globalData.privacy });
+    events.emit('session:resumed');
   }
+  const read = page.__resumeShow || refresh;
+  page.__resumeShow = null;
+  try { if (read && active()) await read.call(page); }
+  catch (_) { if (active()) page.$toast('未能刷新，请联网后再试'); }
 }
 
 function createPage(options) {
@@ -71,7 +86,7 @@ function createPage(options) {
   const { onLoad, onReady, onShow, onHide, onUnload, onDisconnect, onReconnect } = pageOptions;
   const protectedPage = !!(requireStaff || requireAgent || permission);
 
-  pageOptions.data = { offline: false, user: null, privacy: false, brand: config.brand, ...(pageOptions.data || {}), accessBlocked: protectedPage };
+  pageOptions.data = { offline: false, sessionState: '', user: null, privacy: false, brand: config.brand, ...(pageOptions.data || {}), accessBlocked: protectedPage };
 
   pageOptions.onLoad = function (query) {
     const user = auth.getCachedUser();
@@ -101,9 +116,16 @@ function createPage(options) {
       if (!this.__authOk) return;
       this.setData({ offline });
       if (offline) {
+        if (protectedPage) {
+          this.__needsVerification = true;
+          this.__resuming = false;
+          if (!this.__visible || this.data.sessionState) this.setData({ sessionState: 'offline' });
+        }
         if (onDisconnect) onDisconnect.call(this);
-      } else if (this.__visible) reconnect(this, protectedPage, onReconnect);
+      } else if (this.__visible) resume(this, onReconnect);
+      else if (protectedPage) this.setData({ sessionState: 'checking' });
     });
+    this.__needsVerification = protectedPage && network.offline();
     this.setData({ user, offline: network.offline(), privacy: getApp().globalData.privacy, accessBlocked: false });
     if (onLoad) return onLoad.call(this, query);
   };
@@ -113,6 +135,21 @@ function createPage(options) {
     if (this.__guardRedirect) return exitWhenActive(this, 400);
     if (this.__authOk && onReady) onReady.call(this);
   };
+
+  function showContent() {
+    if (protectedPage) {
+      const check = () => {
+        if (!this.__needsVerification) auth.verifySession().catch(() => null);
+      };
+      clearInterval(this.__sessionTimer);
+      this.__sessionTimer = setInterval(check, 90000);
+      check();
+    }
+    const privacy = getApp().globalData.privacy;
+    if (privacy !== this.data.privacy) this.setData({ privacy });
+    if (trackView) track.pageView(this.route, this.trackExtra ? this.trackExtra() : undefined);
+    if (onShow) return onShow.call(this);
+  }
 
   pageOptions.onShow = function () {
     // 新路由和返回栈的原生导航栏分别绘制，换页时也同步状态栏文字和回弹底色。
@@ -126,20 +163,21 @@ function createPage(options) {
     leave.show(this);
     if (protectedPage) {
       if (this.__access !== accessKey(auth.getCachedUser())) return blockAccess(this, requireStaff);
-      const check = () => auth.verifySession().catch(() => null);
-      clearInterval(this.__sessionTimer);
-      this.__sessionTimer = setInterval(check, 90000);
-      check();
+      if (this.__needsVerification) {
+        this.__resumeShow = showContent;
+        if (network.offline()) return this.setData({ sessionState: 'offline' });
+        return resume(this, onReconnect);
+      }
     }
-    const privacy = getApp().globalData.privacy;
-    if (privacy !== this.data.privacy) this.setData({ privacy });
-    if (trackView) track.pageView(this.route, this.trackExtra ? this.trackExtra() : undefined);
-    if (onShow) return onShow.call(this);
+    return showContent.call(this);
   };
 
   pageOptions.onHide = function () {
     leave.hide(this);
     this.__visible = false;
+    this.__resuming = false;
+    if (this.__authOk && this.__needsVerification)
+      this.setData({ sessionState: network.offline() ? 'offline' : 'checking' });
     stopCheck(this);
     if (this.__initialized && onHide) return onHide.call(this);
   };
@@ -153,10 +191,15 @@ function createPage(options) {
   };
 
   if (protectedPage) {
+    pageOptions.onVerifySession = function () {
+      if (!this.__visible || !this.__authOk || !this.__needsVerification) return;
+      if (network.offline()) return network.retry();
+      return resume(this, onReconnect);
+    };
     for (const key of ['onPullDownRefresh', 'onReachBottom']) {
       const handler = pageOptions[key];
       if (handler) pageOptions[key] = function (...args) {
-        if (this.__authOk) return handler.apply(this, args);
+        if (this.__authOk && !this.__needsVerification) return handler.apply(this, args);
         if (key === 'onPullDownRefresh') wx.stopPullDownRefresh();
       };
     }
@@ -166,7 +209,7 @@ function createPage(options) {
     leave.draft(this, message);
   };
   pageOptions.$go = function (path, query, onFailure) {
-    if (this.__authOk) return router.go(path, query, onFailure);
+    if (this.__authOk && !this.data.sessionState) return router.go(path, query, onFailure);
   };
   pageOptions.$back = function () {
     return router.back();
@@ -177,7 +220,7 @@ function createPage(options) {
   /** WXML 中 bindtap="onNavigate" data-url="/packages/..." 直接跳转 */
   pageOptions.onNavigate = function (e) {
     const { url } = e.currentTarget.dataset;
-    if (url && this.__authOk) router.go(url);
+    if (url && this.__authOk && !this.data.sessionState) router.go(url);
   };
   pageOptions.togglePrivacy = function () {
     const next = !this.data.privacy;

@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="container device">
     <block wx:if="{{!editor}}"><include src="./submission.wxml" /></block>
     <view wx:if="{{error}}" class="slab blank">

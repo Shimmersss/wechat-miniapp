@@ -1,5 +1,5 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="container review-page">
     <view wx:if="{{settings}}" class="account-hero">
       <image class="account-wave" src="/assets/account/wave.svg" mode="aspectFill" />

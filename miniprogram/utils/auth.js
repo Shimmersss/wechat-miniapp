@@ -11,7 +11,7 @@ const network = require('./network');
 const { ROLE_PERMISSIONS } = require('../constants/roles');
 
 const { storageKeys } = config;
-let loginPromise = null;
+let activeLogin;
 let sessionRevision = 0;
 let activeCheck;
 let lastCheck = 0;
@@ -42,32 +42,34 @@ function wxCode() {
   });
 }
 
-function ensureWechatSession() {
+function ensureWechatSession(isCurrent) {
   if (wx.getStorageSync(storageKeys.token))
     return Promise.resolve();
-  return silentLogin();
+  return silentLogin(isCurrent);
 }
 
 /** 静默登录，多处并发调用时只发一次 */
-function silentLogin() {
-  if (loginPromise) return loginPromise;
+function silentLogin(isCurrent) {
+  // 切回页面主动登录时，不等待上次访问尚未返回的登录结果。
+  if (activeLogin && (!activeLogin.isCurrent || activeLogin.isCurrent())) return activeLogin.promise;
   const api = require('../api/index');
   const revision = sessionRevision;
-  const operation = wxCode()
+  const login = activeLogin = { isCurrent };
+  login.promise = wxCode()
     .then((code) => api.auth.wxLogin({ code }))
     .then((session) => {
-      if (revision !== sessionRevision) throw new Error('登录状态已变化，请重试');
+      if (activeLogin !== login || revision !== sessionRevision || (isCurrent && !isCurrent()))
+        throw new Error('登录状态已变化，请重试');
       return saveSession(session);
     })
-    .finally(() => { if (loginPromise === operation) loginPromise = null; });
-  loginPromise = operation;
-  return operation;
+    .finally(() => { if (activeLogin === login) activeLogin = null; });
+  return login.promise;
 }
 
 /** 员工凭已绑定的微信身份登录。 */
 async function staffLogin() {
   const revision = ++sessionRevision;
-  loginPromise = null;
+  activeLogin = null;
   const api = require('../api/index');
   const code = await wxCode();
   const session = await api.auth.staffWechatLogin({ code });
@@ -75,29 +77,31 @@ async function staffLogin() {
   return saveSession(session);
 }
 
-async function refreshMe() {
-  const api = require('../api/index');
-  await ensureWechatSession();
+async function refreshMe(isCurrent) {
+  const epoch = network.epoch();
+  const current = () => !network.changed(epoch) && (!isCurrent || isCurrent());
+  if (network.offline()) throw new Error('请联网后核对登录状态');
+  await ensureWechatSession(current);
+  if (!current()) throw new Error('登录状态已变化，请重试');
   const revision = sessionRevision;
   const token = wx.getStorageSync(storageKeys.token);
-  let user;
   try {
-    user = await api.auth.me();
+    const user = await checkSession(true, isCurrent);
+    if (!user || !current() || revision !== sessionRevision || token !== wx.getStorageSync(storageKeys.token))
+      throw new Error('登录状态已变化，请重试');
+    return user;
   } catch (error) {
-    if (Number(error.code) === 401 && sessionRevision === revision + 1 && !wx.getStorageSync(storageKeys.token))
-      return silentLogin();
+    if (Number(error.code) === 401 && current() && sessionRevision === revision + 1 && !wx.getStorageSync(storageKeys.token))
+      return silentLogin(current);
     throw error;
   }
-  if (revision !== sessionRevision || token !== wx.getStorageSync(storageKeys.token))
-    throw new Error('登录状态已变化，请重试');
-  return saveSession({ user });
 }
 
 function endSession(reason) {
   sessionRevision += 1;
   lastCheck = 0;
   activeCheck = null;
-  loginPromise = null;
+  activeLogin = null;
   wx.removeStorageSync(storageKeys.token);
   wx.removeStorageSync(storageKeys.user);
   const app = getApp();
@@ -114,14 +118,20 @@ function logout() {
 
 /** 仅复核现有会话，绝不在经营端自动切换到顾客身份。 */
 function verifySession(force = false) {
+  return checkSession(force);
+}
+
+function checkSession(force, isCurrent) {
   const token = wx.getStorageSync(storageKeys.token);
   if (!token || network.offline()) return Promise.resolve(null);
   const epoch = network.epoch();
-  if (activeCheck?.token === token && activeCheck.epoch === epoch) return activeCheck.promise;
+  // 代理入口的请求随本次访问结束失效，后续受限页不能等待该入口的旧结果。
+  if (activeCheck?.token === token && activeCheck.epoch === epoch && !activeCheck.isCurrent) return activeCheck.promise;
   if (!force && Date.now() - lastCheck < 60000) return Promise.resolve(getCachedUser());
-  const check = activeCheck = { token, epoch };
+  const check = activeCheck = { token, epoch, isCurrent };
   const revision = sessionRevision;
   check.promise = require('../api/index').auth.me().then(user => {
+    if (activeCheck !== check || (isCurrent && !isCurrent())) return null;
     if (network.changed(epoch) || revision !== sessionRevision || token !== wx.getStorageSync(storageKeys.token)) return null;
     lastCheck = Date.now();
     if (JSON.stringify(user) !== JSON.stringify(getCachedUser())) saveSession({ user });

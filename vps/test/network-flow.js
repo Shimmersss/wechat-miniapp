@@ -45,7 +45,15 @@ module.exports = async function networkFlow(t,{app,call,owner,session,boss,add,f
     p.onSlot(tap({index:0}));
     const draft=structuredClone(p.data.form);
     const before=booking.requests.length;
+    p.onHide();
     await online(false);
+    // 离线回到表单。微信在发往服务器之前即失败，随后恢复时仍应对照最后一次成功的版本。
+    const send=booking.wx.request;
+    booking.wx.request=o=>o.fail({errMsg:'request:fail network is offline'});
+    try { await p.onShow(); await booking.idle(); } finally { booking.wx.request=send; }
+    assert.equal(p.data.unit,null);
+    assert.ok(p.data.problem);
+    assert.deepEqual(p.data.form,draft);
     await p.onSubmit();
     assert.equal(booking.requests.length,before);
     assert.ok(p.data.offline && product.page.data.offline);
@@ -174,6 +182,70 @@ module.exports = async function networkFlow(t,{app,call,owner,session,boss,add,f
     assert.equal(p.data.detail.netAmount,0);
     assert.equal(writes(d,'/refund'),1);
     assert.equal((await owner.query('SELECT count(*)::int n FROM sales_refunds WHERE order_id=$1',[saleId])).rows[0].n,1);
+  });
+
+  await t.test('栈底页在后台经历掉线和调岗，回到前台先等身份，不能并发读取工作台或底栏',async sub=>{
+    const operator=await session({role:'manager'});
+    const d=await open(sub,operator,'DASHBOARD'),p=d.page;
+    const online=await connect(d);
+    p.onHide();
+    const before=d.requests.length;
+    await online(false);
+    assert.equal(p.data.sessionState,'offline');
+    await owner.query("UPDATE staff SET role_key='sales' WHERE user_id=$1",[operator.user.id]);
+    await online(true);
+    assert.equal(d.requests.length,before);
+    let reply;
+    const request=d.wx.request;
+    d.wx.request=o=>request(o.url.endsWith('/auth/me')?{...o,success:r=>{reply=()=>o.success(r);}}:o);
+    const showing=p.onShow();
+    const tab=d.mount('#staff-resuming','components/staff-tabbar/index',{active:'inventory'});
+    await tab.refreshTodos();
+    await d.idle();
+    assert.equal(p.data.sessionState,'checking');
+    assert.deepEqual(d.requests.slice(before).map(r=>r.url),['/api/v1/auth/me']);
+    reply();
+    await showing;
+    await d.idle();
+    assert.equal(p.data.accessBlocked,true);
+    assert.equal(p.data.user,null);
+    assert.deepEqual(d.requests.slice(before).map(r=>r.url),['/api/v1/auth/me']);
+  });
+
+  await t.test('复核失败时只展示重试。重复点按与已离开的旧页面不能多次启动前台读取',async sub=>{
+    const d=await open(sub,boss,'DASHBOARD'),p=d.page;
+    const online=await connect(d);
+    await online(false);
+    assert.equal(p.data.sessionState,'');
+    p.onHide();
+    const before=d.requests.length;
+    await p.onShow();
+    assert.equal(p.data.sessionState,'offline');
+    const request=d.wx.request;
+    d.wx.request=o=>request(o.url.endsWith('/auth/me')?{...o,success:()=>o.fail({errMsg:'request:fail timeout'})}:o);
+    await online(true);
+    assert.equal(p.data.sessionState,'failed');
+    assert.ok(p.__authOk);
+    p.onPullDownRefresh?.();
+    assert.deepEqual(d.requests.slice(before).map(r=>r.url),['/api/v1/auth/me']);
+    const shell=d.mount('#resume','components/theme-shell/index',{sessionState:p.data.sessionState},{verify:'onVerifySession'});
+    let reply;
+    d.wx.request=o=>request(o.url.endsWith('/auth/me')?{...o,success:r=>{reply=()=>o.success(r);}}:o);
+    shell.onVerify();
+    const retry=shell.event;
+    shell.onVerify();
+    await d.idle();
+    assert.equal(p.data.sessionState,'checking');
+    p.onHide();
+    reply();
+    await retry;
+    assert.equal(d.requests.length,before+2);
+    d.wx.request=request;
+    await p.onShow();
+    await d.idle();
+    assert.equal(p.data.sessionState,'');
+    assert.deepEqual(d.requests.slice(before+2).map(r=>r.url),['/api/v1/auth/me','/api/v1/staff/dashboard']);
+    assert.equal(p.data.user.role,'boss');
   });
 
   await t.test('断网后调岗，联网先复核权限，不读取旧工作台。先前的身份核验响应不能覆盖新角色',async sub=>{

@@ -14,3 +14,12 @@
 .offline-label { display: block; font-weight: 700; font-size: 27rpx; }
 .offline-action { flex: none; font-size: 26rpx; font-weight: 650; line-height: 76rpx; padding: 0 10rpx; }
 .offline-action:active { opacity: .68; }
+
+.session { display: flex; align-items: center; flex-direction: column; text-align: center; padding: 15vh var(--gutter) 48rpx; }
+.session-icon { display: flex; align-items: center; justify-content: center; width: 112rpx; height: 112rpx; border-radius: var(--radius-lg); background: var(--c-accent-soft); }
+.session-lock { width: 60rpx; height: 60rpx; }
+.session-title { margin-top: 30rpx; font-size: 36rpx; line-height: 50rpx; font-weight: 700; color: var(--c-ink); }
+.session-info { margin-top: 16rpx; font-size: 27rpx; line-height: 44rpx; color: var(--c-muted); }
+.session-retry-info { display: block; }
+.session-action { margin-top: 40rpx; line-height: 92rpx; padding: 0 54rpx; border-radius: var(--radius-pill); background: var(--c-action); color: var(--c-action-ink); font-size: 29rpx; font-weight: 670; }
+.session-action:active { opacity: .78; }

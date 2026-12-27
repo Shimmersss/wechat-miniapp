@@ -1,4 +1,4 @@
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="container template">
     <view class="error-box" wx:if="{{error}}">{{error}}<button wx:if="{{!detail}}" class="btn btn-soft" bindtap="onRetry">重新读取</button></view>
     <view class="paper loading" wx:if="{{loading}}">正在载入模板</view>

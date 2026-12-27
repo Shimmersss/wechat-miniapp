@@ -8,7 +8,7 @@
   </picker>
 </template>
 
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="pub-main">
     <template is="store-status" data="{{allowed,pending,pendingIssue,loading,error,ready,saving}}"/>
     <block wx:if="{{allowed && !pending && !pendingIssue && ready}}">

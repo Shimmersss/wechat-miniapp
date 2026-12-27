@@ -65,7 +65,9 @@ for (const file of pages) {
   const shells = content.match(/<theme-shell(?=[\s>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/g) || [];
   assert.equal(shells.length, 1, file + " 必须使用一个主题外壳");
   if (file.startsWith("packages/staff/") || (file.startsWith("packages/agent/") && !file.includes("/apply/")))
-    assert.ok(/^<theme-shell\s+wx:if="{{!accessBlocked}}"(?=[\s>])/.test(shells[0]), file + " 受限页面必须在身份变化后撤下内容");
+    assert.ok(/^<theme-shell\s+wx:if="{{!accessBlocked}}"(?=[\s>])/.test(shells[0]) &&
+      shells[0].includes('session-state="{{sessionState}}"') && shells[0].includes('bind:verify="onVerifySession"'),
+      file + " 受限页面必须在身份变化后撤下内容，支持断线后的身份复核");
   assert.ok(/\bcreatePage\s*\(/.test(source(file + ".js")), file + " 未使用页面工厂");
 }
 for (const file of paths("js")) new vm.Script(source(file), { filename: file });

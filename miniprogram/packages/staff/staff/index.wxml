@@ -1,7 +1,7 @@
 <import src="./widgets.wxml"/>
 <import src="./form.wxml"/>
 <import src="./grants.wxml"/>
-<theme-shell wx:if="{{!accessBlocked}}">
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
   <view class="tm-page {{member || reading || editor || review || pending?'inset':''}}">
     <template is="staff-pending" data="{{pending,pendingIssue,saving}}"/>
     <block wx:if="{{!pending && !pendingIssue}}">
