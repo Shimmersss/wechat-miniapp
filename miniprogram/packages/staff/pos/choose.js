@@ -4,7 +4,7 @@ const {readTicket}=require('../sales/ticket-code');
 const {scan}=require('../../../utils/scan');
 const {confirmSensitive}=require('../../../utils/confirm');
 const {ROUTES}=require('../../../utils/router');
-const {line,revalidate,previousTotal,codesFrom,merge}=require('./cart');
+const {line,revalidate,availability,previousTotal,codesFrom,merge}=require('./cart');
 const {shortNo}=require('../../../utils/agent-order');
 const {KIND_LABELS}=require('../../../constants/customer-requests');
 const {slotText}=require('../../../utils/customer-request');
@@ -145,7 +145,7 @@ const choose={
   async receive(rows) {
     const {cart,added,rejected}=merge(this.data.cart,rows);
     this.onClearFilter();
-    this.setData({cart,code:'',panel:'',messageOpen:false,manualError:'',scanReport:rejected.length?{added,rejected}:null,
+    this.setData({cart,onlyBlocked:false,code:'',panel:'',messageOpen:false,manualError:'',scanReport:rejected.length?{added,rejected}:null,
       expandedReport:false});
     this.protectOrder();
     if (this.__visible) this.jumpToTop();
@@ -156,15 +156,42 @@ const choose={
   },
   onReport() {this.setData({expandedReport:!this.data.expandedReport});},
   onDismissReport() {this.setData({scanReport:null});},
+  onOnlyBlocked() {
+    if (!this.idle() || !this.data.blockedCount) return;
+    this.onClearFilter();
+    this.setData({onlyBlocked:!this.data.onlyBlocked});
+    this.jumpToTop();
+  },
   onRemove(e) {
     const {id}=e.currentTarget.dataset;
-    if (!this.idle() || id===this.data.referral?.unitId) return;
+    if (!this.idle() || !id || id===this.data.referral?.unitId) return;
     const cart=this.data.cart.filter(u=>u.id!==id);
+    if (cart.length!==this.data.cart.length) return this.afterRemoval(cart);
+  },
+  async onDropBlocked() {
+    const {cart,onlyBlocked,referral}=this.data;
+    if (!this.idle() || !onlyBlocked || this.data.quoting || this.data.offline) return;
+    const kept=cart.filter(u=>!u.unavailable || u.id===referral?.unitId);
+    const removed=cart.length-kept.length;
+    if (removed<2 || !kept.length) return;
+    const stamp=this.viewSeq,epoch=network.epoch();
+    this.setData({saving:true});
+    try {
+      const {confirmed}=await confirmSensitive({title:'移除 '+removed+' 台不可售设备？',confirmText:'移出本单',
+        content:'按刚才的库存核对结果，只从收银单移除不可售的'+(referral?.unitId?'补选':'')+'设备。保留其余 '+kept.length+' 台，不会办理出库。'});
+      if (!confirmed || !this.current(stamp) || network.changed(epoch) || this.readPending()) return;
+      await this.afterRemoval(kept);
+      this.jumpToTop();
+    } finally {if (this.active()) this.setData({saving:false});}
+  },
+  afterRemoval(cart) {
     if (!cart.length && !this.data.referral) return this.reset();
+    const state=availability(cart,this.data.referral?.unitId,this.data.onlyBlocked);
     this.onClearFilter();
-    this.setData({cart,panel:'',edit:null,warning:'',scanReport:null});
+    this.setData({cart,...state,panel:'',edit:null,scanReport:null,error:'',
+      warning:state.blockedCount?'还有 '+state.blockedCount+' 台不可售，请移除标记设备或回原意向核实。':''});
     this.protectOrder();
-    return this.requote();
+    if (!state.blockedCount) return this.requote();
   },
   onRefresh() { return this.refreshPrices(false); },
   async refreshPrices(atCheckout) {
@@ -189,7 +216,7 @@ const choose={
       const prior=previousTotal(this.interruptedQuote,cart);
       const blocked=cart.some(unit=>unit.unavailable);
       if (blocked) {
-        this.setData({cart,warning,stage:'pick'});
+        this.setData({cart,...availability(cart,this.data.referral?.unitId,cart.length>=6),warning,stage:'pick'});
       } else {
         // 候选与核价两次读取都完成后再替换原单。任一环节中断，原核价和改价仍可用于下一次核对。
         await this.requote(cart);

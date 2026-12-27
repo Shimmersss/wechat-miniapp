@@ -13,6 +13,13 @@ function line(unit,old={}) {
     price:stale?'':old.price||'',stale};
 }
 
+// 不可售的意向主机仍须保留，不能用别的库存代替原意向成交。
+function availability(cart,required,focus=false) {
+  const blocked=cart.filter(u=>u.unavailable);
+  const removable=blocked.filter(u=>u.id!==required);
+  return {blockedCount:blocked.length,removableCount:removable.length,onlyBlocked:focus && blocked.length>0};
+}
+
 function revalidate(original,fresh) {
   const units=new Map(fresh.map(unit=>[unit.id,unit]));
   const cart=original.map(old=>units.has(old.id)?line(units.get(old.id),old):{...old,unavailable:true});
@@ -87,4 +94,4 @@ function applyReview(cart,review) {
   quote.canSwitch=lines.some(u=>u.channel!=='agent' && u.wholesale!=null);
   return {cart:lines,quote,total:quote.total};
 }
-module.exports={line,revalidate,previousTotal,codesFrom,merge,intent,applyReview};
+module.exports={line,revalidate,availability,previousTotal,codesFrom,merge,intent,applyReview};

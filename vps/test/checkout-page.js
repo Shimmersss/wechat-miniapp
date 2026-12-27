@@ -99,6 +99,46 @@ module.exports=async(t,{app,call,owner,session,post,record,add,manager,boss,fixt
     assert.equal(holds.summaries(actor).length,0);
   });
 
+  await t.test('大单保留原序号只看不可售，确认后只移出本单，再按余下设备核价',async test=>{
+    const items=await pick(8);
+    const ids=items.map(x=>x.unitId);
+    const d=await open(test,manager,{query:{unitIds:ids.join(',')}}),p=d.page;
+    const lost=[items[1],items[6],items[7]];
+    p.onToPay();
+    p.onInput(tap({field:'phone'},fixturePhone));
+    p.onBackToPick();
+    await write(await sign({items:lost,payMethod:'微信'}));
+    await p.onRefresh();
+    assert.equal(p.data.blockedCount,3,p.data.error);
+    assert.ok(p.data.onlyBlocked);
+    assert.deepEqual(p.data.cart.filter(u=>u.unavailable).map(u=>u.id),lost.map(x=>x.unitId));
+    assert.equal(p.data.total,null);
+    p.onFilter(tap({},'不应进入搜索'));
+    assert.equal(p.data.matches,null);
+    p.onOnlyBlocked();
+    p.onFilter(tap({},p.data.cart[2].tail));
+    assert.ok(p.data.matches);
+    await p.onDropBlocked();
+    assert.equal(d.modals.length,0);
+    p.onOnlyBlocked();
+    assert.equal(p.data.matches,null);
+    assert.equal(p.data.filter,'');
+    await p.onRemove(tap({id:ids[1]}));
+    assert.equal(p.data.blockedCount,2);
+    assert.ok(p.data.onlyBlocked);
+    assert.equal(p.data.total,null);
+    const cancelled=await confirm(d,()=>p.onDropBlocked(),false);
+    assert.match(cancelled.content,/保留其余 5 台/);
+    assert.equal(p.data.cart.length,7);
+    await confirm(d,()=>p.onDropBlocked());
+    assert.deepEqual(p.data.cart.map(u=>u.id),ids.filter((_,i)=>i!==1&&i<6));
+    assert.equal(p.data.onlyBlocked,false);
+    assert.equal(p.data.blockedCount,0);
+    assert.equal(p.data.phone,fixturePhone);
+    assert.ok(p.data.quote,p.data.error);
+    assert.equal(sales(d).length,0);
+  });
+
   await t.test('库存选机不用在路径携带设备，补选排除已选，付款弹窗切到后台不能成交',async test=>{
     await pick(4);
     const inventory={route:'packages/staff/inventory/list'};

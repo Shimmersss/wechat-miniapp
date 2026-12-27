@@ -9,10 +9,11 @@ const api=require('../../../api/index');
 const {storeTime}=require('../../../utils/format');
 const holds=require('./holds');
 const {choose}=require('./choose');
+const {availability}=require('./cart');
 const {payment}=require('./payment');
 
 const blank=()=>({
-  cart:[],retryCount:0,quote:null,total:null,priorTotal:null,payIndex:0,customer:'',phone:'',remark:'',receipts:[],extras:false,
+  cart:[],...availability([]),retryCount:0,quote:null,total:null,priorTotal:null,payIndex:0,customer:'',phone:'',remark:'',receipts:[],extras:false,
   customerRequestId:'',referral:null,referralFailed:'',messageOpen:false,edit:null,panel:'',stage:'pick',showLines:false,showUpdates:false,
   filter:'',matches:null,found:0,priceOptions:[],code:'',scanReport:null,expandedReport:false,manualError:'',error:'',warning:'',pending:null,pendingIssue:'',
   order:null,reconciled:false,quoting:false,loading:false,scanning:false,uploading:false
@@ -117,7 +118,7 @@ createPage({
     this.setData({panel:'',code:'',manualError:'',edit:null});
   },
   onFilter(e) {
-    if (!this.idle()) return;
+    if (!this.idle() || this.data.onlyBlocked) return;
     const filter=e.detail.value;
     const query=filter.trim().normalize('NFKC').toUpperCase().split(/\s+/);
     if (!query[0]) return this.onClearFilter();
@@ -245,7 +246,7 @@ createPage({
   onRestore(e) {
     if (!this.idle() || this.data.referral || this.data.cart.length || this.readPending()) return;
     const cart=holds.take(this.actor,e.currentTarget.dataset.id);
-    this.reset(cart?{cart}:{error:'这笔挂单已取走，请重新选机'});
+    this.reset(cart?{cart,...availability(cart)}:{error:'这笔挂单已取走，请重新选机'});
     if (cart) return this.onRefresh();
   },
   async onDiscard(e) {

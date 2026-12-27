@@ -5,7 +5,7 @@ const media=require('../../../utils/media');
 const {maskMoney}=require('../../../utils/format');
 const {confirmSensitive}=require('../../../utils/confirm');
 const submissions=require('../../../utils/sales-pending');
-const {applyReview,intent}=require('./cart');
+const {applyReview,intent,availability}=require('./cart');
 
 // 原生弹窗保持短句。多台单在页面内展开核对，弹窗不拼整单明细及顾客数据。
 function receiptSummary(payload,cart,review,referral) {
@@ -100,7 +100,7 @@ const payment={
     try {
       const quote=await api.sales.checkout(intent({...this.data,cart}));
       if (this.active() && revision===this.revision && !network.changed(epoch)) {
-        this.setData(applyReview(cart,quote));
+        this.setData({...applyReview(cart,quote),...availability([])});
         this.interruptedQuote=null;
       }
     } catch (e) {

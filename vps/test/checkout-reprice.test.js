@@ -41,3 +41,10 @@ test('新旧合计相等也逐台标出变价，零元可核对，旧报价和�
   assert.throws(()=>applyReview(cart,{...review,items:review.items.slice().reverse()}),/报价单/);
   assert.equal(line({...b,priceVersion:6},checked.cart[1]).previousPrice,0);
 });
+
+test('已不可售的意向主机需要保留，不能把它算进可移除的补选清单',()=>{
+  const {availability}=require('../../miniprogram/packages/staff/pos/cart');
+  const cart=[{id:'first',unavailable:true},{id:'second',unavailable:true},{id:'held'}];
+  assert.deepEqual(availability(cart,'first',true),{blockedCount:2,removableCount:1,onlyBlocked:true});
+  assert.deepEqual(availability([],'first',true),{blockedCount:0,removableCount:0,onlyBlocked:false});
+});

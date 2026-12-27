@@ -72,15 +72,19 @@
       <view class="text-link" bindtap="onRefresh" aria-role="button">{{loading?'核对中':'更新价格'}}</view>
     </view>
   </view>
-  <view wx:if="{{cart.length>=6}}" class="cart-filter row">
+  <view class="row blocked-review" wx:if="{{blockedCount}}">
+    <view class="text-link" bindtap="onOnlyBlocked" aria-role="button" aria-pressed="{{onlyBlocked}}">{{onlyBlocked?'查看全部 '+cart.length+' 台':'只看不可售 '+blockedCount+' 台'}}</view>
+    <view class="text-link" bindtap="onDropBlocked" aria-role="button" wx:if="{{onlyBlocked && removableCount>1 && removableCount<cart.length && !offline}}">移除 {{removableCount}} 台不可售</view>
+  </view>
+  <view wx:if="{{cart.length>=6 && !onlyBlocked}}" class="cart-filter row">
     <image src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
     <input class="flex-1" value="{{filter}}" bindinput="onFilter" maxlength="60" placeholder="在单内找型号、颜色、编号尾号" confirm-type="search"/>
     <view wx:if="{{matches}}" class="text-link" bindtap="onClearFilter" aria-role="button">清除</view>
   </view>
-  <view wx:if="{{matches}}" class="filter-tip">找到 {{found}} 台，仍按整单 {{cart.length}} 台结算</view>
+  <view wx:if="{{matches}}" class="filter-tip">找到 {{found}} 台，{{blockedCount?'仍需核对不可售设备':'仍按整单 '+cart.length+' 台结算'}}</view>
   <view class="till-card">
     <block wx:for="{{cart}}" wx:key="id">
-    <view wx:if="{{!matches || matches[item.id]}}" class="chosen-unit {{item.unavailable?'unavailable':''}}">
+    <view wx:if="{{onlyBlocked ? item.unavailable : !matches || matches[item.id]}}" class="chosen-unit {{item.unavailable?'unavailable':''}}">
       <view class="row gap-sm">
         <text class="serial num">{{index+1}}</text>
         <view class="flex-1">

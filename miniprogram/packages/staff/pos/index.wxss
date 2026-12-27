@@ -87,3 +87,6 @@
 .cart-filter input { min-width:0; height:78rpx; font-size:27rpx; }
 .filter-tip { font-size:25rpx; margin:6rpx 0 16rpx; color:var(--c-accent); }
 .all-prices { padding:24rpx 28rpx; background:var(--c-well); margin-top:20rpx; border-radius:var(--radius); }
+
+.blocked-review { padding: 0 22rpx; margin-bottom: 16rpx; background: var(--c-accent-soft); border-radius: var(--radius-sm); }
+.blocked-review .text-link { display: flex; align-items: center; min-height: 78rpx; }

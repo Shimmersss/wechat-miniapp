@@ -74,6 +74,7 @@
     </view>
     <button wx:if="{{offline}}" class="btn btn-primary" disabled="{{true}}">等待联网</button>
     <button wx:elif="{{privacy}}" class="btn btn-primary" bindtap="onPrivacy">显示金额</button>
+    <button wx:elif="{{blockedCount && !onlyBlocked && cart.length>=6}}" class="btn btn-primary" bindtap="onOnlyBlocked" disabled="{{loading || saving}}">只看不可售</button>
     <button wx:elif="{{stage==='pick'}}" class="btn btn-primary" bindtap="onToPay" loading="{{quoting || loading}}" disabled="{{saving || loading || quoting || scanning}}">{{quote?'去收款':'重新核对'}}</button>
     <button wx:else class="btn btn-primary" bindtap="onCheckout" loading="{{saving || loading}}" disabled="{{saving || loading || uploading}}">{{quote?'确认到账出库':loading?'核价中':'重新核价'}}</button>
   </view>
