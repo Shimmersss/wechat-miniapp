@@ -240,18 +240,31 @@ module.exports = async function purchaseFlow(t,context) {
     page.onTracking(tap({},provider().trackingNo));
     await page.onPreview();
     assert.equal(page.data.plan.amount,5526.44);
-    const original=wx.request;
-    wx.request=options=>original(options.url.endsWith('/purchase-orders') && options.method==='POST'
-      ? {...options,success:()=>options.fail({errMsg:'request:fail timeout'})}:options);
+    const original=wx.request, checkedKeys=[];
+    let submittedKey;
+    wx.request=options=>{
+      if (options.url.endsWith('/purchase-orders') && options.method==='POST') {
+        submittedKey=options.data.requestKey;
+        return original({...options,success:()=>options.fail({errMsg:'request:fail timeout'})});
+      }
+      if (options.url.endsWith('/purchase-orders/reconcile')) checkedKeys.push(options.data.requestKey);
+      return original(options);
+    };
+    const started=Date.now();
     await Promise.all([page.onSubmit(),page.onSubmit()]);
     assert.equal(page.data.pending.kind,'create');
     const key=[...storage.keys()].find(k=>k.startsWith('purchase_pending_v1:'));
     assert.ok(key);
-    assert.doesNotMatch(JSON.stringify(storage.get(key)),/5526|iphone|供应|星海/i);
+    // 金额的数字片段也可能出现在时间戳里。逐字段核对本机记录和实际发出的编号。
+    const saved=storage.get(key);
+    assert.ok(Number.isSafeInteger(saved.at) && saved.at>=started && saved.at<=Date.now());
+    assert.match(submittedKey,new RegExp(`^po_${saved.at}_[0-9]+_[a-z0-9]*_[a-z0-9]*$`));
+    assert.deepEqual(saved,{kind:'create',requestKey:submittedKey,at:saved.at,poId:''});
     const todos=load('utils/dashboard-todos').withDrafts([],page.data.user);
     assert.ok(todos.some(t=>t.key==='pendingPurchase'));
     await page.onSubmit();
     await page.onCheck();
+    assert.deepEqual(checkedKeys,[submittedKey]);
     assert.equal(page.data.pending,null);
     assert.equal(storage.has(key),false);
     assert.equal(requests.filter(x=>x.url.endsWith('/purchase-orders')&&x.method==='POST').length,1);
