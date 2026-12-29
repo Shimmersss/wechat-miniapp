@@ -1,0 +1,37 @@
+.space { height: 138rpx; }
+.tray, .open, .stack, .clear, .start { display: flex; align-items: center; }
+.tray { position: fixed; z-index: 20; bottom: calc(18rpx + env(safe-area-inset-bottom)); left: var(--gutter); right: var(--gutter); padding: 14rpx 16rpx 14rpx 24rpx; color: var(--hero-ink); background: var(--hero-bg); border-radius: var(--radius-lg); box-shadow: var(--e2); }
+.tray.tab { bottom: calc(128rpx + env(safe-area-inset-bottom)); }
+.tray.product { bottom: calc(140rpx + env(safe-area-inset-bottom)); }
+.open { flex: 1; min-width: 0; gap: 20rpx; height: 82rpx; }
+.thumb { display: block; overflow: hidden; height: 64rpx; width: 64rpx; border-radius: var(--radius-sm); border: 3rpx solid var(--hero-ink); background: var(--c-well); box-sizing: border-box; }
+.thumb + .thumb { margin-left: -19rpx; }
+.count { font-size: 27rpx; font-weight: 650; font-variant-numeric: tabular-nums; }
+.clear { justify-content: center; font-size: 25rpx; color: var(--hero-ink-2); height: 82rpx; width: 108rpx; margin-right: 10rpx; }
+.start { height: 78rpx; justify-content: center; padding: 0 17rpx 0 26rpx; gap: 6rpx; border-radius: var(--radius); background: var(--c-lime); color: var(--c-on-lime); font-size: 28rpx; font-weight: 680; }
+.arrow { width: 30rpx; height: 30rpx; }
+
+@media (min-width: 540px) and (orientation: landscape) {
+  .tray.tab { bottom: calc(70rpx + env(safe-area-inset-bottom)); padding: 6rpx 10rpx 6rpx 18rpx; }
+  .tab .thumb { width: 42rpx; height: 42rpx; }
+  .tab .open, .tab .clear, .tab .start { font-size: 20rpx; height: 48rpx; }
+  .tab .count { font-size: 20rpx; }
+
+}
+
+@media (min-width: 420px) and (orientation: landscape) {
+  /* 详情横屏时和咨询按钮共用一排，给视频播放和缩略图留出完整空间。 */
+  .space.product { height: 0; }
+  .tray.product { width: 272rpx; box-sizing: border-box; bottom: calc(8rpx + env(safe-area-inset-bottom)); right: auto; padding: 4rpx 5rpx 4rpx 14rpx; }
+  .product .stack, .product .arrow { display: none; }
+  .product .clear, .product .open, .product .start { height: 46rpx; font-size: 19rpx; }
+  .product .count { font-size: 18rpx; white-space: nowrap; }
+  .product .clear { width: 56rpx; margin-right: 6rpx; }
+  .product .start { padding: 0 11rpx; }
+}
+
+@media (min-width: 420px) and (min-aspect-ratio: 21/10) {
+  .tray.product { bottom: calc(2vh + env(safe-area-inset-bottom)); padding-top: 1vh; padding-bottom: 1vh; }
+  .product .clear, .product .open, .product .start { height: 12vh; font-size: min(19rpx,5vh); }
+  .product .count { font-size: min(18rpx,5vh); }
+}

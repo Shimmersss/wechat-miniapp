@@ -1,67 +1,130 @@
-<wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container">
-  <view wx:if="{{error}}" class="notice error">{{error}}</view>
-  <view wx:if="{{loading && !detail}}" class="small muted">加载中…</view>
-  <block wx:if="{{detail}}">
-    <view class="card">
-      <view class="row">
-        <view class="row-start gap-sm"><status-pill text="{{f.label(typeMap, detail.type)}}" tone="{{detail.type === 'loan_out' ? 'gold' : 'blue'}}" /><text class="tiny muted">{{detail.no}}</text></view>
-        <status-pill text="{{f.label(statusMap, detail.status)}}" tone="{{f.tone(statusMap, detail.status)}}" />
+<import src="./widgets.wxml"/>
+<import src="./return-form.wxml"/>
+<import src="./loan-photos.wxml"/>
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="ln-page loan-detail">
+    <template is="loan-receipt" data="{{pending,pendingIssue,saving}}"/>
+    <block wx:if="{{phase}}">
+      <view class="row loan-top">
+        <view class="ln-title flex-1 ellipsis">{{detail.counterparty}} · {{detail.direction}}归还</view>
+        <view class="ln-link" bindtap="onCancelReturn">取消录入</view>
       </view>
-      <view class="h1 mt-sm">{{detail.counterparty}}</view>
-      <view class="small muted">{{detail.phone}}</view>
-      <view class="grid-2 mt">
-        <view><view class="tiny muted">应归还</view><view class="h3 {{detail.overdue ? 'price' : ''}}">{{detail.dueAt}}{{detail.overdue ? ' · 已逾期' : ''}}</view></view>
-        <view><view class="tiny muted">设备</view><view class="h3">{{detail.items.length}} 台 · 待归还 {{detail.openCount}}</view></view>
+      <view wx:if="{{stale}}" class="ln-alert">
+        <view>借还单有更新，请核对同事已处理的设备。仍未归还的设备会保留检查内容。</view>
+        <button class="btn btn-line btn-sm mt" bindtap="onRebase" loading="{{loading}}" disabled="{{loading}}">更新清单</button>
       </view>
-      <view wx:if="{{detail.remark}}" class="small muted mt">备注：{{detail.remark}}</view>
-    </view>
-
-    <section-card title="设备">
-      <view wx:for="{{detail.items}}" wx:key="id" class="list-item item">
-        <view class="flex-1">
-          <view class="h3 ellipsis">{{item.name}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></view>
-          <view class="tiny muted">{{f.code(item, true)}} · {{item.statusText}}</view>
+      <block wx:else>
+        <template is="loan-select" data="{{phase,detail,choices,selected,code,dark,cursor,progress,target,receipt,conclusions,methods,summary,damaged,handover}}"/>
+        <view class="ln-card" wx:if="{{phase==='inspect'}}">
+          <template is="loan-photos" data="{{label:'归还照片',required:true,photos,dark,uploading}}"/>
+          <view class="row-start gap-sm" wx:if="{{selected.length>1}}">
+            <view wx:if="{{shared.length}}" class="ln-link" bindtap="onUseShared">使用同批 {{shared.length}} 张凭证</view>
+            <view wx:if="{{photos.length}}" class="ln-link" bindtap="onSetShared">{{shared.length?'更换共用照片':'设为同批凭证'}}</view>
+          </view>
         </view>
-        <block wx:if="{{item.status === 'returned_recheck'}}">
-          <button wx:if="{{item.unitStatus === 'in_stock'}}" class="btn btn-primary btn-sm" data-id="{{item.unitId}}" bindtap="onCloseItem" disabled="{{saving || pending}}">完结</button>
-          <button wx:elif="{{item.canRecheck}}" class="btn btn-line btn-sm" data-id="{{item.unitId}}" bindtap="onGoRecheck">去复检</button>
-          <text wx:else class="tiny muted">等待库管复检</text>
+        <view wx:if="{{!pending&&!pendingIssue}}" class="footer-bar ln-footer">
+          <button class="btn btn-primary" wx:if="{{phase==='choose'}}" bindtap="onInspect" disabled="{{!selected.length||busy||scanning}}" loading="{{busy}}">逐台检查{{selected.length?' · '+selected.length+' 台':''}}</button>
+          <block wx:else>
+            <view class="ln-link" bindtap="onReturnBack">{{phase==='inspect'&&!cursor?'重新选机':'上一步'}}</view>
+            <button wx:if="{{phase==='inspect'}}" class="btn btn-primary" bindtap="onNextReturn" disabled="{{busy||uploading}}">{{cursor+1===selected.length?'核对归还明细':'检查下一台'}}</button>
+            <button wx:else class="btn btn-primary" bindtap="onSubmitReturn" disabled="{{saving||busy}}" loading="{{saving}}">确认归还 {{summary.length}} 台</button>
+          </block>
+        </view>
+      </block>
+      <view wx:if="{{error}}" class="ln-issue">{{error}}</view>
+    </block>
+    <block wx:elif="{{evidence}}">
+      <view class="row loan-top"><view class="ln-title">{{evidence.unitId?'本台凭证':'交接凭证'}} · {{evidence.total}} 张</view><view class="ln-link" bindtap="onCloseEvidence">返回借还单</view></view>
+      <view class="ln-issue" wx:if="{{evidence.issue}}" bindtap="onMoreEvidence">{{evidence.issue}}，点此重试</view>
+      <view class="grid-3 loan-proof">
+        <image wx:for="{{evidence.list}}" wx:key="fileId" src="{{item.url}}" data-index="{{index}}" bindtap="onPreview" lazy-load="{{true}}" mode="aspectFill"/>
+      </view>
+      <view class="ln-link" wx:if="{{evidence.loading||evidence.list.length<evidence.total}}" bindtap="onMoreEvidence">{{evidence.loading?'正在读取…':'加载更多凭证'}}</view>
+    </block>
+    <block wx:else>
+      <view class="ln-issue" wx:if="{{error}}" bindtap="onRetry">{{error}}，点此重试</view>
+      <view class="ln-foot" wx:if="{{loading&&!detail}}">正在读取借还单…</view>
+      <block wx:if="{{detail}}">
+        <view class="ln-card">
+          <template is="loan-identity" data="{{row:detail}}"/>
+          <view class="loan-summary">
+            <view class="loan-progress row"><view>已还 <text>{{detail.count-detail.openCount}}</text> / {{detail.count}} 台</view><view>约定 {{detail.dueAt}}</view></view>
+            <view class="loan-meter"><view style="width:{{detail.progress}}%"></view></view>
+            <view class="row">
+              <view data-key="active" bindtap="onFilter">未还 <text>{{detail.openCount}}</text></view>
+              <view data-key="returned_recheck" bindtap="onFilter" wx:if="{{detail.outgoing}}">待复检 <text>{{detail.inspectCount}}</text></view>
+              <view data-key="ready" bindtap="onFilter" wx:if="{{detail.readyCount}}">可完结 <text>{{detail.readyCount}}</text></view>
+              <view data-key="closed" bindtap="onFilter">已完结 <text>{{detail.closedCount}}</text></view>
+            </view>
+          </view>
+          <view class="row loan-contact">
+            <view class="row-start ln-meta flex-1" bindtap="onContact">
+              <image class="ln-icon" src="/assets/icons/ui-{{phone?'visible':'hidden'}}{{dark?'-light':''}}.svg"/>
+              <text>{{phone||'查看联系电话'}}</text>
+            </view>
+            <view class="ln-link" bindtap="onContact" data-call="{{true}}">拨打电话</view>
+          </view>
+        </view>
+        <view class="loan-nav row">
+          <view class="{{tab==='items'?'active':''}}" data-key="items" bindtap="onTab">设备清单</view>
+          <view class="{{tab==='history'?'active':''}}" data-key="history" bindtap="onTab">交接记录</view>
+        </view>
+        <block wx:if="{{tab==='items'}}">
+          <view class="ln-alert loan-done row gap-sm" wx:if="{{detail.readyCount}}">
+            <view class="flex-1">{{detail.readyCount}} 台已通过库存复检，可完结对应记录。</view>
+            <button class="btn btn-line btn-sm" bindtap="onFinish" disabled="{{busy||saving||pending||loading}}">完结 {{detail.readyCount}} 台</button>
+          </view>
+          <scroll-view scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" wx:if="{{scopeTabs.length>2}}" class="ln-tabs mb">
+            <view wx:for="{{scopeTabs}}" wx:key="key" class="ln-tab {{scope===item.key?'on':''}}" bindtap="onFilter" data-key="{{item.key}}">{{item.label}}<text>{{item.count}}</text></view>
+          </scroll-view>
+          <view wx:for="{{filtered}}" wx:key="unitId" class="ln-card">
+            <view class="row-start gap-sm">
+              <view class="ln-count">{{item.position}}</view>
+              <view class="ln-bold flex-1">{{item.name}}</view>
+              <view class="ln-flag {{item.open&&item.lateDays?'late':item.waiting&&!item.canFinalize?'due':item.status==='closed'?'done':''}}">{{item.statusText}}</view>
+            </view>
+            <view class="ln-sub" wx:if="{{item.specs}}">{{item.specs}}</view>
+            <view class="ln-meta mt-sm">{{f.code(item)||'设备编号尾号 '+item.tail}}</view>
+            <view class="ln-hint mt-sm" wx:if="{{item.description}}">交接说明 · {{item.description}}</view>
+            <view class="loan-return-info" wx:if="{{item.returnedAt}}">
+              <view class="tiny">{{item.stamp}} 归还 · {{item.returnedBy || '经办员工'}}<text wx:if="{{item.lateDays}}" class="ln-damage"> · 逾期 {{item.lateDays}} 天</text></view>
+              <view class="ln-meta mt-sm" wx:if="{{item.receipt}}">{{item.receipt}}</view>
+              <view class="ln-meta ln-damage" wx:if="{{item.damage}}">损坏情况 · {{item.damage}}</view>
+              <view class="tiny mt-sm" wx:if="{{item.passTime}}">{{item.passTime}} 已通过库存复检</view>
+              <view class="ln-hint mt-sm" wx:elif="{{item.waiting&&!item.canRecheck}}">请由有复检权限的员工在库存档案核实设备状态。</view>
+            </view>
+            <view class="ln-link" wx:if="{{item.expandable}}" data-index="{{index}}" bindtap="onExpand">{{item.expanded?'收起长文':'展开完整记录'}}</view>
+            <view class="loan-actions" wx:if="{{detail.canViewInventory||item.photoCount||item.canFinalize||item.open}}">
+              <view wx:if="{{detail.canViewInventory}}" class="ln-link" data-id="{{item.unitId}}" bindtap="onUnit">设备档案</view>
+              <view wx:if="{{item.photoCount}}" class="ln-link" data-event="{{item.returnEvent}}" data-unit="{{item.unitId}}" bindtap="onEvidence">凭证 {{item.photoCount}} 张</view>
+              <button wx:if="{{item.canFinalize}}" class="btn btn-sm btn-soft" data-id="{{item.unitId}}" bindtap="onFinish">完结这台</button>
+              <button wx:elif="{{item.canRecheck}}" class="btn btn-sm btn-soft" data-id="{{item.unitId}}" data-recheck="{{true}}" bindtap="onUnit">去复检</button>
+              <button wx:elif="{{item.open}}" class="btn btn-sm btn-soft" data-id="{{item.unitId}}" bindtap="onStartReturn">归还这台</button>
+            </view>
+          </view>
         </block>
-      </view>
-      <view wx:if="{{detail.type === 'loan_out'}}" class="tiny muted mt">出借设备归还后进入“待复检”，须在库存页按模板实际复检通过，再回来点“完结”；复检后不会自动开启分享。</view>
-    </section-card>
-
-    <view wx:if="{{editor}}" class="card">
-      <view class="row mb"><text class="h2">登记归还</text><text class="small muted" bindtap="onCloseReturn">取消</text></view>
-      <view wx:for="{{editor.items}}" wx:key="unitId" class="return {{item.selected ? 'on' : ''}}">
-        <view class="row-start" data-index="{{index}}" bindtap="onToggleReturn"><view class="check {{item.selected ? 'on' : ''}}">{{item.selected ? '✓' : ''}}</view><view class="flex-1"><view class="h3 ellipsis">{{item.name}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></view><view class="tiny muted">{{f.code(item)}}</view></view></view>
-        <block wx:if="{{item.selected}}">
-          <view class="field mt"><view class="field-label required">外观与功能结论</view><textarea class="textarea" maxlength="2000" value="{{item.condition}}" data-index="{{index}}" data-field="condition" bindinput="onReturnInput" placeholder="如：外观无新增磕碰，开机正常" disabled="{{saving || pending}}" /></view>
-          <view class="field"><view class="field-label">损坏描述（选填）</view><input class="input" maxlength="2000" value="{{item.damage}}" data-index="{{index}}" data-field="damage" bindinput="onReturnInput" disabled="{{saving || pending}}" /></view>
-          <view class="field-label required">交接照片 · 仅内部可见</view>
-          <view class="photos"><view wx:for="{{item.photos}}" wx:for-item="photo" wx:for-index="p" wx:key="fileId" class="photo"><image lazy-load="{{true}}" src="{{photo.url}}" mode="aspectFill" /><text class="tiny muted" data-index="{{index}}" data-photo="{{p}}" bindtap="onRemoveReturnPhoto">移除</text></view></view>
-          <button class="btn btn-line btn-sm mt-sm" data-index="{{index}}" bindtap="onReturnPhotos" loading="{{uploading}}" disabled="{{saving || pending || uploading || item.photos.length >= 9}}">添加照片</button>
+        <block wx:else>
+          <view class="ln-card">
+            <view class="row gap-sm" bindtap="onCopy"><text class="ln-bold flex-1">{{detail.no}}</text><image class="ln-icon" src="/assets/icons/ui-copy{{dark?'-light':''}}.svg"/></view>
+            <view class="ln-hint mt-sm">{{detail.stamp}} 建单 · {{detail.createdBy}}</view>
+            <view class="ln-meta mt" wx:if="{{detail.remark}}">内部备注 · {{detail.remark}}</view>
+          </view>
+          <view class="ln-card">
+            <view class="loan-event" wx:for="{{detail.timeline}}" wx:key="id">
+              <view class="row gap-sm"><view class="ln-bold flex-1">{{item.title}} · {{item.count}} 台</view><text class="ln-hint">{{item.stamp}}</text></view>
+              <view class="ln-meta mt-sm">{{item.operator}}<text wx:if="{{item.reason}}"> · {{item.reason}}</text></view>
+              <view wx:if="{{item.photoCount}}" class="ln-link" data-event="{{item.id}}" bindtap="onEvidence">查看本批凭证 {{item.photoCount}} 张</view>
+            </view>
+          </view>
+          <view wx:if="{{detail.canVoid}}" class="ln-link loan-void" bindtap="onVoid">作废借还单</view>
         </block>
-      </view>
-      <view class="field mt"><view class="field-label required">处理说明</view><input class="input" maxlength="500" value="{{editor.reason}}" bindinput="onReturnReason" placeholder="如：同行当面归还" disabled="{{saving || pending}}" /></view>
-    </view>
-
-    <section-card wx:if="{{detail.timeline.length}}" title="记录">
-      <view wx:for="{{detail.timeline}}" wx:key="id" class="event">
-        <view class="row"><text class="h3">{{item.actionText}}</text><text class="tiny muted">{{item.operator}} · {{item.timeText}}</text></view>
-        <view class="small muted mt-sm">{{item.reason}}</view>
-        <view wx:for="{{item.returned}}" wx:for-item="r" wx:key="unitId" class="tiny mt-sm">{{r.name}}：{{r.condition}}{{r.damage ? '；损坏：' + r.damage : ''}}</view>
-        <view wx:if="{{item.photos.length}}" class="photos mt-sm"><image lazy-load="{{true}}" wx:for="{{item.photos}}" wx:for-item="photo" wx:key="id" class="thumb" src="{{photo.url}}" mode="aspectFill" data-url="{{photo.url}}" bindtap="onPreview" /></view>
-      </view>
-    </section-card>
-
-    <button wx:if="{{canRemove && user.role === 'boss'}}" class="btn btn-danger btn-block mb" bindtap="onRemove" disabled="{{loading || saving || uploading || pending || editor}}">删除借还记录</button>
+        <view wx:if="{{!pending&&!pendingIssue&&detail.openCount}}" class="footer-bar ln-footer">
+          <view class="loan-left">未还 {{detail.openCount}} 台</view>
+          <button class="btn btn-primary" bindtap="onStartReturn" disabled="{{saving||busy||loading}}">登记归还</button>
+        </view>
+      </block>
+    </block>
     <view class="footer-space"></view>
-    <view wx:if="{{pending}}" class="footer-bar"><button class="btn btn-primary" bindtap="onRetry" loading="{{saving}}" disabled="{{saving}}">结果未确认，原样重试</button></view>
-    <view wx:elif="{{editor}}" class="footer-bar"><button class="btn btn-soft" bindtap="onCloseReturn" disabled="{{saving || uploading}}">取消</button><button class="btn btn-primary" bindtap="onSubmitReturn" loading="{{saving}}" disabled="{{saving || uploading}}">确认归还</button></view>
-    <view wx:elif="{{detail.openCount && detail.storedStatus !== 'closed'}}" class="footer-bar"><button class="btn btn-primary" bindtap="onOpenReturn">登记归还</button></view>
-  </block>
-</view>
+  </view>
 </theme-shell>

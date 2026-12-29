@@ -1,25 +1,48 @@
-<theme-shell>
-<view class="container has-staff-tabbar">
-  <view class="card row">
-    <view>
-      <view class="h2">{{user.nickname}}</view>
-      <view wx:if="{{user.staffNo}}" class="tiny muted">工号 {{user.staffNo}}</view>
+<import src="../dashboard/directory.wxml" />
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+<view class="container has-staff-tabbar account">
+  <view class="identity">
+    <image src="/assets/account/wave.svg" class="wave" aria-hidden="{{true}}" />
+    <image src="/assets/account/profile.svg" class="avatar" aria-hidden="{{true}}" />
+    <view class="info">
+      <view class="name ellipsis">{{displayName}}</view>
+      <view class="caption"><text wx:if="{{displayName !== roleLabel}}" class="role">{{roleLabel}}</text><text class="ellipsis">{{brand.name}}</text></view>
     </view>
-    <status-pill text="{{roleLabel}}" tone="gold" />
+    <button class="btn entry" bindtap="onCustomerView">进入商城</button>
   </view>
-
-  <section-card title="管理">
-    <view wx:for="{{entries}}" wx:key="url" class="list-item" bindtap="onNavigate" data-url="{{item.url}}">
-      <text>{{item.text}}</text><text class="muted">›</text>
+  <view wx:if="{{urgent.length}}" class="receipts">
+    <template is="verify-work" data="{{urgent}}" />
+  </view>
+  <view class="account-section">
+    <view wx:if="{{canGuide}}" class="account-line" bindtap="onGuide" aria-role="button" hover-class="account-press">
+      <image class="account-icon" src="../dashboard/tools/guide.svg" />
+      <view class="flex-1">
+        <view class="account-title">操作指南</view>
+        <view class="account-meta">按岗位查步骤和常见问题</view>
+      </view>
+      <image class="account-chevron" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
     </view>
-  </section-card>
-
-  <section-card title="设置">
-    <view class="list-item"><text>金额遮挡</text><switch color="#1D1D1F" checked="{{privacy}}" bindchange="togglePrivacy" /></view>
-    <view class="list-item" bindtap="onCustomerView"><text>切换到顾客端</text><text class="muted">›</text></view>
-  </section-card>
-
-  <button class="btn btn-line btn-block" bindtap="onLogout">退出登录</button>
+    <view class="account-line" bindtap="togglePrivacy" aria-role="switch" aria-checked="{{privacy}}" aria-label="金额遮挡">
+      <image class="account-icon" src="/assets/account/privacy.svg" />
+      <view class="flex-1">
+        <view class="account-title">金额遮挡</view>
+        <view class="account-meta">在工作台和报表等页面隐藏金额</view>
+      </view>
+      <view class="toggle {{privacy ? 'enabled' : ''}}" aria-hidden="{{true}}"><view></view></view>
+    </view>
+  </view>
+  <view wx:if="{{groups.length || searchable}}" class="account-section directory">
+    <view class="directory-head">我的工具</view>
+    <view wx:if="{{searchable}}" class="tool-search row-start">
+      <image src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input class="flex-1" value="{{toolWord}}" bindinput="onToolSearch" confirm-type="search" maxlength="40" placeholder="搜工具或操作" placeholder-class="muted" aria-label="搜工具或操作" />
+      <view wx:if="{{toolWord}}" class="clear-search" bindtap="onClear" aria-role="button" aria-label="清空搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <template is="tool-directory" data="{{groups, badges}}" />
+    <view wx:if="{{!groups.length}}" class="no-tool small muted">没有匹配的工具，换个词试试</view>
+  </view>
+  <theme-picker bind:change="onThemeChange" />
+  <button class="btn btn-block sign-out" bindtap="onLogout">退出员工账号</button>
 </view>
 <staff-tabbar active="profile" />
 </theme-shell>

@@ -1,0 +1,8 @@
+<template name="pending-submission">
+  <view class="card pending-card" role="alert">
+    <view class="pending-kicker">{{pending.time}}</view>
+    <view class="h2">{{pending.kind === 'refund' ? '退款结果待核对' : '开单结果待核对'}}</view>
+    <view class="pending-copy">本次可能已入账，请勿重复{{pending.kind === 'refund' ? '退款' : '收款或出库'}}。请用这台设备核对原单。</view>
+    <button class="btn btn-primary btn-block" loading="{{saving}}" disabled="{{saving || offline}}" bindtap="onReconcile">{{offline?'联网后核对':'核对结果'}}</button>
+  </view>
+</template>

@@ -2,6 +2,7 @@ const { initialValues, validateValues } = require('../../../utils/template');
 
 const formFields = [
   'condition', 'supplierId', 'cost', 'wholesale', 'retail', 'agentBase', 'retailProfit', 'wholesaleProfit', 'agentProfit',
+  'retailMargin', 'wholesaleMargin', 'agentMargin',
   'peerDesc', 'customerDesc', 'internalNote', 'flags',
 ];
 
@@ -19,9 +20,9 @@ function fieldValues(fields, values) {
   ]));
 }
 
-function snapshot({ model, templateId, templateVersion, templateFields, rowFields, attributes, rows, form, identifierMode, quantity, batchNoSerial, batchReason }, priceTouched) {
+function snapshot({ model, templateId, templateVersion, templateFields, rowFields, attributes, rows, form, identifierMode, quantity, batchNoSerial, batchReason, priceMode, step, activeIndex }, priceTouched) {
   return {
-    savedAt: Date.now(),
+    savedAt: Date.now(), priceMode: priceMode || 'profit', step: step || 0, activeIndex: activeIndex || 0,
     // 旧草稿没有以下字段，恢复时按手机模式处理
     identifierMode: identifierMode || 'imei',
     quantity: quantity || '1',
@@ -86,4 +87,4 @@ async function refreshFiles(groups, getFile) {
   return failed;
 }
 
-module.exports = { keyFor, snapshot, restoredValues, restoredForm, refreshFiles };
+module.exports = { keyFor, fieldValues, fileRefs, snapshot, restoredValues, restoredForm, refreshFiles };

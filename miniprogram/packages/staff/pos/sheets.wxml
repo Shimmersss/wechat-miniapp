@@ -1,0 +1,47 @@
+<block wx:if="{{panel}}">
+  <view class="shade" catchtouchmove="noop" bindtap="onClose"></view>
+  <view class="till-sheet">
+    <view class="row">
+      <view class="h2">{{edit?'核对单台价格':panel==='channels'?'整单选价':'按编号添加'}}</view>
+      <view class="remove" bindtap="onClose" aria-role="button" aria-label="关闭"><image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+    </view>
+    <block wx:if="{{panel==='manual'}}">
+      <view class="caption">每行一个 IMEI、序列号或设备编号，最多 100 个。</view>
+      <textarea class="scan-input num" placeholder="输入或粘贴完整串码" value="{{code}}" bindinput="onCodes" disabled="{{loading}}" maxlength="6500" cursor-spacing="120" show-confirm-bar="{{false}}"/>
+      <view wx:if="{{manualError}}" class="field-error">{{manualError}}</view>
+      <view class="row mt gap-sm">
+        <button class="btn btn-soft" disabled="{{loading}}" bindtap="onPaste">粘贴</button>
+        <button class="btn btn-primary flex-1" disabled="{{loading || !code}}" loading="{{loading}}" bindtap="onAdd">识别并加入</button>
+      </view>
+    </block>
+    <block wx:elif="{{panel==='channels'}}">
+      <view class="caption">仅切换不同渠道的设备，代理锁定价保持不变。</view>
+      <view class="all-prices row" wx:for="{{priceOptions}}" wx:key="channel" bindtap="onAllPrices" aria-role="button" data-channel="{{item.channel}}">
+        <view class="flex-1">
+          <view class="name">统一用{{item.label}}</view>
+          <view class="caption">切换 {{item.count}} 台{{item.reset?'，清除 '+item.reset+' 台原改价':''}}</view>
+        </view>
+        <image class="arrow" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+      </view>
+    </block>
+    <block wx:elif="{{edit}}">
+      <view class="picked-name">{{edit.name}}</view>
+      <view class="caption">{{edit.spec}} · {{f.code(edit)}} · 尾 {{edit.tail}}</view>
+      <view class="price-options">
+        <view class="option {{edit.channel==='retail'?'chosen-channel':''}}" bindtap="onChannel" data-channel="retail" aria-role="radio" aria-checked="{{edit.channel==='retail'}}">
+          <view>零售价</view><view class="num">{{f.currency(edit.retail,privacy)}}</view>
+        </view>
+        <view wx:if="{{edit.wholesale!=null}}" class="option {{edit.channel==='wholesale'?'chosen-channel':''}}" bindtap="onChannel" data-channel="wholesale" aria-role="radio" aria-checked="{{edit.channel==='wholesale'}}">
+          <view>同行价</view><view class="num">{{f.currency(edit.wholesale,privacy)}}</view>
+        </view>
+      </view>
+      <block wx:if="{{canPrice && !privacy}}">
+        <view class="row section-title">本次成交价<view class="text-link" aria-role="button" bindtap="onResetPrice">按原报价</view></view>
+        <view class="price-input num">¥<input type="digit" class="flex-1" placeholder="留空按所选报价" maxlength="15" bindinput="onPrice" value="{{edit.price}}" cursor-spacing="120"/></view>
+        <view wx:if="{{edit.issue}}" class="field-error">{{edit.issue}}</view>
+        <view class="caption mt-sm">仅影响本单，改价会在确认收款时记录。</view>
+      </block>
+      <button class="btn btn-block btn-primary mt" bindtap="onApplyPrice">应用并重新核价</button>
+    </block>
+  </view>
+</block>

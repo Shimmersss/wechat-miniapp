@@ -1,4 +1,1 @@
-.focus { box-shadow: inset 0 0 0 3rpx var(--c-ink); }
-/* 错误提示也走中性样式，不再用红色 */
-.notice.error { background: var(--c-surface-soft); color: var(--c-ink-2); }
-.share { text-align: right; }
+@import "../center/index.wxss";

@@ -1,9 +1,13 @@
-/** 操作日志：只读、追加写入；内容按查看人的字段权限脱敏（服务端校验 audit:view） */
+/** 操作日志只读。服务端核验 audit:view，单条明细另按业务权限和可见字段裁剪。 */
 const { http } = require('../../utils/request');
 
 module.exports = {
-  /** { actorId?, action?, objectId?, from?, to?(YYYY-MM-DD 北京时间), page } → 分页 [{ id, action, objectId, actorName, actorRole, before, after, reason, ip, requestId, createdAt }] */
+  /** { actorId?, action?, objectId?, from?, to?, page } → 兼容版分页明细 */
   list: (params) => http.get('/audit-logs', params),
-  /** → { actions: string[], actors: [{ id, name }] } 供筛选 */
+  /** { area?, actorId?, action?, objectId?, requestId?, from?, to?, keyword?, page, pageSize, anchor?, cursor? } → 列表与下一页游标，日期按北京时间 */
+  journal: (params) => http.get('/audit-logs', { ...params, view:'journal' }),
+  /** id 为十进制文本 → { before, after, reason, related, document, restricted, ... } */
+  detail: (id) => http.get('/audit-logs/' + encodeURIComponent(id)),
+  /** → { today, actions, actors: [{ id, name, role, status }] }，人员 id 为内部员工编号 */
   filters: () => http.get('/audit-logs/filters')
 };

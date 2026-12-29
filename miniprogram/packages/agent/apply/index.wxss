@@ -1,7 +1,39 @@
-/* 错误提示也走中性样式，不再用红色 */
-.notice.error { background: var(--c-surface-soft); color: var(--c-ink-2); }
-.center { text-align: center; padding: 56rpx 32rpx; }
-.rule { color: var(--c-ink-2); line-height: 1.8; }
-.agree { display: flex; align-items: center; margin-top: 24rpx; padding-top: 24rpx; border-top: 1rpx solid var(--c-line); }
-.check { width: 40rpx; height: 40rpx; border-radius: 50%; border: 2rpx solid var(--c-ink-4); margin-right: 16rpx; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 24rpx; color: var(--c-on-ink); }
-.check.on { background: var(--c-ink); border-color: var(--c-ink); }
+.apply { padding-top: 16rpx; }
+.waiting { padding: 110rpx 0; text-align: center; font-size: 26rpx; color: var(--c-muted); }
+.steps { display: flex; padding: 12rpx 8rpx 30rpx; gap: 14rpx; }
+.step, .number, .clear, .tick { display: flex; align-items: center; justify-content: center; }
+.step { color: var(--c-muted); font-size: 26rpx; gap: 12rpx; white-space: nowrap; }
+.step + .step { flex: 1; }
+.step + .step::before { content: ""; height: 2rpx; background: var(--c-line); flex: 1; }
+.number { width: 42rpx; height: 42rpx; border-radius: var(--radius-pill); background: var(--c-well-deep); font-weight: 690; color: var(--c-ink-2); }
+.reached { color: var(--c-accent); font-weight: 660; }
+.reached .number { color: var(--c-accent); background: var(--c-accent-soft); }
+.number image, .tick image { width: 30rpx; height: 30rpx; }
+.title { font-size: 34rpx; font-weight: 740; line-height: 1.36; }
+.form { padding-top: 28rpx; }
+.message { font-size: 25rpx; margin-top: 8rpx; overflow-wrap: anywhere; }
+.field { margin: 25rpx 0 0; }
+.label { margin-bottom: 12rpx; font-size: 27rpx; font-weight: 630; }
+.optional { font-size: 24rpx; font-weight: 450; color: var(--c-muted); margin-left: 14rpx; }
+.linked { color: var(--c-accent); font-size: 25rpx; }
+.entry { min-height: 88rpx; padding: 0 22rpx; border-radius: var(--radius-sm); font-size: 29rpx; background: var(--c-well); }
+.entry image { flex: none; width: 32rpx; height: 32rpx; }
+.clear { width: 78rpx; height: 82rpx; margin-right: -22rpx; }
+.form input { height: 88rpx; line-height: 88rpx; }
+.feedback { color: var(--c-orange); background: var(--c-orange-soft); border-radius: var(--radius); padding: 22rpx 26rpx; font-size: 26rpx; margin-bottom: var(--gap); }
+.feedback .message { font-size: 27rpx; }
+.invite-actions { display: flex; justify-content: space-between; font-weight: 700; line-height: 74rpx; }
+.problem { color: var(--c-red); }
+.form-error { position: fixed; bottom: calc(150rpx + env(safe-area-inset-bottom)); left: var(--gutter); right: var(--gutter); z-index: 12; color: var(--c-red); background: var(--c-red-soft); padding: 20rpx; border-radius: var(--radius); font-size: 27rpx; }
+.term { margin-top: 24rpx; }
+.term-title { font-size: 28rpx; font-weight: 640; }
+.term-text, .result-note { font-size: 27rpx; color: var(--c-ink-2); margin-top: 7rpx; line-height: 1.62; }
+.agree { border-top: 1rpx solid var(--c-line); margin-top: 25rpx; padding-top: 24rpx; min-height: 88rpx; font-size: 28rpx; gap: 16rpx; }
+.tick { width: 40rpx; height: 40rpx; border-radius: var(--radius-xs); border: 2rpx solid var(--c-muted); }
+.checked { background: var(--c-accent-soft); border-color: var(--c-accent); }
+.result { padding: 44rpx 40rpx 36rpx; text-align: center; }
+.badge { display: block; width: 166rpx; height: 166rpx; margin: 0 auto 26rpx; }
+.result .title { font-size: 41rpx; }
+.result-note { margin: 14rpx auto 34rpx; }
+.detail { font-size: 27rpx; gap: 26rpx; margin-top: 22rpx; }
+.detail .num { text-align: right; overflow-wrap: anywhere; }

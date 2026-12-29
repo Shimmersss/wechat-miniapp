@@ -1,0 +1,17 @@
+<template name="staff-grants">
+  <view class="tm-card">
+    <view class="row gap-sm">
+      <text class="tm-title flex-1">{{model.roleLabel || model.label}}权限</text>
+      <view wx:if="{{canOpen}}" class="tm-link" bindtap="onRoles" data-role="{{model.roleKey || model.key}}">岗位详情</view>
+    </view>
+    <view class="tm-sub mt-sm">{{model.permissions.length}} 项操作 · {{model.visibleFields.length}} 个敏感字段</view>
+    <view class="tm-scope">
+      <view class="tm-bold">可见敏感字段</view>
+      <view class="tm-text mt-sm">{{model.readable || '无'}}</view>
+    </view>
+    <view class="tm-rule" wx:for="{{model.available}}" wx:key="label">
+      <view class="tm-sub">{{item.label}}</view>
+      <view class="tm-text mt-sm">{{item.text}}</view>
+    </view>
+  </view>
+</template>

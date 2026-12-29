@@ -43,9 +43,19 @@ function date(t, fmt = 'YYYY-MM-DD HH:mm') {
     .replace('mm', pad(d.getMinutes()));
 }
 
+/** 经营日期与服务端统一采用北京时间，避免跨时区误读订单截止和入账时间。 */
+function storeTime(value, fmt = 'YYYY-MM-DD HH:mm') {
+  if (value == null || value === '') return '';
+  const at = new Date(value).getTime();
+  if (!Number.isFinite(at)) return '';
+  const iso = new Date(at + 8 * 3600000).toISOString();
+  return fmt.replace('YYYY', iso.slice(0, 4)).replace('MM', iso.slice(5, 7))
+    .replace('DD', iso.slice(8, 10)).replace('HH', iso.slice(11, 13)).replace('mm', iso.slice(14, 16)).replace('ss', iso.slice(17, 19));
+}
+
 /** 从状态枚举取 { label, tone } */
 function statusMeta(map, key) {
   return (map && map[key]) || { label: key || '--', tone: 'gray' };
 }
 
-module.exports = { money, maskMoney, percent, maskImei, date, statusMeta };
+module.exports = { money, maskMoney, percent, maskImei, date, storeTime, statusMeta };

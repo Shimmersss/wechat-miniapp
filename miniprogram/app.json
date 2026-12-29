@@ -13,8 +13,11 @@
       "pages": [
         "search/index",
         "product/index",
+        "favorites/index",
+        "compare/index",
         "consult/index",
         "poster/index",
+        "shares/index",
         "collection/index",
         "requests/index",
         "requests/detail"
@@ -40,6 +43,7 @@
         "purchase/list",
         "purchase/detail",
         "purchase/edit",
+        "purchase/parcels",
         "acceptance/index",
         "suppliers/index",
         "inbound/index",
@@ -47,12 +51,15 @@
         "templates/index",
         "templates/edit",
         "inventory/list",
+        "inventory/levels",
         "inventory/detail",
         "inventory/label",
         "inventory/label-template",
         "pos/index",
         "sales/list",
+        "sales/units",
         "sales/detail",
+        "sales/ticket",
         "repair/board",
         "repair/detail",
         "repair/edit",
@@ -61,6 +68,7 @@
         "loans/edit",
         "share/index",
         "shop-sort/index",
+        "shop-home/index",
         "agents/review",
         "agents/settlement",
         "agents/orders",
@@ -68,7 +76,10 @@
         "staff/index",
         "staff/roles",
         "audit/index",
+        "audit/detail",
         "profile/index",
+        "guide/index",
+        "lookup/index",
         "inventory/stocktake",
         "inventory/stocktake-run",
         "inventory/stocktake-result",
@@ -93,16 +104,16 @@
     }
   },
   "window": {
-    "navigationBarBackgroundColor": "#F5F5F7",
+    "navigationBarBackgroundColor": "#F4F6F6",
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "",
-    "backgroundColor": "#F5F5F7",
+    "backgroundColor": "#F4F6F6",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
     "custom": true,
-    "color": "#8E8E93",
-    "selectedColor": "#1D1D1F",
+    "color": "#607076",
+    "selectedColor": "#006C60",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
@@ -116,7 +127,7 @@
       },
       {
         "pagePath": "pages/agent-landing/index",
-        "text": "成为代理"
+        "text": "代理合作"
       },
       {
         "pagePath": "pages/mine/index",
@@ -132,6 +143,8 @@
     "metric-item": "/components/metric-item/index",
     "empty-state": "/components/empty-state/index",
     "product-card": "/components/product-card/index",
+    "offer-cover": "/components/offer-cover/index",
+    "compare-tray": "/components/compare-tray/index",
     "staff-tabbar": "/components/staff-tabbar/index",
     "theme-shell": "/components/theme-shell/index"
   },

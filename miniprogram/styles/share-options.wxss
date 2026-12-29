@@ -1,0 +1,14 @@
+.action { font-size: 26rpx; color: var(--c-accent); font-weight: 650; display: flex; align-items: center; min-height: 64rpx; }
+.hint { font-size: 24rpx; color: var(--c-muted); line-height: 1.6; }
+.end { text-align: center; padding: 26rpx 0; }
+.sticky { position: sticky; top: 0; background: var(--c-bg); z-index: 3; padding: 18rpx 0 0; }
+.lookup { display: flex; align-items: center; background: var(--c-surface); border-radius: var(--radius); padding-left: 22rpx; box-shadow: var(--e1); }
+.lookup input { font-size: 27rpx; padding: 0 16rpx; height: 86rpx; }
+.lookup .action { padding: 0 24rpx; }
+.lookup .placeholder { color: var(--c-muted); }
+.lookup image { width: 34rpx; height: 34rpx; display: block; }
+.clear,.scan { display: flex; justify-content: center; align-items: center; width: 78rpx; min-height: 76rpx; }
+.scan { border-left: 2rpx solid var(--c-line); min-height: 44rpx; width: 94rpx; }
+.scan image { width: 42rpx; height: 42rpx; }
+.failure { border-radius: var(--radius); padding: 16rpx 22rpx; color: var(--c-red); background: var(--c-red-soft); margin: 8rpx 0 18rpx; font-size: 26rpx; gap: 16rpx; }
+.failure .action { color: var(--c-red); }

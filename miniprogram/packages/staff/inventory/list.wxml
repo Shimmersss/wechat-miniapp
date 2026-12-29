@@ -1,56 +1,200 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container {{picking ? 'picking' : 'has-staff-tabbar'}}">
-  <view wx:if="{{lotId}}" class="notice">正在查看同批按数量入库的设备，共 {{total}} 件<button class="btn btn-line btn-sm" bindtap="onClearLot">查看全部</button></view>
-  <view wx:if="{{summary && !picking}}" class="card summary">
-    <view class="summary-label">在库</view>
-    <view class="summary-main"><text class="summary-num">{{summary.inStock}}</text><text class="summary-unit">台</text></view>
-    <view class="grid-2 mt">
-      <view><view class="summary-label">零售总额</view><view class="summary-money">¥{{f.maskMoney(summary.retailTotal, privacy)}}</view></view>
-      <view><view class="summary-label">在库成本</view><view class="summary-money {{summary.costTotal === undefined ? 'na' : ''}}">{{summary.costTotal !== undefined ? '¥' + f.maskMoney(summary.costTotal, privacy) : '无权限查看'}}</view></view>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+<view class="container stock {{picking ? 'picking' : 'has-staff-tabbar'}}">
+  <include src="./submission.wxml" />
+  <block wx:if="{{!picking}}">
+    <view class="overview {{wide && !privacy ? 'wide' : ''}}">
+      <view class="balance first" bindtap="onFilterTap" data-value="in_stock" aria-role="button">
+        <view class="balance-label">全库在库</view>
+        <view class="balance-number num">{{summary ? summary.inStock : '—'}}<text class="suffix"> 台</text></view>
+      </view>
+      <view class="balance">
+        <view class="balance-label">零售总额</view>
+        <view class="balance-number num">{{summary ? '¥' + f.maskMoney(summary.retailTotal, privacy) : '—'}}</view>
+      </view>
+      <view class="balance">
+        <view class="balance-label">在库成本</view>
+        <view class="balance-number num {{summary && summary.costTotal === undefined ? 'limited' : ''}}">{{!summary ? '—' : summary.costTotal === undefined ? '无权限查看' : '¥' + f.maskMoney(summary.costTotal, privacy)}}</view>
+      </view>
+      <view class="eye" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}"><image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" /></view>
+    </view>
+    <view wx:if="{{canInbound || canSell || canShare || canLabel || canStocktake}}" class="operations">
+      <view wx:if="{{canInbound}}" class="operation" bindtap="onNavigate" data-url="/packages/staff/inbound/index" aria-role="button"><image src="../dashboard/tools/inbound.svg" />设备入库</view>
+      <view wx:if="{{canSell}}" class="operation sell" bindtap="onStartPick" aria-role="button"><image src="./outbound.svg" />手动出库</view>
+      <view wx:if="{{canSell}}" class="operation" bindtap="onScanOut" aria-role="button"><image src="../dashboard/tools/scan.svg" />扫码出库</view>
+      <view wx:if="{{canShare}}" class="operation share" bindtap="onStartAgent" aria-role="button"><image src="../dashboard/tools/share.svg" />代理转发</view>
+      <view wx:if="{{canLabel}}" class="operation labels" bindtap="onStartLabel" aria-role="button"><image src="./label.svg" />打印标签</view>
+      <view wx:if="{{canStocktake}}" class="operation" bindtap="onStocktake" aria-role="button"><image src="./stocktake.svg" />库存盘点</view>
+    </view>
+  </block>
+  <view wx:else class="pick-header row">
+    <view class="flex-1"><view class="pick-title">{{pick.title}}</view><view class="hint">{{pick.hint}}</view></view>
+    <view class="link" wx:if="{{pickMode === 'label' && canEditTemplate}}" bindtap="onEditTemplate">编辑样式</view>
+    <view class="link" bindtap="onCancelPick">取消</view>
+  </view>
+
+  <view class="sticky">
+    <view class="search-row">
+      <view class="stock-search flex-1">
+        <image class="search-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+        <input class="flex-1" placeholder="型号、规格、串码或尾号" placeholder-class="placeholder" maxlength="100" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" />
+        <view class="clear" wx:if="{{keyword}}" bindtap="onClearKeyword" aria-role="button" aria-label="清空搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+        <view class="scan" bindtap="onScan" aria-role="button" aria-label="扫码查库存"><image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg" /></view>
+      </view>
+      <view class="filter-button {{tags.length ? 'applied' : ''}}" aria-role="button" bindtap="onOpenFilter"><image src="/assets/icons/ui-filter{{dark ? '-light' : '-ink'}}.svg" />筛选{{tags.length || ''}}</view>
+    </view>
+    <scroll-view wx:if="{{!picking || pickMode === 'label'}}" class="states" scroll-x="{{true}}" show-scrollbar="{{false}}" scroll-into-view="state-{{activeFilter || 'all'}}">
+      <view class="state {{activeFilter === item.value ? 'current' : ''}}" wx:for="{{filters}}" wx:key="value" id="state-{{item.value || 'all'}}" bindtap="onFilterTap" data-value="{{item.value}}" aria-role="button">
+        {{item.label}}<text wx:if="{{!keyword && !tags.length && summary}}" class="num">{{counts[item.value || 'all'] || 0}}</text>
+      </view>
+    </scroll-view>
+    <view wx:if="{{pickMode === 'agent'}}" class="quick-filter row" bindtap="onUnshared" aria-role="button">
+      只看未开启代理转发的设备
+      <view class="toggle {{filter.sharing === 'agent_off' ? 'on' : ''}}"><view /></view>
     </view>
   </view>
-  <view wx:if="{{!picking}}" class="actions mb">
-    <view wx:if="{{canInbound}}" class="action" bindtap="onNavigate" data-url="/packages/staff/inbound/index"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/inbound.svg" /></view><text>入库</text></view>
-    <view wx:if="{{canSell}}" class="action" bindtap="onStartPick"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/outbound.svg" /></view><text>手动出库</text></view>
-    <view wx:if="{{canSell}}" class="action" bindtap="onScanOut"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/scan.svg" /></view><text>扫码出库</text></view>
-    <view wx:if="{{canShare}}" class="action" bindtap="onStartAgent"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/forward.svg" /></view><text>代理转发</text></view>
-    <view wx:if="{{canLabel}}" class="action" bindtap="onStartLabel"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/label.svg" /></view><text>打印标签</text></view>
-    <view wx:if="{{canStocktake}}" class="action stocktake-entry" bindtap="onStocktake"><view class="action-icon"><image lazy-load="{{true}}" src="/assets/icons/list.svg" /></view><text>库存盘点</text></view>
+  <view wx:if="{{tags.length && !(pickMode === 'agent' && filter.sharing === 'agent_off' && tags.length === 1)}}" class="tags">
+    <view class="tag" wx:for="{{tags}}" wx:key="key" bindtap="onRemoveTag" data-key="{{item.key}}"><text class="ellipsis">{{item.value}}</text><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
   </view>
-  <view wx:else class="notice row"><text class="flex-1">{{pickMode === 'label' ? '勾选要打印标签的设备（一次最多 ' + labelLimit + ' 台），按勾选顺序导出到同一个 PDF。' : pickMode === 'agent' ? '勾选在库可售设备，批量开启或关闭“允许代理转发”。' : pickFor === 'loan' ? '勾选要出借的在库自有设备（可多选），确认后带回出借单。' : pickFor === 'pin' ? '勾选要在商城置顶的在库设备，确认后按勾选顺序加到置顶列表末尾。' : '勾选要出库的在库设备（可多选），确认后进入收银登记实收并扣库。'}}</text><button wx:if="{{pickMode === 'label' && canEditTemplate}}" class="btn btn-line btn-sm" bindtap="onEditTemplate">编辑样式</button><button class="btn btn-line btn-sm" bindtap="onSelectAll">全选本页</button></view>
-  <view class="row gap-sm mb"><input class="search-bar flex-1" placeholder="型号 / 完整 IMEI / 设备编号" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" /><button class="btn btn-line btn-sm" bindtap="onScan">扫码</button><button class="btn btn-line btn-sm" bindtap="onToggleFilter">筛选</button></view>
-  <view wx:if="{{filterOpen}}" class="card">
-    <button class="btn btn-soft btn-block mb" bindtap="onChooseModel">{{model ? model.name : '按型号筛选'}}</button>
-    <view class="field"><view class="field-label">库龄不少于（天）</view><input class="input" type="number" value="{{ageingOver}}" data-field="ageingOver" bindinput="onFilterInput" /></view>
-    <view class="grid-2"><view><view class="field-label">最低零售价（元）</view><input class="input" type="digit" value="{{minPrice}}" data-field="minPrice" bindinput="onFilterInput" /></view><view><view class="field-label">最高零售价（元）</view><input class="input" type="digit" value="{{maxPrice}}" data-field="maxPrice" bindinput="onFilterInput" /></view></view>
-    <view class="row gap-sm mt"><button class="btn btn-line" bindtap="onResetFilter">重置全部</button><button class="btn btn-primary" bindtap="onApplyFilter">应用筛选</button></view>
+  <view wx:if="{{reviewNote && !panel}}" class="check-note" bindtap="onReview">{{reviewNote}}</view>
+  <view class="result-line row">
+    <view class="summary-line flex-1">
+      <view class="hint">{{loading && !list.length ? '查询中…' : error && !list.length ? '查询未完成' : '共 ' + total + ' 台'}}</view>
+      <picker mode="selector" range="{{sorts}}" range-key="label" value="{{sortIndex}}" bindchange="onSort">
+        <view class="sort {{sortIndex ? 'sorted' : ''}}" aria-role="button">{{sorts[sortIndex].label}}<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+      </picker>
+    </view>
+    <view wx:if="{{picking && batchText}}" class="link batch" bindtap="onSelectAll" aria-role="button">{{batchText}}</view>
+    <view wx:elif="{{!picking && canSoldLedger}}" class="link ledger" bindtap="onSoldLedger" aria-role="button">已售设备<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
   </view>
-  <scroll-view scroll-x class="mb"><view class="chips nowrap"><view wx:for="{{filters}}" wx:key="value" class="chip {{activeFilter === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilterTap">{{item.label}} {{counts[item.value || 'all'] || 0}}</view></view></scroll-view>
-  <view class="small muted mb">符合筛选 {{total}} 台；状态标签为全库数量。{{model ? '型号：' + model.name : ''}}</view>
-  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm mt-sm" bindtap="onSearch">重试</button></view>
-  <view wx:for="{{list}}" wx:key="id" class="card unit {{item.ageDays > 30 ? 'age-warning' : ''}} {{picking && selected[item.id] ? 'picked' : ''}} {{picking && pickMode !== 'label' && item.status !== 'in_stock' ? 'unpickable' : ''}}" bindtap="onItemTap" data-id="{{item.id}}" data-status="{{item.status}}">
-    <view class="row"><view wx:if="{{picking}}" class="check {{selected[item.id] ? 'on' : ''}}">{{selected[item.id] ? '✓' : ''}}</view><text class="h3 ellipsis flex-1">{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></text><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-    <view class="small muted mt-sm">{{f.code(item)}} · {{item.color}} · {{item.grade}}{{item.lotId ? ' · 同批入库' : ''}}</view>
-    <view class="row mt-sm"><text class="small {{item.ageDays > 30 ? 'price' : 'muted'}}">库龄 {{item.ageDays}} 天{{item.ageDays > 30 ? ' · 超 30 天' : ''}}</text><text class="small">零 ¥{{f.maskMoney(item.retail, privacy)}}</text></view>
-    <view wx:if="{{pickMode === 'agent'}}" class="small mt-sm {{item.flags.shareAgent ? 'agent-on' : 'muted'}}">{{item.flags.shareAgent ? '已开启代理转发' : '未开启代理转发'}}</view>
-    <view class="tiny muted mt-sm">成本 {{item.cost !== undefined ? '¥' + f.maskMoney(item.cost, privacy) : '无权限查看'}} · 批发 {{item.wholesale !== undefined ? '¥' + f.maskMoney(item.wholesale, privacy) : '无权限查看'}}</view>
+
+  <view class="unit {{picking && item.ordinal ? 'picked' : ''}} {{excluded[item.id] ? 'excluded' : ''}}" wx:for="{{list}}" wx:key="id" bindtap="onItemTap" data-index="{{index}}" data-id="{{item.id}}" aria-role="button">
+    <view class="unit-main">
+      <view class="cover">
+        <image wx:if="{{item.thumbUrl}}" class="thumb" src="{{item.thumbUrl}}" lazy-load="{{true}}" mode="aspectFill" binderror="onImageError" data-id="{{item.id}}" data-index="{{index}}" />
+        <view wx:else class="no-thumb">
+          <image src="/assets/icons/ui-box{{dark ? '-light' : ''}}.svg" />暂无预览
+        </view>
+        <view wx:if="{{picking}}" class="check {{item.ordinal || excluded[item.id] ? 'checked' : ''}}">{{excluded[item.id] ? '已加' : item.ordinal || ''}}</view>
+      </view>
+      <view class="flex-1">
+        <view class="unit-head"><view class="unit-name ellipsis flex-1">{{item.name}}</view><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
+        <view class="spec ellipsis">{{item.ram ? item.ram + ' + ' : ''}}{{item.storage}}{{item.color ? '  ' + item.color : ''}}{{item.condition === 'new' ? '  全新' : item.grade ? '  ' + item.grade : ''}}{{f.battery(item.battery) ? '  电池 ' + f.battery(item.battery) : ''}}{{item.sameLot ? '  同批入库' : ''}}</view>
+        <view class="unit-end">
+          <view class="code num">{{item.tail ? '无串码 · 编号尾 ' + item.tail : f.code(item)}}</view>
+          <view class="retail num"><text>零售</text>¥{{f.maskMoney(item.retail, privacy)}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="unit-foot">
+      <view class="age {{item.ageDays > 30 && item.status === 'in_stock' ? 'warning' : ''}}">库龄 {{item.ageDays}} 天</view>
+      <view class="charge num">成本 <text>{{item.cost === undefined ? '无权限查看' : '¥' + f.maskMoney(item.cost, privacy)}}</text></view>
+      <view class="charge num">批发 <text>{{item.wholesale === undefined ? '无权限查看' : '¥' + f.maskMoney(item.wholesale, privacy)}}</text></view>
+    </view>
+    <view wx:if="{{pickMode === 'agent'}}" class="agent-line {{item.flags.shareAgent ? 'enabled' : ''}}">{{item.flags.shareAgent ? '代理转发已开启' : '代理转发已关闭'}}</view>
   </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无符合条件的库存" /><view wx:if="{{loading}}" class="small muted mb">加载中…</view><view wx:elif="{{!error && !hasMore && list.length}}" class="tiny muted center mt">没有更多了</view>
+  <view wx:if="{{error}}" class="failure row"><text class="flex-1">{{error}}</text><view class="link" bindtap="onRetry">重试</view></view>
+  <view wx:elif="{{!loading && !list.length}}" class="empty-result">
+    <image src="/assets/icons/ui-box{{dark ? '-light' : ''}}.svg" />
+    <view>没有符合条件的设备</view>
+    <view wx:if="{{keyword || tags.length || activeFilter && (!picking || pickMode === 'label')}}" class="link" bindtap="onClearFilters">清空筛选</view>
+  </view>
+  <block wx:elif="{{loading && !list.length}}">
+    <view class="skeleton" wx:for="{{3}}" wx:key="*this"><view/><view class="flex-1"><view/><view/></view></view>
+  </block>
+  <view wx:elif="{{list.length && (loading || !hasMore)}}" class="end hint">{{loading ? '正在加载…' : '共 ' + list.length + ' 台，已全部显示'}}</view>
   <view wx:if="{{picking}}" class="footer-space"></view>
 </view>
-<view wx:if="{{pickMode === 'agent'}}" class="footer-bar">
-  <button class="btn btn-soft" bindtap="onCancelPick" disabled="{{saving}}">取消</button>
-  <button class="btn btn-line" data-on="0" bindtap="onAgentShare" disabled="{{!selectedCount || saving}}">关闭转发</button>
-  <button class="btn btn-primary" data-on="1" bindtap="onAgentShare" disabled="{{!selectedCount || saving}}">开启（{{selectedCount}}）</button>
-</view>
-<view wx:elif="{{pickMode === 'label'}}" class="footer-bar">
-  <button class="btn btn-soft" bindtap="onCancelPick" disabled="{{exporting}}">取消</button>
-  <button class="btn btn-primary" bindtap="onExportLabels" loading="{{exporting}}" disabled="{{!selectedCount || exporting}}">导出标签 PDF（{{selectedCount}} 张）</button>
-</view>
-<view wx:elif="{{picking}}" class="footer-bar">
-  <button class="btn btn-soft" bindtap="onCancelPick">取消</button>
-  <button class="btn btn-primary" bindtap="onConfirmPick" disabled="{{!selectedCount}}">{{pickFor === 'loan' ? '加入出借单' : pickFor === 'pin' ? '加入置顶' : '去收银'}}（{{selectedCount}} 台）</button>
+<view wx:if="{{picking}}" class="footer-bar pick-bar">
+  <view class="review" bindtap="onReview" aria-role="button" aria-disabled="{{!selectedCount || saving}}">
+    <view>已选 <text class="num">{{selectedCount}} / {{pick.limit}}</text></view>
+    <view class="hint row-start">{{selectedCount ? '查看已选' : '可跨页选择'}}<image wx:if="{{selectedCount}}" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+  </view>
+  <button class="btn btn-primary unit-check" wx:if="{{pickMode === 'agent' && (receipt || receiptError)}}" bindtap="onCheckReceipt" loading="{{receiptBusy}}" disabled="{{saving || receiptBusy}}">核对原提交</button>
+  <block wx:elif="{{pickMode === 'agent'}}">
+    <button class="btn btn-soft" data-on="0" bindtap="onAgentShare" disabled="{{!selectedCount || saving}}">关闭转发</button>
+    <button class="btn btn-primary" data-on="1" bindtap="onAgentShare" disabled="{{!selectedCount || saving}}">开启转发</button>
+  </block>
+  <button wx:else class="btn btn-primary" bindtap="onConfirmPick" loading="{{saving}}" disabled="{{!selectedCount || saving}}">{{pick.submit}}</button>
 </view>
 <staff-tabbar wx:else active="inventory" />
+
+<block wx:if="{{panel}}">
+  <view class="veil" bindtap="onClosePanel" catchtouchmove="noop"></view>
+  <view class="sheet">
+    <view class="sheet-head row">
+      <view class="pick-title flex-1">{{panel === 'filter' ? '筛选库存' : '已选 ' + selectedCount + ' 台'}}<text wx:if="{{reviewMatches && selectedCount && !removedTail}}" class="review-found">找到 {{reviewFound}} 台</text></view>
+      <view wx:if="{{reviewSize > selectedCount && selectedCount && !removedTail}}" class="link" bindtap="onUndoSelected" aria-role="button">撤销移除</view>
+      <view class="close" bindtap="onClosePanel" aria-role="button" aria-label="关闭"><image src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
+    </view>
+    <view wx:if="{{panel === 'review' && selectedCount && reviewSize > 1}}" class="review-search row-start">
+      <image class="search-icon" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input class="flex-1" value="{{reviewQuery}}" bindinput="onReviewInput" maxlength="60" confirm-type="search" placeholder="在已选里找型号、颜色或尾号" placeholder-class="placeholder" aria-label="查找已选设备" />
+      <view class="clear" wx:if="{{reviewQuery}}" bindtap="onResetReview" aria-role="button" aria-label="清空已选搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <scroll-view class="sheet-body {{panel === 'review' ? 'review-body' : ''}} {{reviewSize >= 4 && selectedCount ? 'review-long' : ''}}" scroll-y="{{true}}">
+      <view wx:if="{{panel === 'filter'}}" class="form">
+        <view class="field-name">设备型号</view>
+        <view class="model field-control row" bindtap="onChooseModel">
+          <text class="flex-1 ellipsis {{draft.model ? '' : 'hint'}}">{{draft.model.name || '选择型号'}}</text>
+          <view wx:if="{{draft.model}}" class="link" catchtap="onClearModel">清除</view>
+          <image wx:else src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+        </view>
+        <view class="field-name">新旧状态</view>
+        <view class="option-grid">
+          <view class="option {{draft.condition === item.value ? 'chosen-option' : ''}}" wx:for="{{conditionOptions}}" wx:key="value" data-key="condition" data-value="{{item.value}}" bindtap="onFilterOption" aria-role="button">{{item.label}}</view>
+        </view>
+        <view class="field-name">展示与转发开关</view>
+        <view class="option-grid">
+          <view class="option {{draft.sharing === item.value ? 'chosen-option' : ''}}" wx:for="{{sharingOptions}}" wx:key="value" data-key="sharing" data-value="{{item.value}}" bindtap="onFilterOption" aria-role="button">{{item.label}}</view>
+        </view>
+        <view class="field-name">零售价（元）</view>
+        <view class="grid-2">
+          <input class="field-control" type="digit" value="{{draft.minPrice}}" data-field="minPrice" placeholder="最低价" placeholder-class="placeholder" bindinput="onFilterInput" />
+          <input class="field-control" type="digit" value="{{draft.maxPrice}}" data-field="maxPrice" placeholder="最高价" placeholder-class="placeholder" bindinput="onFilterInput" />
+        </view>
+        <view class="field-name">库龄（天）</view>
+        <input class="field-control" type="number" maxlength="5" value="{{draft.ageingOver}}" data-field="ageingOver" placeholder="不少于" placeholder-class="placeholder" bindinput="onFilterInput" />
+        <view class="serial row" bindtap="onToggleNoSerial" aria-role="button">只看无串码设备<view class="toggle {{draft.noSerial ? 'on' : ''}}"><view /></view></view>
+      </view>
+      <view wx:else class="chosen">
+        <view wx:if="{{pickMode === 'agent' && (receipt || receiptError)}}" class="check-note">请先核对上次库存操作，再调整选择。</view>
+        <view wx:elif="{{reviewNote && selectedCount}}" class="check-note">{{reviewNote}}</view>
+        <view wx:if="{{!selectedCount}}" class="review-empty">已清空本次选择</view>
+        <view wx:elif="{{removedTail}}" class="review-empty">
+          <view class="review-mark"><image src="/assets/icons/ui-check-on{{dark ? '-light' : ''}}.svg" /></view>
+          <view class="chosen-name">已移出清单</view>
+          <view class="hint">设备编号尾号 {{removedTail}}，其余 {{selectedCount}} 台已保留</view>
+          <view class="link" bindtap="onUndoSelected" aria-role="button">撤销移除</view>
+        </view>
+        <view wx:elif="{{reviewMatches && !reviewFound}}" class="review-empty">
+          <view class="chosen-name">已选清单里没有匹配的设备</view>
+          <view class="hint">试试型号、颜色、串码尾号或设备编号后六位</view>
+        </view>
+        <block wx:for="{{selectedRows}}" wx:key="id">
+          <view wx:if="{{!reviewMatches || reviewMatches[item.id]}}" class="chosen-item row">
+            <view class="ordinal num">{{index + 1}}</view>
+            <view class="flex-1">
+              <view class="chosen-name">{{item.name}}</view>
+              <view wx:if="{{item.ram || item.storage || item.color}}" class="chosen-spec">{{item.ram || ''}}{{item.ram && item.storage ? ' + ' : ''}}{{item.storage || ''}} {{item.color || ''}}</view>
+              <view class="chosen-codes num"><text wx:if="{{item.imeiMasked || item.serialMasked}}">{{f.code(item)}}</text><text>编号尾 {{item.tail}}</text></view>
+              <view wx:if="{{pickMode === 'agent'}}" class="hint {{item.flagChanged ? 'flag-changed' : ''}}">{{item.flagChanged ? '已变更 · ' : ''}}{{item.shareAgent ? '允许转发' : '未开启转发'}}</view>
+            </view>
+            <view wx:if="{{pickMode !== 'agent' || (!receipt && !receiptError)}}" class="link remove" bindtap="onRemoveSelected" data-id="{{item.id}}" aria-role="button" aria-label="移除第 {{index + 1}} 台 {{item.name}} 编号尾 {{item.tail}}">移除</view>
+          </view>
+        </block>
+      </view>
+    </scroll-view>
+    <view wx:if="{{panel === 'filter'}}" class="sheet-actions">
+      <button class="btn btn-soft" bindtap="onResetDraft">重置</button>
+      <button class="btn btn-primary" bindtap="onApplyFilter">应用筛选</button>
+    </view>
+    <view wx:else class="sheet-actions">
+      <button wx:if="{{!selectedCount && reviewSize}}" class="btn btn-soft" bindtap="onUndoSelected">撤销清空</button>
+      <button wx:elif="{{reviewMatches}}" class="btn btn-soft" bindtap="onResetReview">显示全部</button>
+      <button wx:elif="{{pickMode !== 'agent' || (!receipt && !receiptError)}}" class="btn btn-soft" bindtap="onClearSelected">清空已选</button>
+      <button class="btn btn-primary" bindtap="onClosePanel">{{selectedCount ? '核对完成' : '继续选机'}}</button>
+    </view>
+  </view>
+</block>
 </theme-shell>

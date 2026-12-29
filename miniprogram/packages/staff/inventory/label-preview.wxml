@@ -1,0 +1,35 @@
+<template name="label-paper">
+  <view class="lp-board">
+    <view class="lp-grip"><text class="lp-title">{{caption || '实际排版'}}</text>
+      <text class="lp-rule">{{dpi}} DPI</text>
+      <view class="lp-eye" aria-label="{{privacy?'显示价格与条码':'隐藏价格与条码'}}" aria-role="button" bindtap="onPrivacy">
+        <image src="/assets/icons/ui-{{privacy?'hidden':'visible'}}-white.svg"/>
+      </view>
+    </view>
+    <view class="lp-print">
+      <view class="lp-dim"><text>60 mm</text></view>
+      <view class="lp-left"><text>40 mm</text></view>
+      <view class="lp-slot">
+        <view wx:if="{{sheet.src}}" class="lp-paper">
+          <image src="{{sheet.src}}" mode="aspectFit"/>
+          <block wx:if="{{editable}}">
+            <view wx:for="{{sheet.info.boxes}}" wx:key="index"
+              class="lp-box {{active===item.index?'lp-focus':''}}"
+              style="top: {{item.top}}%;height: {{item.height}}%;" bindtap="onSelect" data-row="{{item.index}}"
+              aria-role="button" aria-label="编辑第 {{item.index+1}} 行"></view>
+          </block>
+        </view>
+        <view wx:else class="lp-absent">{{sheet.error || emptyText || '暂无预览'}}</view>
+      </view>
+    </view>
+    <view class="lp-tail">
+      <view wx:if="{{count>1}}" class="lp-arrows">
+        <view class="lp-prev {{index===0?'lp-dimmed':''}}" aria-role="button" aria-label="上一张" bindtap="onSelect" data-index="{{index-1}}"><image src="/assets/icons/ui-chevron-white.svg"/></view>
+        <view class="lp-counter">{{index+1}} <text>/ {{count}}</text></view>
+        <view class="lp-next {{index===count-1?'lp-dimmed':''}}" aria-role="button" aria-label="下一张" bindtap="onSelect" data-index="{{index+1}}"><image src="/assets/icons/ui-chevron-white.svg"/></view>
+      </view>
+      <view wx:elif="{{sheet.src}}" class="lp-type">{{sheet.info.source?sheet.info.source+' 条码':'纯文字'}}</view>
+      <text class="lp-alt">{{hint || (privacy?'价格与条码已遮挡':sheet.info.dots?sheet.info.dots+' 点 / 模块':'')}}</text>
+    </view>
+  </view>
+</template>

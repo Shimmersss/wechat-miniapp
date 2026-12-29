@@ -1,177 +1,220 @@
-/**
- * 首页排序筛选栏：排序、型号选择、筛选抽屉，以及成色 / 价格 / 电池三个下拉面板。
- * 所有条件先改草稿，点确定才生效；确定按钮上的台数由服务端按草稿统计。
- *
- * 属性：value  当前生效的筛选条件（见 utils/shop-filter.js 的 EMPTY_FILTERS）
- * 事件：change  detail 为生效后的完整条件
- *       overlay detail { open, full }：面板开合；full 表示全屏层，页面要把筛选栏层级提到搜索框之上
- * 方法：close() 收起所有面板
- */
+/** 首页和搜索共用。外部 value 是已应用的条件，面板和型号选择器各保留一层可撤回的草稿。 */
 const api = require('../../api/index');
-const { CONDITION_TYPE, GRADE_OPTIONS } = require('../../constants/status');
-const { EMPTY_FILTERS, PRICE_RANGES, BATTERY_OPTIONS, toQuery, priceError, filterCount, scopeCategory, showBattery } = require('../../utils/shop-filter');
-const { findBrandEntry, brandRank } = require('../../constants/shop-brands');
+const { identity } = require('../../utils/shop-selection');
+const { EMPTY_FILTERS, filterCount, chooseModel, priceError, removeTag, toQuery } = require('../../utils/shop-filter');
+const { directory, position, searchModels } = require('../../utils/shop-models');
+const { choices, scopeLabel } = require('./choices');
+
+const STEP = 36;
 
 Component({
-  properties: { value: { type: Object, value: EMPTY_FILTERS } },
-
+  properties: {
+    value: { type: Object, value: EMPTY_FILTERS }, names: { type: Object, value: {} },
+    keyword: { type: String, value: '' }, dark: { type: Boolean, value: false }
+  },
   data: {
-    open: '', // grade | price | battery | drawer
-    modelOpen: false,
-    draft: EMPTY_FILTERS,
-    previewTotal: null,
-    count: 0,
-    gradeOptions: GRADE_OPTIONS,
-    priceRanges: PRICE_RANGES,
-    batteryOptions: BATTERY_OPTIONS,
-    conditionOptions: [{ value: '', label: '全部' }].concat(CONDITION_TYPE),
-    categories: [],
-    categoryIndex: 0,
-    brandIndex: 0,
-    modelDraft: { id: '', name: '' },
-    showBattery: true
+    open: false, modelOpen: false, count: 0, draft: EMPTY_FILTERS, scope: '',
+    ...choices(null, EMPTY_FILTERS), expanded: {}, busy: false, warning: '', invalid: '',
+    modelLoading: false, modelError: '', input: '', kind: '', brand: '', kinds: [], brands: [],
+    models: [], matches: 0, picked: null, modelTop: 0, condition: ''
   },
-
   observers: {
-    value(v) { this.setData({ count: filterCount(v), showBattery: showBattery(v) }); }
+    value(filters) { this.setData({ count: filterCount(filters) }); },
+    keyword() { if (this.data.open) this.preview(); }
   },
-
+  lifetimes: {
+    detached() { this.cancelPreview(); this.cancelModels(); }
+  },
   methods: {
+    cancelPreview() {
+      clearTimeout(this.previewTimer);
+      this.revision = (this.revision || 0) + 1;
+    },
+    cancelModels() {
+      this.modelRevision = (this.modelRevision || 0) + 1;
+      this.catalog = this.results = null;
+      this.modelScroll = 0;
+    },
     close() {
-      this.setData({ open: '', modelOpen: false });
-      this.notifyOverlay();
+      this.cancelPreview();
+      this.cancelModels();
+      if (!this.data.open && !this.data.modelOpen) return;
+      this.setData({ open: false, modelOpen: false, draft: EMPTY_FILTERS, groups: [], models: [],
+        kinds: [], brands: [], picked: null, ...choices(null, EMPTY_FILTERS), busy: false, invalid: '', warning: '', scope: '' });
+      this.overlay();
     },
-
-    notifyOverlay() {
-      const { open, modelOpen } = this.data;
-      this.triggerEvent('overlay', { open: !!open || modelOpen, full: open === 'drawer' || modelOpen });
+    overlay() {
+      const open = this.data.open || this.data.modelOpen;
+      this.triggerEvent('overlay', { open, full: open });
     },
-
-    openPanel(open) {
-      this.setData({ open, draft: { ...this.data.value } });
-      this.notifyOverlay();
-      this.preview();
+    onMask() { return this.data.modelOpen ? this.onCloseModel() : this.close(); },
+    onRelax() {
+      const best = this.data.relax[0];
+      if (!best) return;
+      this.setData({ draft: removeTag(this.data.draft, best.field) });
+      this.onConfirm();
     },
-
-    onPanel(e) {
-      const { panel } = e.currentTarget.dataset;
-      if (this.data.open === panel) return this.close();
-      return this.openPanel(panel);
+    onPanel() {
+      this.context = identity();
+      const draft = { ...this.data.value };
+      this.setData({ open: true, draft, expanded: {}, ...choices(null, draft) });
+      this.overlay();
+      return this.preview(true);
     },
-
     onSort(e) {
-      const { sort } = e.currentTarget.dataset;
       const current = this.data.value.sort;
-      const next = sort === 'price' ? (current === 'price_asc' ? 'price_desc' : 'price_asc') : '';
+      const next = e.currentTarget.dataset.sort === 'price' ? (current === 'price_asc' ? 'price_desc' : 'price_asc') : '';
       if (next === current) return;
       this.close();
       this.triggerEvent('change', { ...this.data.value, sort: next });
     },
-
-    /** 单选项：再点一次取消 */
     onPick(e) {
       const { field, value } = e.currentTarget.dataset;
-      this.setData({ [`draft.${field}`]: this.data.draft[field] === value ? '' : value });
+      const draft = this.data.draft;
+      this.setData({ draft: { ...draft, [field]: draft[field] === value ? '' : value } });
       this.preview();
     },
-
+    onClearField(e) {
+      this.setData({ draft: removeTag(this.data.draft, e.currentTarget.dataset.field) });
+      this.preview();
+    },
     onPriceInput(e) {
-      this.setData({ [`draft.${e.currentTarget.dataset.field}`]: e.detail.value.trim() });
-      this.preview();
+      this.setData({ ['draft.' + e.currentTarget.dataset.field]: e.detail.value.trim() });
+      this.preview(false, 320);
     },
-
     onPriceRange(e) {
-      const { min, max } = e.currentTarget.dataset;
-      this.setData({ 'draft.priceMin': min, 'draft.priceMax': max });
+      const range = this.data.bars[e.currentTarget.dataset.index];
+      if (!range) return;
+      const { min, max } = range, { priceMin, priceMax } = this.data.draft;
+      const clear = min === priceMin && max === priceMax;
+      this.setData({ 'draft.priceMin': clear ? '' : min, 'draft.priceMax': clear ? '' : max });
       this.preview();
     },
-
-    /** 按当前草稿统计台数；连续点选时只保留最后一次结果 */
-    preview() {
-      clearTimeout(this.previewTimer);
-      this.previewTimer = setTimeout(async () => {
-        const { draft } = this.data;
-        const revision = this.revision = (this.revision || 0) + 1;
-        if (priceError(draft.priceMin, draft.priceMax)) return this.setData({ previewTotal: null });
+    onExpand(e) {
+      const { field } = e.currentTarget.dataset;
+      this.setData({ ['expanded.' + field]: !this.data.expanded[field] });
+    },
+    onRetry() { return this.preview(true); },
+    onRefreshStock() {
+      if (this.data.open) this.preview(true);
+      if (this.data.modelOpen) return this.loadModels(true);
+    },
+    preview(immediate = false, delay = 145) {
+      this.cancelPreview();
+      const { draft, keyword } = this.data, revision = this.revision;
+      const invalid = priceError(draft.priceMin, draft.priceMax);
+      this.setData({ busy: !invalid, invalid, warning: '', previewTotal: null, relax: [], from: '',
+        scope: scopeLabel(draft, this.data.names) });
+      if (invalid) return;
+      const run = async () => {
         try {
-          const res = await api.shop.units({ ...toQuery(draft), page: 1, pageSize: 1 });
-          if (revision === this.revision) this.setData({ previewTotal: res.total });
-        } catch (e) {
-          if (revision === this.revision) this.setData({ previewTotal: null });
+          const result = await api.shop.facets({ ...toQuery(draft), keyword: keyword.trim() });
+          if (revision !== this.revision) return;
+          if (identity() !== this.context) return this.close();
+          this.setData({ ...choices(result, draft, this.data.groups), busy: false });
+        } catch (error) {
+          if (revision !== this.revision) return;
+          if (identity() !== this.context) return this.close();
+          this.setData({ ...choices(null, draft), busy: false, warning: error.message || '暂时无法核对现货' });
         }
-        return null;
-      }, 200);
+      };
+      if (immediate) return run();
+      this.previewTimer = setTimeout(run, delay);
     },
-
     onReset() {
-      const { open, value } = this.data;
-      const keep = open === 'grade' ? { grade: '' } : open === 'price' ? { priceMin: '', priceMax: '' } : open === 'battery' ? { batteryMin: '' } : { modelId: '', modelName: '', condition: '', grade: '', batteryMin: '', priceMin: '', priceMax: '' };
-      this.setData({ draft: { ...this.data.draft, ...keep, sort: value.sort, brand: value.brand, brandKey: value.brandKey, category: value.category } });
-      this.preview();
+      const draft = { ...EMPTY_FILTERS, sort: this.data.value.sort };
+      this.setData({ draft, expanded: {} });
+      return this.preview(true);
     },
-
     onConfirm() {
-      const { draft } = this.data;
-      const error = priceError(draft.priceMin, draft.priceMax);
-      if (error) return wx.showToast({ title: error, icon: 'none' });
+      const { draft, invalid } = this.data;
+      if (invalid) return wx.showToast({ title: invalid, icon: 'none' });
+      if (this.context !== identity()) return this.close();
       this.close();
-      return this.triggerEvent('change', { ...draft });
+      this.triggerEvent('change', { ...draft });
     },
 
-    // ---------- 选择型号 ----------
-
-    async onOpenModel() {
-      const fromDrawer = this.data.open === 'drawer';
-      if (!fromDrawer) this.setData({ open: '', draft: { ...this.data.value } });
-      this.setData({ modelOpen: true, modelDraft: { id: this.data.draft.modelId, name: this.data.draft.modelName } });
-      this.fromDrawer = fromDrawer;
-      this.notifyOverlay();
+    onOpenModel() {
+      if (!this.data.open) this.context = identity();
+      const draft = this.data.open ? this.data.draft : { ...this.data.value };
+      const picked = draft.modelId ? { id: draft.modelId, name: draft.modelName, category: draft.modelCategory } : null;
+      this.setData({ modelOpen: true, draft, picked, condition: draft.condition, input: '',
+        kinds: [], brands: [], models: [], matches: 0, modelTop: 0 });
+      this.overlay();
+      return this.loadModels(false);
+    },
+    onRetryModels() { return this.loadModels(false); },
+    async loadModels(preserve) {
+      this.cancelModels();
+      const revision = this.modelRevision;
+      this.setData({ modelError: '', modelLoading: true });
       try {
         const categories = await api.shop.categories();
-        this.setData({ categories, ...this.modelPosition(categories, this.data.draft) });
-      } catch (e) {
-        wx.showToast({ title: e.message || '型号加载失败', icon: 'none' });
+        if (revision !== this.modelRevision) return;
+        if (this.context !== identity()) return this.close();
+        this.catalog = directory(categories);
+        const { kinds, rows } = this.catalog;
+        const { draft, picked } = this.data;
+        const selected = picked && rows.find(row => row.model.id === picked.id);
+        const start = preserve && kinds.some(k => k.value === this.data.kind) ? {} : position(this.catalog, draft);
+        this.setData({ kinds: kinds.map(({value,label}) => ({value,label})), ...start,
+          picked: selected ? { id: selected.model.id, name: selected.model.name, category: selected.category } : null });
+        this.updateModels();
+      } catch (error) {
+        if (revision === this.modelRevision) this.setData({ modelError: error.message || '型号加载失败', models: [], matches: 0 });
+      } finally {
+        if (revision === this.modelRevision) this.setData({ modelLoading: false });
       }
     },
-
-    /** 首页已选入口时，型号弹层定位到对应分类和品牌 */
-    modelPosition(categories, draft) {
-      const category = scopeCategory(draft);
-      const categoryIndex = Math.max(0, categories.findIndex((c) => c.value === category));
-      const entry = draft.brandKey ? findBrandEntry(draft.brandKey) : null;
-      const brands = (categories[categoryIndex] && categories[categoryIndex].brands) || [];
-      const brandIndex = entry && entry.type === 'brand' ? Math.max(0, brands.findIndex((b) => brandRank(b.value, b.label) === brandRank(entry.names[0]))) : 0;
-      return { categoryIndex, brandIndex };
+    updateModels(patch = {}) {
+      if (!this.catalog) return;
+      const state = { ...this.data, ...patch };
+      const { rows, brands } = searchModels(this.catalog, state);
+      this.results = rows;
+      this.setData({ ...patch, brands, models: rows.slice(0, STEP), matches: rows.length, modelTop: 0 });
     },
-
-    onCategory(e) { this.setData({ categoryIndex: e.currentTarget.dataset.index, brandIndex: 0 }); },
-    onBrand(e) { this.setData({ brandIndex: e.currentTarget.dataset.index }); },
-
+    onModelScroll(e) { this.modelScroll = e.detail.scrollTop; },
+    resetModels(patch) {
+      // 绑定值没变时 scroll-top 不会重新生效，先同步实际滚动位置。
+      if (this.modelScroll) this.setData({ modelTop: this.modelScroll });
+      this.modelScroll = 0;
+      this.updateModels(patch);
+    },
+    onModelSearch(e) { this.resetModels({ input: e.detail.value }); },
+    onClearSearch() { this.resetModels({ input: '' }); },
+    onAllConditions() { this.resetModels({ condition: '', picked: null }); },
+    onKind(e) { this.resetModels({ kind: e.currentTarget.dataset.value, brand: '', input: '' }); },
+    onBrand(e) { this.resetModels({ brand: e.currentTarget.dataset.value }); },
+    onMoreModels() {
+      const start = this.data.models.length;
+      if (!this.results || start >= this.results.length) return;
+      const patch = {};
+      this.results.slice(start, start + STEP).forEach((row, i) => { patch['models[' + (start + i) + ']'] = row; });
+      this.setData(patch);
+    },
     onModel(e) {
-      const { id, name } = e.currentTarget.dataset;
-      if (!id) return wx.showToast({ title: '该型号暂无现货', icon: 'none' });
-      const same = this.data.modelDraft.id === id;
-      return this.setData({ modelDraft: same ? { id: '', name: '' } : { id, name } });
+      const model = this.data.models[e.currentTarget.dataset.index];
+      if (model) this.setData({ picked: this.data.picked?.id === model.id ? null : model });
     },
-
     onCloseModel() {
-      this.setData({ modelOpen: false });
-      this.notifyOverlay();
+      this.cancelModels();
+      this.setData({ modelOpen: false, models: [], kinds: [], brands: [], picked: null, input: '',
+        ...(this.data.open ? {} : { draft: EMPTY_FILTERS }) });
+      this.overlay();
     },
-
-    onResetModel() { this.setData({ modelDraft: { id: '', name: '' } }); },
-
-    /** 选型号后清掉品牌和首页入口，避免两个条件互相矛盾 */
+    onResetModel() {
+      this.setData({ picked: null });
+      return this.onConfirmModel();
+    },
     onConfirmModel() {
-      const { id, name } = this.data.modelDraft;
-      const keep = this.data.draft;
-      const draft = { ...keep, modelId: id, modelName: name, brand: id ? '' : keep.brand, brandKey: id ? '' : keep.brandKey, category: id ? '' : keep.category };
-      this.setData({ draft, modelOpen: false });
-      this.notifyOverlay();
-      if (this.fromDrawer) return this.preview();
-      return this.triggerEvent('change', draft);
+      if (this.context !== identity()) return this.close();
+      const { picked, condition } = this.data;
+      const draft = chooseModel({ ...this.data.draft, condition }, picked);
+      this.setData({ draft });
+      this.onCloseModel();
+      if (this.data.open) return this.preview(true);
+      this.triggerEvent('change', draft);
     },
-
     noop() {}
   }
 });

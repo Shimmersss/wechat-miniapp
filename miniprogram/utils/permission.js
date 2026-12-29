@@ -24,4 +24,12 @@ function canSeeField(user, field) {
   return !!user && roles.includes(user.role);
 }
 
-module.exports = { isStaff, isAgent, can, canSeeField };
+/** 影响页面授权与可见数据的身份变化必须使旧视图失效，昵称和权限列表顺序不影响授权。 */
+function accessKey(user) {
+  if (!user) return '';
+  const sorted = values => Array.isArray(values) ? values.slice().sort() : [];
+  return JSON.stringify([user.id, user.role, user.staffNo, user.storeId, user.agentStatus,
+    sorted(user.permissions), sorted(user.visibleFields)]);
+}
+
+module.exports = { isStaff, isAgent, can, canSeeField, accessKey };

@@ -1,7 +1,8 @@
 /** 路由封装：拼接 query、处理 tabBar 页、页面栈溢出 */
 const ROUTES = require('../constants/routes');
 
-const TAB_PAGES = [ROUTES.SHOP, ROUTES.CATEGORY, ROUTES.AGENT_LANDING, ROUTES.MINE];
+const { SHOP_TABS } = require('../constants/navigation');
+const TAB_PAGES = SHOP_TABS.map(tab => '/' + tab.path);
 const MAX_STACK = 10;
 
 function withQuery(path, query) {
@@ -13,15 +14,19 @@ function withQuery(path, query) {
   return qs ? `${path}?${qs}` : path;
 }
 
-function logFail(api, url) {
-  return (err) => console.warn(`[router] ${api} 失败: ${url}`, err && err.errMsg);
+// 页面参数或宿主错误可能带联系人、搜索词、分享编号。日志只记录页面路径。
+function logFail(api, url, onFailure) {
+  return err => {
+    if (typeof onFailure === 'function') return onFailure(err);
+    console.warn(`[router] ${api} 失败 ${url.split('?')[0]}`);
+  };
 }
 
-function go(path, query) {
-  if (TAB_PAGES.includes(path)) return wx.switchTab({ url: path, fail: logFail('switchTab', path) });
+function go(path, query, onFailure) {
+  if (TAB_PAGES.includes(path)) return wx.switchTab({ url: path, fail: logFail('switchTab', path, onFailure) });
   const url = withQuery(path, query);
-  if (getCurrentPages().length >= MAX_STACK) return wx.redirectTo({ url, fail: logFail('redirectTo', url) });
-  return wx.navigateTo({ url, fail: logFail('navigateTo', url) });
+  if (getCurrentPages().length >= MAX_STACK) return wx.redirectTo({ url, fail: logFail('redirectTo', url, onFailure) });
+  return wx.navigateTo({ url, fail: logFail('navigateTo', url, onFailure) });
 }
 
 function redirect(path, query) {

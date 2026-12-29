@@ -2,6 +2,7 @@ const config = require('./config/index');
 const auth = require('./utils/auth');
 const channel = require('./utils/channel');
 const track = require('./utils/track');
+const network = require('./utils/network');
 const theme = require('./utils/theme');
 
 App({
@@ -21,14 +22,18 @@ App({
     this.globalData.privacy = !!wx.getStorageSync('privacy');
     // 主题要在首屏渲染前定下来，避免闪一下浅色
     this.globalData.theme = theme.init();
+    network.listen(offline => { if (!offline) track.flush(); });
+    network.start();
   },
 
   onShow(options) {
     channel.captureFromLaunch(options);
+    network.check();
+    if (!network.offline()) track.flush();
   },
 
   onHide() {
-    track.flush();
+    if (!network.offline()) track.flush();
   },
 
   setPrivacy(on) {

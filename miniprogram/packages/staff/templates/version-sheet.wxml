@@ -1,0 +1,37 @@
+<view class="shade" catchtouchmove="onBlockTouch"></view>
+<view class="catalog-sheet">
+  <view class="sheet-head">
+    <view class="sheet-title">{{merge ? '合并版本 v' + merge.version : comparing ? '对比版本 v' + comparing.version : '核对修改'}}</view>
+    <button wx:if="{{merge}}" class="catalog-link" bindtap="onKeepDraft">保留草稿</button>
+    <button wx:elif="{{comparing}}" class="catalog-link" bindtap="onCloseCompare">关闭</button>
+    <button wx:else class="catalog-link" bindtap="onCloseReview">继续编辑</button>
+  </view>
+  <scroll-view scroll-y="{{true}}" class="edit-body tall">
+    <block wx:if="{{merge}}">
+      <view class="caption">模板已更新。其他修改会自动合并到草稿，合并后仍需核对发布。</view>
+      <view wx:for="{{merge.conflicts}}" wx:key="id" class="conflict">
+        <view class="bar-title">{{item.label}}</view>
+        <view class="candidate {{item.choice === 'local' ? 'selected' : ''}}" aria-role="radio" aria-checked="{{item.choice === 'local'}}" data-key="{{item.id}}" data-side="local" bindtap="onResolve">
+          <view class="candidate-title">我的草稿</view>{{item.local}}
+        </view>
+        <view class="candidate {{item.choice === 'remote' ? 'selected' : ''}}" aria-role="radio" aria-checked="{{item.choice === 'remote'}}" data-key="{{item.id}}" data-side="remote" bindtap="onResolve">
+          <view class="candidate-title">已发布版本</view>{{item.remote}}
+        </view>
+      </view>
+      <view class="edit-label">线上版本的改动</view>
+    </block>
+    <view wx:elif="{{comparing}}" class="caption">{{comparing.changes.length ? '以下是把本次草稿换成此版本后的变化。' : '此版本与当前草稿一致。'}}</view>
+    <view wx:else class="caption">v{{detail.version}} 将更新为 v{{detail.version + 1}}，已有设备保留入库时的字段快照。</view>
+    <view wx:for="{{merge ? merge.remoteChanges : comparing ? comparing.changes : changes}}" wx:key="id" class="difference">
+      <view class="difference-title">
+        <text class="verb">{{item.action}}</text><text class="grow">{{item.label}}</text>
+        <text wx:if="{{item.exposure}}" class="attention">新增对外可见</text>
+      </view>
+      <view class="footnote">{{item.detail}}</view>
+    </view>
+    <view class="edit-error" wx:if="{{merge.error || comparing.error}}">{{merge ? merge.error : comparing.error}}</view>
+  </scroll-view>
+  <button class="btn btn-block btn-primary" wx:if="{{merge}}" disabled="{{merge.unresolved > 0 || !!merge.error}}" bindtap="onMerge">{{merge.unresolved ? '还有 ' + merge.unresolved + ' 项待选择' : '合并到草稿'}}</button>
+  <button class="btn btn-block btn-primary" wx:elif="{{comparing}}" disabled="{{!comparing.changes.length || !!comparing.error}}" bindtap="onRestore">用此版本生成草稿</button>
+  <button wx:else class="btn btn-block btn-primary" bindtap="onPublish" loading="{{publishing}}" disabled="{{publishing}}">发布新版本</button>
+</view>

@@ -1,43 +1,125 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container">
-  <view wx:if="{{error}}" class="notice">{{error}}</view>
-  <view wx:if="{{overview}}" class="card dark">
-    <view class="label">待转账收益</view>
-    <view class="amount">¥{{f.money(overview.pendingAmount)}}</view>
-    <view class="grid-2 mt">
-      <view><view class="label">已转账累计</view><view class="sub">¥{{f.money(overview.settledAmount)}}</view></view>
-      <view><view class="label">加价上限</view><view class="sub">¥{{f.money(overview.markupMax)}} / 台</view></view>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+<view class="container catalog">
+  <block wx:if="{{!manage}}">
+    <view wx:if="{{overviewError}}" class="problem row">
+      <text class="flex-1">{{overviewError}}</text><button class="btn btn-sm btn-line" bindtap="loadOverview">重试</button>
     </view>
-  </view>
-  <view wx:if="{{overview}}" class="card">
-    <view class="grid-4">
-      <metric-item align="center" label="今日访客" value="{{overview.todayVisitors}}" />
-      <metric-item align="center" label="今日分享" value="{{overview.todayShares}}" />
-      <metric-item align="center" label="锁定中" value="{{overview.lockedOrders}}" />
-      <metric-item align="center" label="已成交" value="{{overview.soldOrders}}" />
-    </view>
-  </view>
-
-  <view class="entries mb">
-    <view class="entry" bindtap="onNavigate" data-url="/packages/agent/orders/index"><view class="entry-icon"><image lazy-load="{{true}}" src="/assets/icons/list.svg" /></view><text>我的订单</text></view>
-    <view class="entry" bindtap="onNavigate" data-url="/packages/agent/commission/index"><view class="entry-icon"><image lazy-load="{{true}}" src="/assets/icons/chart.svg" /></view><text>收益明细</text></view>
-    <view class="entry" bindtap="onNavigate" data-url="/packages/agent/markup/index"><view class="entry-icon"><image lazy-load="{{true}}" src="/assets/icons/layers.svg" /></view><text>加价管理</text></view>
-    <view class="entry" bindtap="onNavigate" data-url="/packages/agent/invite/index"><view class="entry-icon"><image lazy-load="{{true}}" src="/assets/icons/users.svg" /></view><text>邀请代理</text></view>
-  </view>
-
-  <section-card title="可转发库存" subtitle="门店开放代理转发的在库设备">
-    <view wx:for="{{units}}" wx:key="id" class="unit">
-      <image lazy-load="{{true}}" class="thumb" src="{{item.cover}}" mode="aspectFill" />
-      <view class="flex-1">
-        <view class="h3 ellipsis">{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></view>
-        <view class="tiny muted ellipsis">{{item.color}} · {{item.grade}}</view>
-        <view class="row mt-sm"><price-tag value="{{item.sharePrice}}" size="sm" /><text class="tiny muted" data-id="{{item.id}}" bindtap="onMarkup">加价 ¥{{item.markup}} ›</text></view>
-        <view wx:if="{{item.aboveRetail}}" class="tiny price">高于门店零售价 ¥{{item.retail}}</view>
+    <view wx:else class="earning">
+      <image class="wave" src="/assets/account/wave.svg" aria-hidden="{{true}}" />
+      <view class="row">
+        <view class="pending" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}">
+          <text>待转账收益</text><image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" />
+        </view>
+        <view class="locked" bindtap="onOpenLocked" aria-role="button">锁定中 {{overview ? overview.lockedOrders : '—'}}<image src="/assets/icons/ui-chevron-white.svg" /></view>
       </view>
-      <button class="btn btn-primary btn-sm" data-id="{{item.id}}" bindtap="onShare">转发</button>
+      <view class="amount num {{overview.pendingAmount >= 10000000 || overview.pendingAmount <= -1000000 ? 'compact' : ''}}">
+        <text class="yen">¥</text>{{overview ? f.maskMoney(overview.pendingAmount, privacy, 2) : '—'}}
+      </view>
+      <view class="sub-metrics">
+        <view class="sub"><view>已转账累计</view><view class="value num">¥{{overview ? f.maskMoney(overview.settledAmount, privacy) : '—'}}</view></view>
+        <view class="sub"><view>每台上限</view><view class="value num">¥{{overview ? f.maskMoney(overview.markupMax, privacy) : '—'}}</view></view>
+        <view class="sub"><view>累计成交</view><view class="value num">{{overview ? overview.soldOrders : '—'}}</view></view>
+      </view>
     </view>
-    <empty-state wx:if="{{!loading && !units.length}}" text="门店暂未开放可转发的设备" />
-  </section-card>
+    <view class="card quick-actions">
+      <view class="grid-4">
+        <view class="quick" wx:for="{{entries}}" wx:key="url" data-url="{{item.url}}" bindtap="onNavigate" aria-role="button">
+          <image src="/assets/account/{{item.icon}}.svg" /><text>{{item.text}}</text>
+        </view>
+      </view>
+      <view wx:if="{{overview}}" class="traffic row" bindtap="onShares" aria-label="查看代理分享记录" aria-role="button">
+        <view>今日访客<text>{{overview.todayVisitors}}</text></view>
+        <view>浏览<text>{{overview.todayViews}}</text></view>
+        <view>分享<text>{{overview.todayShares}}</text></view>
+        <image style="width: 24rpx; height: 24rpx" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+      </view>
+    </view>
+  </block>
+
+  <view class="search-region">
+    <view class="section-title row">
+      <view>{{manage ? '加价管理' : '可转发库存'}}<text class="num" wx:if="{{total !== null}}">{{total}} 台</text></view>
+      <view wx:if="{{manage || privacy}}" class="privacy" bindtap="togglePrivacy" aria-role="button">{{privacy ? '显示金额' : '隐藏金额'}}</view>
+      <view wx:elif="{{blocked}}" class="blocked" bindtap="onFilter" data-id="blocked">{{blocked}} 台需调整</view>
+    </view>
+    <view class="search-row">
+      <image src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input class="search-input" maxlength="100" placeholder="搜索型号、容量、颜色或成色" placeholder-class="muted" value="{{keyword}}" bindinput="onSearchInput" bindconfirm="onSearch" confirm-type="search" />
+      <view wx:if="{{keyword}}" class="clear" bindtap="onReset" aria-role="button" aria-label="清空搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <view wx:if="{{focusId}}" class="focus row">仅查看所选设备<text bindtap="onReset">查看全部</text></view>
+    <scroll-view wx:else scroll-x="{{true}}" class="filters" show-scrollbar="{{false}}">
+      <view wx:for="{{filters}}" wx:key="id" class="category {{filter === item.id ? 'selected' : ''}}" bindtap="onFilter" data-id="{{item.id}}" aria-role="tab" aria-selected="{{filter === item.id}}">{{item.text}}</view>
+    </scroll-view>
+  </view>
+  <view wx:if="{{notice}}" class="problem">{{notice}}</view>
+  <view wx:if="{{manage && !error && list.length}}" class="explain">加价金额会计入成交收益。修改仅影响新生成的分享。</view>
+  <view wx:if="{{error}}" class="problem row" aria-role="alert">
+    <text class="flex-1">{{error}}</text><button class="btn btn-sm btn-line" bindtap="onRetry">重试</button>
+  </view>
+
+  <view class="device" wx:for="{{list}}" wx:key="id">
+    <view class="device-main">
+      <image wx:if="{{item.cover}}" class="thumb" mode="aspectFill" lazy-load="{{true}}" src="{{item.cover}}" data-index="{{index}}" data-id="{{item.id}}" binderror="onImageError" />
+      <view wx:else class="thumb no-photo"><image src="/assets/images/device-placeholder.png" mode="aspectFit" /></view>
+      <view class="details">
+        <view class="device-name">{{item.name}}</view>
+        <view class="specs">{{item.specs}}</view>
+        <view class="pricing">
+          <view wx:if="{{item.blocked}}" class="blocked">超出当前上限</view>
+          <view wx:else class="share-price"><text>分享价</text><price-tag value="{{item.sharePrice}}" size="md" privacy="{{privacy}}" /></view>
+          <text class="retail num">零售 ¥{{f.maskMoney(item.retail, privacy)}}</text>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{item.aboveRetail || item.blocked}}" class="warning">{{item.blocked ? '请在新的加价上限内调整，保存后再分享。' : '分享价高于门店零售价，转发前请核对。'}}</view>
+    <view class="device-actions">
+      <view class="markup">加价 <text class="num">¥{{f.maskMoney(item.markup, privacy)}}</text></view>
+      <button class="btn btn-soft" bindtap="onEdit" data-index="{{index}}" disabled="{{loading}}">{{item.blocked ? '重新设置' : '设置加价'}}</button>
+      <button wx:if="{{!item.blocked}}" class="btn btn-primary" bindtap="onShare" data-index="{{index}}" disabled="{{loading}}">转发</button>
+    </view>
+  </view>
+  <empty-state wx:if="{{!loading && !error && !list.length}}" text="{{focusId ? '这台设备已不可转发' : keyword || filter ? '没有符合条件的设备' : '门店暂无可转发的设备'}}"
+    action-text="{{focusId || keyword || filter ? '查看全部库存' : '重新加载'}}" bind:action="onReset" />
+  <view wx:elif="{{!error && (loading || !hasMore)}}" class="end">{{loading ? '正在查询…' : '已显示全部 ' + total + ' 台'}}</view>
+
+  <view wx:if="{{editor}}" class="shade" catchtouchmove="swallow" bindtap="onClose"></view>
+  <view wx:if="{{editor}}" class="editor" aria-role="dialog" aria-label="设置代理加价">
+    <view class="editor-title row">
+      <view class="h2">设置加价</view>
+      <view class="close" bindtap="onClose" aria-role="button" aria-label="关闭"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <scroll-view scroll-y="{{true}}" class="editor-scroll" enhanced="{{true}}">
+      <view class="edit-content">
+        <view class="device-name">{{editor.name}}</view>
+        <view class="specs">{{editor.specs}}</view>
+        <view class="row input-label"><text>每台加价</text><text class="muted">上限 ¥{{f.money(editor.markupMax)}}</text></view>
+        <view class="amount-field {{problem ? 'invalid' : ''}}">
+          <view>¥</view>
+          <input type="digit" class="flex-1 edit-price" value="{{input}}" disabled="{{saving}}" bindinput="onDraft" bindconfirm="previewPrice" maxlength="12" cursor-spacing="88" />
+          <view class="preset" data-value="0" bindtap="onLimit">清零</view>
+          <view class="preset" data-value="{{editor.markupMax}}" bindtap="onLimit">设为上限</view>
+        </view>
+        <view wx:if="{{problem}}" class="editor-error row"><text class="flex-1">{{problem}}</text><text wx:if="{{retryQuote}}" bindtap="previewPrice">重新核价</text></view>
+        <view class="quote">
+          <view class="row"><text>门店零售</text><text class="num">¥{{f.money(quote ? quote.retail : editor.retail)}}</text></view>
+          <view class="row"><text>当前加价</text><text class="num">¥{{f.money(editor.markup)}}</text></view>
+          <view class="row"><text>当前分享价</text><text class="num">{{editor.blocked ? '需调整' : '¥' + f.money(editor.sharePrice)}}</text></view>
+        </view>
+        <view wx:if="{{quote && quote.aboveRetail}}" class="warning">新分享价高于门店零售价</view>
+        <view class="explain">已发出的分享保留原报价，门店调价或设备下架后可能失效。</view>
+      </view>
+    </scroll-view>
+    <view class="save-row">
+      <view class="result">
+        <view class="quote-label">{{quote && quote.aboveRetail ? '新分享价 · 高于零售' : '新分享价'}}</view>
+        <view wx:if="{{quoting}}" class="quote-wait">核价中…</view>
+        <text wx:elif="{{quote}}" class="quote-price num {{quote.sharePrice >= 10000000 ? 'compact' : ''}}">¥{{f.money(quote.sharePrice)}}</text>
+        <view wx:else class="quote-wait">{{problem ? '请检查金额' : '修改后自动核价'}}</view>
+      </view>
+      <button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{!quote || quoting || saving}}">{{saving ? '正在确认' : '核对并保存'}}</button>
+    </view>
+  </view>
 </view>
 </theme-shell>

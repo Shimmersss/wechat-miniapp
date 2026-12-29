@@ -1,109 +1,187 @@
 const { createPage } = require('../../../utils/page');
+const { PERM } = require('../../../constants/roles');
+const { ROUTES } = require('../../../utils/router');
+const { can } = require('../../../utils/permission');
+const { storeTime } = require('../../../utils/format');
 const api = require('../../../api/index');
-const { PERM, STAFF_ROLES, ROLE_LABELS } = require('../../../constants/roles');
-const { confirmSensitive } = require('../../../utils/confirm');
-const { isPhone, firstError, showFieldError } = require('../../../utils/validate');
-const { date } = require('../../../utils/format');
+const { initial, common, summary, accents, moveTop } = require('./common');
+const { editor, clean } = require('./editor');
 
-/**
- * 员工管理。绑定微信、改角色、停用/恢复、解绑均需确认并填写原因。
- * 非老板不能添加或修改老板账号；不能停用或更改自己（服务端同样校验）。
- */
+const filters = [
+  { key:'active',label:'在职' }, { key:'unbound',label:'待绑定' }, { key:'disabled',label:'停用' }, { key:'all',label:'全部' }
+];
+const size=20;
+const all={ key:'',label:'所有岗位' };
+function card(item) {
+  const active=item.status==='active';
+  const suffix=item.id.slice(-6).toUpperCase();
+  return { ...item, active, suffix, monogram:Array.from(item.name)[0], tone:accents[item.roleKey],
+    login:item.lastLoginAt ? storeTime(item.lastLoginAt,'MM-DD HH:mm') : '',
+    badge:!active?'停用':item.wechatBound?'已绑定':'待绑定',
+    badgeClass:!active?'quiet':item.wechatBound?'':'waiting' };
+}
+function detail(item) {
+  const row=card(item);
+  const actions=[];
+  if (item.canManage) {
+    if (!row.wechatBound && row.active) actions.push({key:'bind',label:'绑定微信',primary:true});
+    actions.push({key:'edit',label:'编辑资料',primary:row.wechatBound || !row.active});
+    if (!row.isSelf) {
+      if (row.wechatBound && row.activeSessions) actions.push({key:'logout',label:'结束所有员工会话'});
+      if (row.wechatBound) actions.push({key:'unbind',label:'解除微信绑定'});
+      actions.push(row.active?{key:'disable',label:'停用员工',danger:true}:{key:'enable',label:'恢复在职'});
+    }
+  }
+  return { ...summary(row), actions, buttons:actions.filter(a=>['bind','edit','enable'].includes(a.key)),
+    management:actions.filter(a=>!['bind','edit','enable'].includes(a.key)),
+    hired:storeTime(item.createdAt,'YYYY-MM-DD'), last:item.lastLoginAt?storeTime(item.lastLoginAt):'' };
+}
 createPage({
-  requireStaff: true,
-  permission: PERM.STAFF_MANAGE,
-  data: {
-    list: [], page: 1, total: 0, hasMore: true, loading: false, saving: false, error: '', keyword: '', status: 'active',
-    filters: [{ value: 'active', label: '在职' }, { value: 'disabled', label: '已停用' }, { value: '', label: '全部' }],
-    roles: [], editor: null, isBoss: false
+  requireStaff:true, permission:PERM.STAFF_MANAGE,
+  data:{
+    ...initial(), ...clean(), filters, jobs:[], roleOptions:[all], filterIndex:0, roleKey:'', list:[], member:null,
+    search:'', bucket:'active', counts:null, page:0, total:null, more:false, phone:'', finding:false, canAudit:false
   },
-  onLoad() {
-    const isBoss = this.data.user.role === 'boss';
-    this.setData({ isBoss, roles: STAFF_ROLES.filter((r) => isBoss || r !== 'boss').map((key) => ({ key, label: ROLE_LABELS[key] })) });
-    return this.load(true);
+  ...common,...editor,
+  onLoad(query={}) {
+    this.rev=0;
+    this.focusId=query.id || '';
+    this.setData({ roleKey:query.role || '', canAudit:can(this.data.user,PERM.AUDIT_VIEW) });
   },
-  onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
-  onReachBottom() { if (this.data.hasMore && !this.data.loading) this.load(false); },
-  async load(reset) {
-    const revision = this.revision = (this.revision || 0) + 1, page = reset ? 1 : this.data.page + 1;
-    this.setData({ loading: true, error: '' });
+  onShow() {
+    this.resume();
+    if (this.savedReceipt) return this.showReceipt(this.savedReceipt);
+    if (this.unwritten) { this.unwritten=null; return this.afterAbsent(); }
+    if (!this.data.saving && !this.data.editor && !this.data.pending) return this.refresh();
+  },
+  async onPullDownRefresh() {
     try {
-      const res = await api.staff.list({ status: this.data.status || undefined, keyword: this.data.keyword.trim() || undefined, page, pageSize: 30 });
-      if (revision !== this.revision) return;
-      const rows = res.list.map((s) => ({ ...s, loginText: s.lastLoginAt ? date(new Date(s.lastLoginAt), 'MM-DD HH:mm') : '' }));
-      const list = reset ? rows : this.data.list.concat(rows);
-      this.setData({ list, page, total: res.total, hasMore: list.length < res.total });
-    } catch (e) { if (revision === this.revision) this.setData({ error: e.message }); }
-    finally { if (revision === this.revision) this.setData({ loading: false }); }
+      if (!this.idle() || this.data.editor) return;
+      await this.refresh();
+    } finally { wx.stopPullDownRefresh(); }
   },
-  onFilter(e) { this.setData({ status: e.currentTarget.dataset.value }); return this.load(true); },
-  onKeyword(e) { this.setData({ keyword: e.detail.value }); },
-  onSearch() { return this.load(true); },
-
-  onCreate() { this.setData({ errors: {}, editor: { mode: 'create', name: '', phone: '', roleIndex: Math.max(0, this.data.roles.findIndex((r) => r.key === 'sales')) } }); },
-  onEdit(e) {
-    const s = this.data.list.find((x) => x.id === e.currentTarget.dataset.id);
-    if (!s) return;
-    if (s.roleKey === 'boss' && !this.data.isBoss) return this.$toast('仅老板可修改老板账号');
-    this.setData({ errors: {}, editor: { mode: 'edit', id: s.id, version: s.version, name: s.name, phone: s.phone || '', roleIndex: Math.max(0, this.data.roles.findIndex((r) => r.key === s.roleKey)) } });
+  onReachBottom() {
+    if (!this.focusId && !this.data.editor && !this.data.loading && !this.data.finding && this.data.more && !this.data.error)
+      return this.loadList(false);
   },
-  onCloseEditor() { if (!this.data.saving) this.setData({ errors: {}, editor: null }); },
-  onEditorInput(e) { this.setData({ [`editor.${e.currentTarget.dataset.field}`]: e.detail.value }); },
-  onRole(e) { this.setData({ 'editor.roleIndex': Number(e.detail.value) }); },
-
-  async run(task, confirm) {
-    if (this.data.saving) return;
-    this.setData({ saving: true, error: '' });
+  hideContact() {
+    clearTimeout(this.phoneTimer);
+    this.setData({ phone:'' });
+  },
+  async refresh() {
+    if (this.data.editor && !this.data.stale) return;
+    const rev=this.invalidate();
+    this.protect(false);
+    this.setData({ loading:true, finding:false, error:'', ...clean(), stale:false });
     try {
-      const c = await confirmSensitive({ needReason: true, ...confirm });
-      if (!c.confirmed) return;
-      await task(c.reason);
-      this.setData({ errors: {}, editor: null });
-      this.$toast('已保存');
-      await this.load(true);
+      const result=await api.staff.matrix();
+      if (!this.alive() || rev!==this.rev) return;
+      const roles=result.list.map(summary);
+      const options=[all,...roles.map(({key,label})=>({key,label}))];
+      const index=Math.max(0,options.findIndex(r=>r.key===this.data.roleKey));
+      this.setData({ jobs:roles.filter(r=>result.canEdit || r.key!=='boss'), roleOptions:options, filterIndex:index,
+        roleKey:options[index].key, canEdit:result.canEdit });
+      if (this.focusId) return this.open(this.focusId);
+      return this.loadList();
+    } catch(err) {
+      if (this.alive() && rev===this.rev)
+        this.setData({ error:err.message || '暂时无法读取岗位', loading:false, member:null, list:[], counts:null, jobs:[] });
     }
-    catch (e) { if (Number(e.code) === 409) await this.load(true); this.setData({ error: e.message }); }
-    finally { this.setData({ saving: false }); }
   },
-  onSaveEditor() {
-    const ed = this.data.editor;
-    if (!ed) return;
-    if (showFieldError(this, firstError([
-      ['name', value => !value.trim() && '请填写姓名'],
-      ['phone', value => ed.mode === 'create' && value.trim() && !isPhone(value) && '请填写 11 位手机号'],
-    ], ed))) return;
-    const roleKey = this.data.roles[ed.roleIndex].key;
-    if (ed.mode === 'create') {
-      const phone = ed.phone.trim();
-      return this.run((reason) => api.staff.create({ name: ed.name.trim(), ...(phone ? { phone } : {}), roleKey, reason }), { title: '新增员工', content: '填写原因（如入职、岗位）' });
+  async loadList(reset=true) {
+    const rev=this.invalidate();
+    const { page:prior, search, roleKey, bucket }=this.data;
+    const page=reset?1:prior+1;
+    const pageSize=reset?size*Math.max(1,Math.min(2,prior)):size;
+    this.setData({ loading:true, error:'', finding:false });
+    try {
+      const result=await api.staff.directory({page,pageSize,bucket,keyword:search.trim(),roleKey});
+      if (!this.alive() || this.rev!==rev) return;
+      const base=reset?[]:this.data.list, ids=new Set(base.map(i=>i.id));
+      const rows=result.list.filter(item=>!ids.has(item.id)).map(card);
+      const patch=reset ? {list:rows}:{};
+      if (!reset) rows.forEach((v,i)=>{patch['list['+(base.length+i)+']']=v;});
+      this.setData({ ...patch, page:reset?Math.ceil(rows.length/size):page, total:result.total, more:page*pageSize<result.total,
+        counts:result.counts, loading:false });
+    } catch(err) {
+      if (this.alive() && this.rev===rev)
+        this.setData({ error:err.message || '名册读取失败', loading:false, ...(reset?{list:[],counts:null}:{}) });
     }
-    return this.run((reason) => api.staff.update(ed.id, { name: ed.name.trim(), roleKey, reason, version: ed.version }), { title: '保存员工资料', content: '填写调整原因' });
   },
-  onToggle(e) {
-    const s = this.data.list.find((x) => x.id === e.currentTarget.dataset.id), status = s.status === 'active' ? 'disabled' : 'active';
-    return this.run((reason) => api.staff.update(s.id, { status, reason, version: s.version }),
-      { title: status === 'disabled' ? `停用 ${s.name}` : `恢复 ${s.name}`, content: status === 'disabled' ? '停用后其登录立即失效，填写原因' : '填写恢复原因' });
+  reset(patch) {
+    if (!this.alive() || this.data.saving) return;
+    this.setData({ page:0, list:[], total:null, more:false, ...patch });
+    moveTop();
+    return this.data.jobs.length ? this.loadList() : this.refresh();
   },
-  onUnbind(e) {
-    const s = this.data.list.find((x) => x.id === e.currentTarget.dataset.id);
-    return this.run((reason) => api.staff.unbind(s.id, { reason, version: s.version }), {
-      title: `解绑 ${s.name} 的微信`, content: '解绑后需由管理员重新绑定，填写原因'
-    });
+  onFilter(e) {
+    const bucket=e.currentTarget.dataset.key;
+    if (bucket!==this.data.bucket) return this.reset({bucket});
   },
-  onBind(e) {
-    const s = this.data.list.find((x) => x.id === e.currentTarget.dataset.id);
-    if (this.data.saving || !s || s.wechatBound || s.status !== 'active') return;
-    wx.showModal({
-      title: `绑定 ${s.name} 的微信`,
-      editable: true,
-      placeholderText: '粘贴员工本人提供的微信绑定编号',
-      success: ({ confirm, content }) => {
-        if (!confirm) return;
-        const userId = (content || '').trim();
-        if (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(userId)) return this.$toast('微信绑定编号无效');
-        return this.run((reason) => api.staff.bindWechat(s.id, { userId, reason, version: s.version }),
-          { title: `确认绑定 ${s.name}`, content: '确认编号来自员工本人，填写绑定原因' });
+  onJob(e) {
+    const filterIndex=Number(e.detail.value);
+    return this.reset({ filterIndex, roleKey:this.data.roleOptions[filterIndex].key, counts:null });
+  },
+  onKeyword(e) {
+    this.invalidate();
+    this.setData({ search:e.detail.value, loading:false, finding:true, counts:null });
+    this.timer=setTimeout(()=>this.onSearch(),280);
+  },
+  onSearch() { return this.reset({counts:null}); },
+  onClear() { return this.reset({search:'',counts:null}); },
+  onReset() { return this.reset({ search:'', counts:null, bucket:'active', filterIndex:0, roleKey:'' }); },
+  onOpen(e) { if (this.idle() && !this.data.finding) return this.open(e.currentTarget.dataset.id); },
+  async open(id) {
+    const rev=this.invalidate();
+    this.focusId=id;
+    this.hideContact();
+    this.setData({ member:null, reading:true, error:'', loading:true });
+    moveTop();
+    try {
+      const result=await api.staff.profile(id);
+      if (!this.alive() || this.rev!==rev) return;
+      this.setData({ member:detail(result), loading:false, reading:false });
+    } catch(err) {
+      if (this.alive() && this.rev===rev) this.setData({ error:err.message || '暂时无法读取档案', loading:false });
+    }
+  },
+  onBack() {
+    if (!this.idle()) return;
+    this.hideContact();
+    this.focusId='';
+    this.setData({ member:null, reading:false });
+    moveTop();
+    return this.refresh();
+  },
+  onAudit() {
+    if (this.data.canAudit && this.idle()) this.$go(ROUTES.AUDIT, this.data.member ? {objectId:this.data.member.id} : {});
+  },
+  onRoles(e) {
+    if (this.idle()) this.$go(ROUTES.STAFF_ROLES,{role:e.currentTarget.dataset.role || this.data.roleKey});
+  },
+  async onContact(e) {
+    if (!this.idle() || !this.data.member?.phoneTail) return;
+    const call=e.currentTarget.dataset.key==='call';
+    if (this.data.phone && !call) return this.hideContact();
+    const rev=this.rev;
+    this.setData({ busy:true });
+    try {
+      const {phone}=await api.staff.contact(this.data.member.id);
+      if (!this.alive() || rev!==this.rev) return;
+      if (call) wx.makePhoneCall({phoneNumber:phone,fail:err=>{
+        if (this.alive() && !String(err?.errMsg).includes('cancel')) this.$toast('暂时无法拨打');
+      }});
+      else {
+        this.setData({phone});
+        this.phoneTimer=setTimeout(()=>{ if (this.alive()) this.hideContact(); },30000);
       }
-    });
+    } catch(err) { if (this.alive() && rev===this.rev) this.$toast(err.message || '无法读取号码'); }
+    finally { if (this.alive() && rev===this.rev) this.setData({busy:false}); }
+  },
+  afterReceipt(row) {
+    this.focusId=row.id || '';
+    this.setData({ ...clean(), member:null, page:0, list:[], counts:null, error:'' });
+    moveTop();
+    return this.refresh();
   }
 });

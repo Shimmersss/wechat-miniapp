@@ -71,6 +71,7 @@ function wechatCode(config, { fetchImpl = fetch } = {}) {
         ![
           "packages/shop/product/index",
           "packages/shop/collection/index",
+          "packages/agent/apply/index",
         ].includes(page)
       )
         fail(400, "小程序码参数无效");

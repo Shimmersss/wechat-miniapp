@@ -3,6 +3,9 @@ Component({
   properties: { fields: Array, values: Object, disabled: Boolean, error: Object },
   data: { uploading: false, custom: {}, customLabels: {} },
   observers: {
+    'fields': function(fields) {
+      this.setData({ internal: Object.fromEntries((fields || []).filter(f => f.visibility?.includes('internal')).map(f => [f.key, true])) });
+    },
     'fields, values': function(fields, values) {
       const custom = {};
       const customLabels = {};
@@ -17,6 +20,13 @@ Component({
     }
   },
   methods: {
+    clearChoice(e) {
+      const { key } = e.currentTarget.dataset;
+      const field = this.data.fields.find(f => f.key === key);
+      if (this.data.disabled || !field || field.required) return;
+      this.setData({ ['custom.' + key]: false });
+      this.triggerEvent('change', { key, value: '' });
+    },
     change(e) {
       if (this.data.disabled) return;
       const { key, value } = e.currentTarget.dataset;
@@ -49,8 +59,15 @@ Component({
         .catch(e => { if (!String(e.errMsg || '').includes('cancel')) wx.showToast({ title: '图片上传未完成，请重试', icon: 'none' }); })
         .finally(() => { this.setData({ uploading: false }); this.triggerEvent('busy', { busy: false }); });
     },
+    previewImage(e) {
+      const { key, index } = e.currentTarget.dataset;
+      const group = this.data.values?.[key] || [];
+      const current = group[Number(index)]?.url;
+      if (current) wx.previewImage({ current, urls: group.map(file => file.url).filter(Boolean) });
+      else wx.showToast({ title: '暂时无法预览此图片', icon: 'none' });
+    },
     removeImage(e) {
-      if (this.data.disabled) return;
+      if (this.data.disabled || this.data.uploading) return;
       const { key, index } = e.currentTarget.dataset;
       this.triggerEvent('change', { key, value: (this.data.values[key] || []).filter((f, i) => i !== Number(index)) });
     }

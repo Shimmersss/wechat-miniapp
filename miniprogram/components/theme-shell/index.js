@@ -11,6 +11,7 @@
  * 主题一变，所有已挂载的外壳会一起重绘。
  */
 const theme = require('../../utils/theme');
+const network = require('../../utils/network');
 
 Component({
   options: {
@@ -19,20 +20,31 @@ Component({
     multipleSlots: false
   },
 
+  properties: {
+    sessionState: { type:String, value:'' },
+    networkText: { type:String, value:'信息可能已变化，联网后请核对' },
+    customNetwork: { type:Boolean, value:false }
+  },
   data: {
-    themeClass: 'theme-root'
+    themeClass:'theme-root', offline:false, dark:false
+  },
+  methods: {
+    onVerify() { this.triggerEvent('verify'); },
+    onCheckNetwork() { return network.retry(); }
   },
 
   lifetimes: {
     attached() {
       const t = theme.get();
-      this.setData({ themeClass: theme.classes(t) });
+      this.setData({ themeClass:theme.classes(t), dark:t==='dark', offline:network.offline() });
+      this._network = network.listen(offline => this.setData({offline}));
       this._off = theme.onChange(({ theme: next }) => {
-        this.setData({ themeClass: theme.classes(next) });
+        this.setData({ themeClass:theme.classes(next), dark:next==='dark' });
       });
     },
     detached() {
       if (this._off) this._off();
+      this._network?.();
     }
   },
 
@@ -41,7 +53,7 @@ Component({
     show() {
       const t = theme.get();
       const next = theme.classes(t);
-      if (next !== this.data.themeClass) this.setData({ themeClass: next });
+      if (next !== this.data.themeClass) this.setData({ themeClass:next, dark:t==='dark' });
     }
   }
 });

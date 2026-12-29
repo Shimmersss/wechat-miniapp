@@ -7,27 +7,36 @@ function scan({ onlyFromCamera = true, scanType = ['barCode', 'qrCode'] } = {}) 
     wx.scanCode({
       onlyFromCamera,
       scanType,
-      success: (res) => resolve((res.result || '').trim()),
+      success: (res) => resolve(typeof res?.result === 'string' ? res.result.trim() : ''),
       fail: reject
     });
   });
 }
 
-/** 扫 IMEI：包装盒条码可能带前缀，提取 15 位数字 */
+/** 只接受单个完整条码。遇到两组双卡号码或更长的数字不能猜哪一段是 IMEI。 */
+function imeiValue(raw) {
+  const value = String(raw || '').trim();
+  const explicit = value.match(/^IMEI(?:[12](?:\s*[:：#-]|\s+)|\s*[:：#-]?)\s*(\d{15})$/i);
+  if (explicit) return explicit[1];
+  const matches = value.match(/(?:^|\D)\d{15}(?!\d)/g);
+  return matches?.length === 1 ? matches[0].slice(-15) : value;
+}
+
+/** “SN”本身可能是序列号的一部分。只有明确分隔符或 S/N 才视作字段名。 */
+function serialValue(raw) {
+  const value = String(raw || '').trim().replace(/^(?:S\/N\s*[:：#]?\s*|(?:SN|SERIAL(?:\s*NO\.?)?)(?:\s*[:：#]\s*|\s+))/i, '');
+  return normalizeSerial(value);
+}
+
 function scanImei() {
-  return scan({ scanType: ['barCode', 'qrCode'] }).then((raw) => {
-    const match = raw.match(/\d{15}/);
-    const imei = match ? match[0] : raw;
+  return scan().then(raw => {
+    const imei = imeiValue(raw);
     return { imei, valid: isImei(imei), raw };
   });
 }
 
-/** 扫序列号：条码内容常带“SN:”“S/N”前缀，去掉后转大写 */
 function scanSerial() {
-  return scan({ scanType: ['barCode', 'qrCode'] }).then((raw) => {
-    const value = String(raw || '').trim().replace(/^(S\/?N|SERIAL(\s*NO\.?)?)\s*[:：]?\s*/i, '');
-    return { serialNo: normalizeSerial(value), raw };
-  });
+  return scan().then(raw => ({ serialNo: serialValue(raw), raw }));
 }
 
 /** 内部设备标签只编码设备 ID；IMEI 文本标签去掉明确前缀，不截取任意长数字。 */
@@ -36,4 +45,4 @@ function unitCode(raw) {
   const match = value.match(/^IMEI[12]?\s*[:：]?\s*(\d{15})$/i);
   return match ? match[1] : decodeDeviceLabel(value);
 }
-module.exports = { scan, scanImei, scanSerial, unitCode };
+module.exports = { scan, scanImei, scanSerial, unitCode, imeiValue, serialValue };

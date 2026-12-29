@@ -1,1 +1,4 @@
-{ "navigationBarTitleText": "成为代理" }
+{
+  "navigationBarTitleText": "代理合作",
+  "enablePullDownRefresh": true
+}

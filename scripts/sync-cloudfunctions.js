@@ -18,6 +18,7 @@ const sources = [
   path.join(root, "miniprogram/constants/status.js"),
   path.join(root, "miniprogram/constants/customer-requests.js"),
   path.join(root, "miniprogram/constants/shop-brands.js"),
+  path.join(root, "miniprogram/constants/shop-ranges.js"),
   path.join(root, "miniprogram/utils/template.js"),
   path.join(root, "miniprogram/utils/validate.js"),
 ];
@@ -52,4 +53,4 @@ if (require.main === module) {
     console.log(`${name}/shared ← ${sources.length + 1} 个文件`);
   }
 }
-module.exports = { syncShared };
+module.exports = { syncShared, sources };

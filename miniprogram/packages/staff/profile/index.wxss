@@ -1,1 +1,20 @@
+@import "../dashboard/directory.wxss";
+@import "../../../styles/account.wxss";
+.account-meta { margin-top: 6rpx; }
+.account-line { min-height: 132rpx; }
+.toggle { padding: 6rpx; width: 92rpx; border-radius: var(--radius-pill); background: var(--c-ink-4); transition: background .16s; }
+.toggle view { width: 42rpx; height: 42rpx; background: var(--c-inverse); border-radius: var(--radius-pill); box-shadow: var(--e1); transition: transform .18s; }
+.toggle.enabled { background: var(--c-action); }
+.toggle.enabled view { transform: translateX(38rpx); background: var(--c-action-ink); }
 
+.receipts .verify-entry:last-child { margin-bottom: 0; }
+.directory { padding: 28rpx 28rpx 4rpx; }
+.directory-head { font-size: 33rpx; font-weight: 690; }
+.directory .tool-icon { width: 78rpx; height: 78rpx; }
+.directory .tool-badge { right: -12rpx; }
+.directory .tool { justify-content: flex-start; }
+.tool-search { gap: 14rpx; background: var(--c-well); padding-left: 20rpx; border-radius: var(--radius); margin-top: 20rpx; }
+.tool-search input { height: 80rpx; font-size: 27rpx; }
+.tool-search image { width: 34rpx; height: 34rpx; }
+.clear-search { height: 80rpx; width: 80rpx; display: flex; align-items: center; justify-content: center; }
+.no-tool { padding: 50rpx 0; text-align: center; }

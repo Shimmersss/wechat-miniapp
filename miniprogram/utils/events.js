@@ -10,12 +10,12 @@ function off(name, fn) {
   listeners[name] = (listeners[name] || []).filter((f) => f !== fn);
 }
 
-function emit(name, payload) {
+function emit(name, payload, context) {
   (listeners[name] || []).slice().forEach((fn) => {
     try {
-      fn(payload);
+      fn(payload, context);
     } catch (e) {
-      console.error(`[events] ${name} handler error`, e);
+      console.error(`[events] ${name} handler error`);
     }
   });
 }

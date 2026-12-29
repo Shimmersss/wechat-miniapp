@@ -1,0 +1,194 @@
+const assert = require('node:assert/strict');
+const {openPage,tap} = require('./page-driver');
+const route = 'packages/staff/purchase/parcels';
+const listRoute = 'packages/staff/purchase/list';
+const add = async (p,...codes)=>{
+  p.onManual();
+  p.onText(tap({},codes.join('\n')));
+  await p.onAdd();
+  assert.ok(p.data.checked,p.data.issue||p.data.error);
+};
+
+async function decision(d, action, yes=true) {
+  const running=action();
+  await d.idle();
+  d.confirm(yes);
+  await running;
+  await d.idle();
+}
+
+module.exports=async function pages(t,{order,app,boss,warehouse,detail,post,shipment,receipt}) {
+  const fresh=()=>order(3,undefined,false);
+  const open=(test,actor=boss,settings={})=>openPage(test,{app,route,token:actor.token,...settings});
+
+  await t.test('批量签收从采购列表进入，扫码与粘贴混合，同号分承运商，移除可撤销，复核不改库存',async test=>{
+    const [a,b,signed]=await Promise.all([fresh(),fresh(),order(1)]);
+    const same=a.shipment.trackingNo;
+    const jd=await post('/purchase-orders/'+b.id+'/shipments',{carrier:'JD',trackingNo:same});
+    const prompts=[];
+    const list=await open(test,warehouse,{route:listRoute,platform:{
+      scanCode({success}){success({result:same});},
+      enableAlertBeforeUnload({message}){prompts.push(message);},disableAlertBeforeUnload(){prompts.push('');}
+    }});
+    list.page.onParcels();
+    const d=await list.follow(route), p=d.page;
+    let updates=0;
+    d.load('utils/events').on('business:changed',()=>updates++);
+    await p.onScan();
+    assert.equal(p.data.rows[0].state,'choose');
+    assert.equal(p.data.blocked,1);
+    assert.equal(p.data.reviewVersion,'');
+    assert.match(prompts.at(-1),/运单/);
+    const key=p.data.rows[0].key;
+    await p.onCarrier(tap({key,value:'JD'}));
+    assert.equal(p.data.rows[0].id,jd.id);
+    await add(p,b.shipment.trackingNo,signed.shipment.trackingNo,b.shipment.trackingNo,'JD1004990001');
+    assert.deepEqual(Array.from(p.data.rows,r=>r.state),['ready','ready','signed','duplicate','missing']);
+    assert.equal(p.data.orders,1);
+    assert.equal(p.data.recent,p.data.rows[1].key);
+    assert.equal(p.data.ready,2);
+    assert.match(p.data.rows[3].explanation,/第 2 件重复/);
+    await p.onReview();
+    assert.equal(p.data.stage,'collect');
+    p.onFilter(tap({value:'issues'}));
+    assert.equal(p.data.filter,'issues');
+    await decision(d,()=>p.onTrim(),false);
+    assert.equal(p.data.rows.length,5);
+    await decision(d,()=>p.onTrim());
+    assert.equal(p.data.rows.length,2);
+    assert.equal(p.data.undo.size,3);
+    await p.onUndo();
+    assert.equal(p.data.blocked,3);
+    assert.equal(p.data.rows[0].choice,'JD');
+    await decision(d,()=>p.onTrim());
+    await p.onReview();
+    assert.equal(p.data.groups.length,1);
+    assert.equal(p.data.groups[0].rows.length,2);
+    assert.equal(updates,0);
+    await decision(d,()=>p.onConfirm(),false);
+    assert.equal(p.data.stage,'review');
+    assert.equal(updates,0);
+    await decision(d,()=>p.onConfirm());
+    assert.equal(p.data.result.signed,2,p.data.error);
+    assert.equal(prompts.at(-1),'');
+    assert.equal(updates,1);
+    assert.equal((await detail(a.id)).shipments[0].status,'in_transit');
+    p.onOrder(tap({id:b.id}));
+    const orderPage=await d.follow('packages/staff/purchase/detail');
+    assert.equal(orderPage.page.data.detail.signedCount,2);
+    assert.equal(orderPage.page.data.detail.accepted,0);
+    orderPage.page.$back();
+    await d.follow(route);
+    p.onList();
+    await d.follow(listRoute);
+    assert.equal(list.page.data.pending.length,0);
+  });
+
+  await t.test('签收清单保留本人备注与凭证，确认后被其他员工抢先签收时强制重查，撤销恢复不串行',async test=>{
+    const a=await fresh(),b=await fresh();
+    const d=await open(test), p=d.page;
+    await add(p,a.shipment.trackingNo,b.shipment.trackingNo);
+    const selected=p.data.rows[0];
+    const photo=await receipt();
+    p.onReceipt(tap({key:selected.key}));
+    p.onNote(tap({},'外箱压痕，开箱复检'));
+    p.setData({photo});
+    p.onKeep();
+    await decision(d,()=>p.onRemove(tap({key:selected.key})));
+    assert.equal(p.data.proofs,0);
+    await p.onUndo();
+    assert.equal(p.data.proofs,1);
+    assert.equal(p.data.notes,1);
+    await post('/purchase-orders/'+b.id+'/shipments',shipment());
+    await p.onReview();
+    assert.equal(p.data.stage,'collect');
+    assert.match(p.data.error,/变化/);
+    await p.onReview();
+    assert.equal(p.data.stage,'review');
+    await post('/shipments/'+b.shipment.id+'/receive',{reason:'实际签收'},warehouse);
+    await decision(d,()=>p.onConfirm());
+    assert.equal(p.data.stale,true);
+    assert.equal(p.data.pending,null);
+    assert.equal(p.data.stage,'collect');
+    assert.equal(p.data.rows[0].photo.fileId,photo.fileId);
+    assert.equal((await detail(a.id)).status,'in_transit');
+    await p.onRetry();
+    assert.equal(p.data.blocked,1);
+    assert.equal(p.data.rows[1].state,'signed');
+    await p.onTrim();
+    await p.onReview();
+    await decision(d,()=>p.onConfirm());
+    assert.equal(p.data.result.proofs,1,p.data.error);
+    const record=(await detail(a.id)).shipments[0];
+    assert.equal(record.receipt.fileId,photo.fileId);
+    assert.equal(record.note,'外箱压痕，开箱复检');
+  });
+
+  await t.test('批量签收丢失响应可从新页面按原编号查证，存储不写运单号、照片、签收说明',async test=>{
+    const a=await fresh(),b=await fresh();
+    const d=await open(test), p=d.page, wx=d.wx;
+    const request=wx.request;
+    let issued=0;
+    wx.request=o=>request(o.url.endsWith('/receive-batch')?{...o,success:r=>{
+      assert.equal(r.statusCode,200);
+      issued++;
+      o.fail({errMsg:'request:fail timeout'});
+    }}:o);
+    await add(p,a.shipment.trackingNo,b.shipment.trackingNo);
+    p.onReceipt(tap({key:p.data.rows[0].key}));
+    p.onNote(tap({},'核对后待验机'));
+    p.onKeep();
+    await p.onReview();
+    await decision(d,()=>p.onConfirm());
+    assert.equal(p.data.pending.kind,'batchReceive');
+    assert.equal(p.data.rows.length,2);
+    await p.onConfirm();
+    assert.equal(issued,1);
+    const keys=[...d.storage.keys()].filter(k=>k.startsWith('purchase_pending_v1') && k.endsWith(':parcels'));
+    assert.equal(keys.length,1);
+    assert.deepEqual(Object.keys(d.storage.get(keys[0])).sort(),['at','kind','poId','requestKey']);
+    const task=d.load('utils/dashboard-todos').withDrafts([],p.data.user).find(t=>t.key==='pendingParcels');
+    assert.equal(task.url,'/'+route);
+    const list=await open(test,boss,{storage:d.storage,route:listRoute});
+    await list.page.onCheck(tap({kind:'batchReceive'}));
+    const resumed=await list.follow(route);
+    assert.equal(resumed.page.data.pending.kind,'batchReceive');
+    await resumed.page.onCheck();
+    assert.equal(resumed.page.data.stage,'receipt');
+    assert.equal(resumed.page.data.result.orders.length,2);
+    assert.equal(resumed.requests.filter(r=>r.url.endsWith('/receive-batch')).length,0);
+    assert.equal(d.storage.has(keys[0]),false);
+    resumed.page.onNext();
+    assert.equal(resumed.page.data.stage,'collect');
+    assert.equal(resumed.page.data.rows.length,0);
+  });
+
+  await t.test('误输、过量、相机取消及照片已关联其他包裹，不会让用户误签收',async test=>{
+    const d=await open(test,boss,{platform:{scanCode({fail}){fail({errMsg:'scanCode:fail cancel'});}}});
+    const p=d.page;
+    await p.onScan();
+    assert.equal(p.data.rows.length,0);
+    p.onManual();
+    p.onText(tap({},'SF44441234，BAD'));
+    await p.onAdd();
+    assert.match(p.data.issue,/第 2/);
+    p.onText(tap({},Array(51).fill('JD12345678').join('\n')));
+    await p.onAdd();
+    assert.match(p.data.issue,/50/);
+    assert.equal(d.requests.filter(r=>r.method==='POST').length,0);
+    const a=await fresh();
+    p.onText(tap({},a.shipment.trackingNo));
+    await p.onAdd();
+    p.onReceipt(tap({key:p.data.rows[0].key}));
+    p.onNote(tap({},'原单凭证'));
+    p.onKeep();
+    const previous=await detail(a.id);
+    await d.load('api/index').purchase.remove(a.id,{version:previous.version,reason:'本次采购已取消'});
+    const replacement=await fresh();
+    await post('/purchase-orders/'+replacement.id+'/shipments',{carrier:'SF',trackingNo:a.shipment.trackingNo});
+    await p.onReview();
+    assert.equal(p.data.rows[0].state,'changed');
+    assert.equal(p.data.reviewVersion,'');
+    assert.equal(p.data.ready,0);
+  });
+};

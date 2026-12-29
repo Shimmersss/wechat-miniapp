@@ -7,7 +7,7 @@
 .value {
   font-size: 44rpx; font-weight: 800; letter-spacing: -1.4rpx;
   color: var(--c-ink); font-variant-numeric: tabular-nums;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow-wrap: anywhere; line-height: 1.3;
 }
 .value.hl { color: var(--c-ink); }
 .hint { font-size: 22rpx; color: var(--c-muted); }
@@ -19,3 +19,5 @@
   line-height: 56rpx; color: var(--c-muted);
 }
 .dark .value.na { color: var(--c-on-hero-2, var(--c-muted)); }
+.value.compact { font-size: 35rpx; letter-spacing: -.6rpx; }
+.value.extended { font-size: 28rpx; letter-spacing: -.3rpx; }

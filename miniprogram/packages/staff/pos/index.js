@@ -1,79 +1,277 @@
-const { firstError, showFieldError } = require('../../../utils/validate');
 const {createPage}=require('../../../utils/page');
-const api=require('../../../api/index');
-const {scan,unitCode}=require('../../../utils/scan');
 const {PERM}=require('../../../constants/roles');
 const {can}=require('../../../utils/permission');
 const {ROUTES}=require('../../../utils/router');
 const {confirmSensitive}=require('../../../utils/confirm');
 const events=require('../../../utils/events');
-const media = require('../../../utils/media');
-let seq=0;
+const theme=require('../../../utils/theme');
+const api=require('../../../api/index');
+const {storeTime}=require('../../../utils/format');
+const holds=require('./holds');
+const {choose}=require('./choose');
+const {availability,editLine}=require('./cart');
+const {payment}=require('./payment');
+
+const blank=()=>({
+  cart:[],...availability([]),retryCount:0,quote:null,total:null,priorTotal:null,payIndex:0,customer:'',phone:'',remark:'',receipts:[],extras:false,
+  customerRequestId:'',referral:null,referralFailed:'',messageOpen:false,edit:null,panel:'',stage:'pick',showLines:false,showUpdates:false,
+  filter:'',matches:null,found:0,priceOptions:[],code:'',scanReport:null,expandedReport:false,manualError:'',error:'',warning:'',pending:null,pendingIssue:'',
+  order:null,reconciled:false,quoting:false,loading:false,scanning:false,uploading:false
+});
+
 createPage({
- requireStaff:true,permission:PERM.SALES_CREATE,
- data:{cart:[],total:null,quote:null,quoting:false,loading:false,saving:false,error:'',code:'',payMethods:['微信','支付宝','现金','银行卡','分期'],payIndex:0,customer:'',phone:'',remark:'',canPrice:false,pending:null,order:null,customerRequestId:'',referral:null,receipts:[],uploading:false},
- onLoad(query){this.setData({canPrice:can(this.data.user,PERM.PRICE_EDIT)});this.offPicked=events.on('pos:units-selected',ids=>this.addUnits(ids));if(query.customerRequestId)return this.loadReferral(query.customerRequestId);if(query.unitIds){let ids=String(query.unitIds);try{ids=decodeURIComponent(ids);}catch(_){}return this.addUnits(ids.split(','));}if(query.scan==='1')return this.onScan();if(query.unitId){this.setData({code:query.unitId});return this.onAdd();}},
- async loadReferral(id){this.setData({loading:true,error:'',customerRequestId:id});try{const referral=await api.customerRequest.detail(id);if(!referral.canStartSale)throw new Error('此意向暂不能开单，请回顾客跟进核对');this.setData({referral,customer:referral.name,phone:referral.phone,code:referral.unitId,loading:false});if(referral.kind==='order'){const u=await api.sales.lookup(referral.unitId,id);this.setData({cart:[{...u,channel:'agent',price:'',agentPrice:referral.agentOrder.sharePrice}],code:''});return this.requote();}await this.onAdd();}catch(e){this.setData({error:e.message});}finally{this.setData({loading:false});}},
- onUnload(){this.destroyed=true;this.revision=(this.revision||0)+1;if(this.offPicked)this.offPicked();},
- /** 手动出库：从库存列表多选在库设备后加入收银单；逐台按服务端当前状态与价格核验 */
- onPick(){if(!this.locked())this.$go(ROUTES.INVENTORY,{pick:'pos'});},
- async addUnits(ids){
-  if(this.locked())return;const codes=[...new Set((ids||[]).map(s=>String(s).trim()).filter(Boolean))];if(!codes.length)return;this.setData({loading:true,error:''});
-  const added=[],failed=[];for(const code of codes){if(this.data.cart.some(i=>i.id===code))continue;try{const u=await api.sales.lookup(code);if(!this.data.cart.some(i=>i.id===u.id)&&!added.some(i=>i.id===u.id))added.push({...u,channel:'retail',price:''});}catch(e){failed.push(code+'：'+e.message);}}
-  if(this.destroyed)return;this.setData({cart:this.data.cart.concat(added),loading:false,error:failed.join('；')});if(added.length)await this.requote();
- },
- locked(){return this.data.saving||this.data.loading||this.data.uploading||!!this.data.pending||!!this.data.order;},
- /** 收款凭证（选填）：收款截图/小票照片，作为内部凭证上传，不对顾客公开 */
- async onReceipts(){if(this.locked()||this.data.receipts.length>=9)return;this.setData({uploading:true,error:''});try{const files = await media.pickAndUpload({ count: 9-this.data.receipts.length, scope: 'internal', purpose: 'sales_receipt' });if(!this.destroyed)this.setData({receipts:this.data.receipts.concat(files)});}catch(e){if(!/cancel/.test(e.errMsg||''))this.setData({error:e.message||e.errMsg||'凭证未完成上传'});}finally{if(!this.destroyed)this.setData({uploading:false});}},
- onRemoveReceipt(e){if(!this.locked())this.setData({receipts:this.data.receipts.filter((_,i)=>i!==Number(e.currentTarget.dataset.index))});},
- onInput(e){if(!this.locked())this.setData({[e.currentTarget.dataset.field]:e.detail.value});},
- async onScan(){if(this.locked())return;try{this.setData({code:await scan()});return this.onAdd();}catch(_){}},
- async onAdd(){
-  if(this.locked())return;const code=unitCode(this.data.code);if(!code)return showFieldError(this,{field:'code',message:'请扫码或输入完整设备编号'});this.setData({loading:true,error:''});
-  try{const u=await api.sales.lookup(code);if(this.data.cart.some(i=>i.id===u.id))return this.$toast('已在收银单中');this.setData({cart:this.data.cart.concat({...u,channel:'retail',price:''}),code:''});await this.requote();}
-  catch(e){this.setData({error:e.message});}finally{this.setData({loading:false});}
- },
- items(){return this.data.cart.map(u=>({unitId:u.id,priceVersion:u.priceVersion,channel:u.channel,...(u.price!==''?{price:u.price}:{})}));},
- async requote(){
-  const revision=this.revision=(this.revision||0)+1;this.setData({quote:null,total:null,quoting:false,error:''});if(!this.data.cart.length)return;
-  this.setData({quoting:true});try{const quote=await api.sales.quote({items:this.items(),...(this.data.customerRequestId?{customerRequestId:this.data.customerRequestId}:{})});if(this.destroyed||revision!==this.revision)return;this.setData({quote,total:quote.total});}
-  catch(e){if(revision===this.revision)this.setData({error:e.message});}finally{if(revision===this.revision)this.setData({quoting:false});}
- },
- onRemove(e){if(this.locked())return;this.setData({cart:this.data.cart.filter(u=>u.id!==e.currentTarget.dataset.id)});return this.requote();},
- onPayChange(e){if(!this.locked())this.setData({payIndex:Number(e.detail.value)});},
- onPrice(e){if(this.locked()||!this.data.canPrice)return;const i=this.data.cart.findIndex(u=>u.id===e.currentTarget.dataset.id);if(i<0)return;this.revision=(this.revision||0)+1;this.setData({['cart['+i+'].price']:e.detail.value,quote:null,total:null,quoting:false});},
- onChannel(e){if(this.locked())return;const i=this.data.cart.findIndex(u=>u.id===e.currentTarget.dataset.id);if(i<0)return;const channel=e.detail.value?'wholesale':'retail';this.setData({['cart['+i+'].channel']:channel,['cart['+i+'].price']:''});return this.requote();},
- validatePrices() {
-  const index=this.data.cart.findIndex(item=>item.price!==''&&!/^\d+(\.\d{1,2})?$/.test(String(item.price)));
-  return index<0?null:{field:'price-'+index,message:'请输入有效成交价，最多两位小数'};
- },
- onQuote(){if(!this.locked()&&!showFieldError(this,this.validatePrices()))return this.requote();},
- async onRefresh(){
-  if(this.locked()||!this.data.cart.length)return;
-  this.setData({loading:true,error:''});try{const cart=await Promise.all(this.data.cart.map(async u=>({...await api.sales.lookup(u.id,u.channel==='agent'?this.data.customerRequestId:undefined),channel:u.channel,price:'',agentPrice:u.agentPrice})));this.setData({cart});await this.requote();}catch(e){this.setData({quote:null,total:null,error:e.message});}finally{this.setData({loading:false});}
- },
- async onCheckout(){
-  if(this.locked()||this.data.quoting)return;
-  const error=firstError([
-   ['cart', value=>!value.length&&'请先添加要收银的设备'],
-   ['payIndex', value=>!this.data.payMethods[value]&&'请选择收款方式'],
-  ],this.data);
-  if(showFieldError(this,error||this.validatePrices()||(!this.data.quote?{field:'quote',message:'请先核算报价'}:null)))return;
-  this.setData({saving:true,error:''});
-  try{
-   const changed=this.data.quote.items.some(i=>i.price!==i.basePrice);
-   const confirmation=await confirmSensitive({title:changed?'确认成交改价与收款':'确认已经收款',content:changed?'填写成交改价原因，确认实际收款后再保存':'请确认已实际收到 ¥'+this.data.quote.total+'，保存后将扣除库存。',needReason:changed});
-   if(!confirmation.confirmed)return;
-   const pending={requestKey:'sale_'+Date.now()+'_'+ ++seq+'_'+Math.random().toString(36).slice(2),items:this.items(),payMethod:this.data.payMethods[this.data.payIndex],paymentConfirmed:true,customer:this.data.customer,phone:this.data.phone,remark:this.data.remark,...(this.data.customerRequestId?{customerRequestId:this.data.customerRequestId}:{}),...(changed?{priceReason:confirmation.reason}:{}),...(this.data.receipts.length?{receipts:this.data.receipts.map(f=>({fileId:f.fileId}))}:{})};
-   this.setData({pending});await this.send();
-  }catch(e){this.setData({error:e.message});}finally{this.setData({saving:false});}
- },
- async send(){
-  const pending=this.data.pending;if(!pending)return;
-  try{const order=await api.sales.create(JSON.parse(JSON.stringify(pending)));this.setData({order,pending:null,cart:[],quote:null,total:null,receipts:[]});events.emit('inventory:changed',{saleId:order.id});}
-  catch(e){if(Number(e.code)>=400&&Number(e.code)<500)this.setData({pending:null,quote:null,total:null});throw e;}
- },
- async onRetry(){if(this.data.saving||!this.data.pending)return;this.setData({saving:true,error:''});try{await this.send();}catch(e){this.setData({error:e.message});}finally{this.setData({saving:false});}},
- onOrder(){if(this.data.order)this.$go(ROUTES.SALES_DETAIL,{id:this.data.order.id});},
- onNew(){if(!this.data.saving&&!this.data.pending)this.setData({order:null,customer:'',phone:'',remark:'',error:'',customerRequestId:'',referral:null});}
+  ...choose,...payment,
+  requireStaff:true,permission:PERM.SALES_CREATE,
+  data:{
+    ...blank(),payMethods:['微信','支付宝','现金','银行卡','分期'],
+    saving:false,canPrice:false,canPick:false,dark:false,holds:[],recent:[],recentError:false
+  },
+  onLoad(query) {
+    this.actor=this.data.user;
+    this.revision=0;
+    this.viewSeq=0;
+    this.setData({canPrice:can(this.actor,PERM.PRICE_EDIT),canPick:can(this.actor,PERM.INVENTORY_VIEW)});
+    this.offPicked=events.on('pos:units-selected',ids=>{
+      const pages=getCurrentPages();
+      if (pages[pages.length-2]===this && this.active()) this.addUnits(ids);
+    });
+    this.offChanges=events.on('inventory:changed',()=>{
+      if (!this.__visible && this.active() && this.data.cart.length) this.refreshNeeded=true;
+    });
+    if (this.readPending()) return;
+    if (query.customerRequestId) return this.loadReferral(query.customerRequestId);
+    if (query.batch==='1') {
+      const pages=getCurrentPages();
+      return this.addUnits(pages[pages.length-2]?.saleSelection?.(this.actor.id)||[]);
+    }
+    if (query.unitIds) {
+      let ids=String(query.unitIds);
+      try {ids=decodeURIComponent(ids);} catch (_) {}
+      return this.addUnits(ids.split(','));
+    }
+    if (query.scan==='1') return this.onScan();
+    if (query.unitId) return this.addUnits([query.unitId]);
+  },
+  onShow() {
+    this.setData({holds:holds.summaries(this.actor),dark:theme.get()==='dark'});
+    if (this.data.saving || this.readPending()) return;
+    this.protectOrder();
+    if (this.cameraResult) return this.consumeScan();
+    if (!this.data.retryCount && !this.data.cart.length && !this.data.referral && !this.data.referralFailed && !this.data.loading && !this.data.scanning && !this.data.order) this.loadRecent();
+    if (this.data.privacy && this.data.edit) this.onClose();
+    if (this.refreshNeeded && this.idle()) {
+      this.refreshNeeded=false;
+      return this.onRefresh();
+    }
+  },
+  async loadRecent() {
+    const turn=this.recentTurn=(this.recentTurn||0)+1;
+    try {
+      const {list}=await api.sales.register({mode:'orders',sellerId:this.actor.id,page:1,pageSize:3});
+      if (!this.active() || this.recentTurn!==turn) return;
+      const recent=list.map(({orderId,name,createdAt,soldAt,net,payMethod,quantity,refund})=>({
+        orderId,name,time:storeTime(createdAt||soldAt,'MM-DD HH:mm'),net,payMethod,quantity,refund
+      }));
+      this.setData({recent,recentError:false});
+    } catch (_) {
+      if (this.active() && this.recentTurn===turn) this.setData({recent:[],recentError:true});
+    }
+  },
+  onRecent(e) {if (!this.data.saving) this.$go(ROUTES.SALES_DETAIL,{id:e.currentTarget.dataset.id});},
+  onMessage() {
+    if (!this.idle() || this.data.privacy || !this.data.referral?.message) return;
+    this.setData({messageOpen:!this.data.messageOpen});
+  },
+  onHide() {
+    this.viewSeq++;
+    if (this.data.extras || this.data.messageOpen) this.setData({extras:false,messageOpen:false});
+  },
+  onUnload() {
+    this.viewSeq++;
+    this.revision++;
+    this.waitingSelection=this.cameraResult=this.interruptedQuote=null;
+    this.offPicked?.();
+    this.offChanges?.();
+  },
+  active() {return !!this.__authOk && this.data.user?.id===this.actor.id;},
+  current(stamp) {return this.active() && this.__visible && stamp===this.viewSeq;},
+  setCartData(patch) {
+    // 连续扫码中只有第一台可能需要清空面板、搜索和错误提示。行路径已由 cartPatch 比对。
+    const changed={};
+    for (const key of Object.keys(patch)) if (this.data[key]!==patch[key]) changed[key]=patch[key];
+    if (Object.keys(changed).length) this.setData(changed);
+  },
+  idle(retry=false) {
+    const d=this.data;
+    return this.active() && (retry || !d.retryCount) && !d.saving && !d.loading && !d.scanning && !d.uploading && !d.pending && !d.pendingIssue && !d.order;
+  },
+  jumpToTop() {if (this.__visible) wx.pageScrollTo({scrollTop:0,duration:0});},
+  reset(patch={}) {
+    this.revision++;
+    this.waitingSelection=this.cameraResult=this.interruptedQuote=null;
+    this.setData({...blank(),holds:holds.summaries(this.actor),...patch});
+    this.protectOrder();
+    if (!this.data.cart.length && !this.data.pending && !this.data.order) this.loadRecent();
+  },
+  onPrivacy() {
+    if (this.data.saving || this.data.uploading) return;
+    if (this.data.edit) this.onClose();
+    this.setData({extras:false,messageOpen:false});
+    this.togglePrivacy();
+  },
+  onClose() {
+    if (!this.idle()) return;
+    this.setData({panel:'',code:'',manualError:'',edit:null});
+  },
+  onFilter(e) {
+    if (!this.idle() || this.data.onlyBlocked) return;
+    const filter=e.detail.value;
+    const query=filter.trim().normalize('NFKC').toUpperCase().split(/\s+/);
+    if (!query[0]) return this.onClearFilter();
+    const matches={};
+    for (const item of this.data.cart) {
+      const text=[item.name,item.spec,item.tail,item.serialMasked,item.imeiMasked].join(' ').normalize('NFKC').toUpperCase();
+      if (query.every(word=>text.includes(word))) matches[item.id]=true;
+    }
+    this.setData({filter,matches,found:Object.keys(matches).length});
+  },
+  onClearFilter() {
+    if (this.data.filter || this.data.matches) this.setData({filter:'',matches:null,found:0});
+  },
+  onPriceOptions() {
+    if (!this.idle() || this.data.privacy || this.data.quoting) return;
+    const {cart}=this.data;
+    const priceOptions=['retail','wholesale'].map(channel=>{
+      const rows=cart.filter(u=>this.canSwitch(u,channel));
+      return {channel,count:rows.length,reset:rows.filter(u=>u.price!=='').length,
+        label:channel==='wholesale'?'同行价':'零售价'};
+    }).filter(option=>option.count);
+    if (!priceOptions.length) return this.$toast('没有可切换的设备');
+    this.setData({panel:'channels',priceOptions});
+  },
+  canSwitch(u,channel) {
+    return !u.unavailable && u.channel!=='agent' && u.channel!==channel &&
+      (channel==='retail' || channel==='wholesale' && u.wholesale!=null);
+  },
+  async onAllPrices(e) {
+    if (!this.idle() || this.data.privacy || this.data.panel!=='channels') return;
+    const choice=this.data.priceOptions.find(option=>option.channel===e.currentTarget.dataset.channel);
+    if (!choice) return;
+    const stamp=this.viewSeq;
+    this.setData({saving:true});
+    try {
+      const {confirmed}=await confirmSensitive({title:'切换到'+choice.label,
+        content:'本单将有 '+choice.count+' 台切换报价。'+(choice.reset?'其中 '+choice.reset+' 台原改价会清除。':'')+
+          '库存标价不变。',confirmText:'切换'});
+      if (!confirmed || !this.current(stamp)) return;
+      const cart=this.data.cart.map(u=>this.canSwitch(u,choice.channel)?editLine(u,choice.channel):u);
+      await this.requote({cart,patch:{panel:'',priceOptions:[],filter:'',matches:null,found:0}});
+    } finally {if (this.active()) this.setData({saving:false});}
+  },
+  onEdit(e) {
+    if (!this.idle()) return;
+    if (this.data.privacy) return this.$toast('请先显示金额核对');
+    const item=this.data.cart.find(row=>row.id===e.currentTarget.dataset.id);
+    if (!item || item.channel==='agent' || item.unavailable || (!this.data.canPrice && item.wholesale==null)) return;
+    this.setData({edit:{...item,issue:''},panel:'price'});
+  },
+  onChannel(e) {
+    const {edit}=this.data;
+    const channel=e.currentTarget.dataset.channel;
+    if (!this.idle() || !edit || edit.wholesale==null || edit.channel===channel ||
+        !['wholesale','retail'].includes(channel)) return;
+    this.setData({edit:{...edit,channel,price:'',issue:''}});
+  },
+  onPrice(e) {
+    if (this.idle() && this.data.edit && this.data.canPrice && !this.data.privacy)
+      this.setData({'edit.price':e.detail.value,'edit.issue':''});
+  },
+  onResetPrice() {
+    if (this.data.edit && this.idle()) this.setData({'edit.price':'','edit.issue':''});
+  },
+  onApplyPrice() {
+    const {edit,cart}=this.data;
+    if (!this.idle() || this.data.privacy || !edit) return;
+    const index=cart.findIndex(u=>u.id===edit.id);
+    if (index<0 || cart[index].channel==='agent') return;
+    const price=this.data.canPrice?edit.price.trim():'';
+    if (price!=='' && !/^\d{1,12}(\.\d{1,2})?$/.test(price))
+      return this.setData({'edit.issue':'请填写有效成交价，最多两位小数'});
+    const next=cart.slice();
+    next[index]=editLine(cart[index],edit.channel,price);
+    return this.requote({cart:next,patch:{edit:null,panel:''}});
+  },
+  protectOrder() {
+    const {cart,referral,pending,order,retryCount}=this.data;
+    const message=retryCount?'这批选机还没读完，离开后需要从库存重新选择。'
+      :referral?'离开将丢失本单选机与未提交的更改，原意向仍可在顾客跟进中查看。'
+      :'本单还没有提交，离开会丢失选机及出价。需要保留请先挂单。';
+    this.$warnOnLeave((retryCount || cart.length) && !pending && !order?message:'');
+  },
+  async beforeStaffSwitch() {
+    const {cart,referral,pending,order}=this.data;
+    if (this.data.saving || this.data.uploading || this.data.scanning) return false;
+    if (this.data.retryCount) {
+      this.$toast('请先重试或放弃这批选机');
+      return false;
+    }
+    if (pending || order || !cart.length) return true;
+    if (!this.idle() || this.data.quoting) {
+      this.$toast('请稍等，正在核对设备');
+      return false;
+    }
+    if (!referral) return this.holdCart(true);
+    const stamp=this.viewSeq;
+    this.setData({saving:true});
+    try {
+      const {confirmed}=await confirmSensitive({title:'离开这笔意向单？',
+        content:'当前选机、改价和凭证不会保留。原意向仍在顾客跟进中，离开不会取消意向或释放锁定。',confirmText:'离开'});
+      if (!confirmed || !this.current(stamp)) return false;
+      this.$warnOnLeave();
+      return true;
+    } finally {if (this.active()) this.setData({saving:false});}
+  },
+  onStaffSwitchFailed() {this.protectOrder();},
+  onHold() {return this.holdCart(false);},
+  async holdCart(leaving) {
+    const {cart,total,referral,phone,customer,remark,receipts}=this.data;
+    if (!this.idle() || !cart.length || referral) return false;
+    const stamp=this.viewSeq;
+    this.setData({saving:true});
+    try {
+      const extras=!!(phone || customer || remark || receipts.length);
+      const {confirmed}=await confirmSensitive({title:leaving?'先挂单再切换？':'暂存这 '+cart.length+' 台设备',
+        content:'仅本次使用期间保留选机和出价，不占库存。取回时重新核价。'+
+          (extras?'已填的顾客资料、备注和凭证会清除。':''),confirmText:leaving?'挂单离开':'挂单'});
+      if (!confirmed || !this.current(stamp)) return false;
+      holds.save(this.actor,cart,total);
+      this.reset();
+      this.jumpToTop();
+      return true;
+    } finally {if (this.active()) this.setData({saving:false});}
+  },
+  onRestore(e) {
+    if (!this.idle() || this.data.referral || this.data.cart.length || this.readPending()) return;
+    const cart=holds.take(this.actor,e.currentTarget.dataset.id);
+    this.reset(cart?{cart,...availability(cart)}:{error:'这笔挂单已取走，请重新选机'});
+    if (cart) return this.onRefresh();
+  },
+  async onDiscard(e) {
+    if (!this.idle() || this.data.referral) return;
+    const stamp=this.viewSeq;
+    const id=e.currentTarget.dataset.id;
+    this.setData({saving:true});
+    try {
+      const {confirmed}=await confirmSensitive({title:'移除挂单 '+id,content:'将清除本机暂存的选机和出价。',confirmText:'移除'});
+      if (confirmed && this.current(stamp)) {
+        holds.take(this.actor,id);
+        this.setData({holds:holds.summaries(this.actor)});
+      }
+    } finally {if (this.active()) this.setData({saving:false});}
+  },
+  onOrder() {if (this.data.order) this.$go(ROUTES.SALES_DETAIL,{id:this.data.order.id});},
+  onTicket() {if (this.data.order) this.$go(ROUTES.SALES_TICKET,{id:this.data.order.id});},
+  onHistory() {if (!this.data.saving) this.$go(ROUTES.SALES_LIST);},
+  onNew() {if (!this.data.saving && !this.readPending()) this.reset();},
+  noop() {}
 });

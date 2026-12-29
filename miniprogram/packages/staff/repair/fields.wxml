@@ -1,0 +1,51 @@
+<template name="repair-files">
+  <view class="rp-uploader">
+    <view class="row gap-sm"><text class="rp-bold flex-1">{{title}}</text><text class="rp-sub">{{files.length}} / {{limit}}</text></view>
+    <view class="rp-sub">{{hint || '仅内部查看，选填'}}</view>
+    <view class="rp-photos" wx:if="{{limit>0}}">
+      <view class="rp-picture" wx:for="{{files}}" wx:key="fileId">
+        <image mode="aspectFill" src="{{item.url}}" data-group="{{group}}" data-index="{{index}}" bindtap="onPhoto"/>
+        <view class="rp-remove" aria-label="移除这张照片" bindtap="onRemovePhoto" data-group="{{group}}" data-index="{{index}}"><image src="/assets/icons/ui-close-white.svg"/></view>
+      </view>
+      <view wx:if="{{files.length<limit}}" class="rp-add" data-group="{{group}}" bindtap="onAddPhoto" aria-label="添加{{title}}">
+        <image src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/>
+        <view>{{uploading?'上传中':'加照片'}}</view>
+      </view>
+    </view>
+  </view>
+</template>
+<template name="repair-plan">
+  <view class="rp-card">
+    <view class="row gap-sm">
+      <text class="rp-title">预计完成</text>
+      <picker mode="date" start="{{today}}" value="{{form.expectedAt || today}}" data-field="expectedAt" bindchange="onInput">
+        <view class="rp-pick row-start">{{form.expectedAt || '选择日期'}}<image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+      </picker>
+    </view>
+    <view class="rp-choices">
+      <view class="{{!form.expectedAt?'on':''}}" bindtap="onDay">待定</view>
+      <view wx:for="{{dates}}" wx:key="value" data-value="{{item.value}}" class="{{form.expectedAt===item.value?'on':''}}" bindtap="onDay">{{item.label}}</view>
+    </view>
+    <view class="rp-sub mt-sm" wx:if="{{!form.expectedAt}}">待定的工单在接修 7 天后提醒跟进。</view>
+    <block wx:if="{{canAssign}}">
+      <view class="row rp-rule gap-sm">
+        <text class="rp-title">工程师</text>
+        <picker class="flex-1" wx:if="{{engineers.length && !optionsIssue}}" range="{{engineers}}" range-key="name" value="{{engineerIndex}}" bindchange="onEngineer">
+          <view class="rp-pick row-start"><text class="ellipsis">{{engineers[engineerIndex].name}}</text><image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+        </picker>
+        <text class="rp-sub" wx:elif="{{loadingOptions}}">读取中…</text>
+        <text class="rp-link" wx:else bindtap="onReloadOptions">重新读取</text>
+      </view>
+      <view wx:if="{{optionsIssue}}" class="field-error">{{optionsIssue}}</view>
+      <view wx:elif="{{engineers.length===1}}" class="rp-sub">暂无可分派的在职工程师。</view>
+    </block>
+    <view class="row rp-rule" wx:else><text class="rp-title">工程师</text><text>本人负责</text></view>
+  </view>
+</template>
+<template name="repair-fault">
+  <textarea class="rp-area" data-field="fault" value="{{form.fault}}" placeholder="具体故障、发生条件和外观状况" placeholder-class="muted" maxlength="2000" auto-height="{{true}}" cursor-spacing="96" bindinput="onInput"/>
+  <view wx:if="{{symptoms}}" class="rp-choices wrap">
+    <view wx:for="{{symptoms}}" wx:key="*this" bindtap="onSymptom" data-value="{{item}}">{{item}}</view>
+  </view>
+  <view class="rp-sub mt-sm">需要解锁时请顾客当面操作，请勿记录密码。</view>
+</template>

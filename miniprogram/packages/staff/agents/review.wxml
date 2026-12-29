@@ -1,28 +1,129 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container">
-  <view wx:if="{{settings}}" class="card">
-    <view class="row"><text class="h3">默认加价上限</text><text class="tiny muted">锁库 {{settings.lockMinutes}} 分钟</text></view>
-    <view class="row gap-sm mt"><text class="small muted">每台 ¥</text><input class="input flex-1" type="digit" value="{{defaultDraft}}" bindinput="onDefaultDraft" disabled="{{saving}}" /><button class="btn btn-primary btn-sm" bindtap="onSaveDefault" disabled="{{saving}}">保存</button></view>
-    <view class="tiny muted mt-sm">固定金额；审核通过时未单独填写的代理使用此上限。</view>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="container review-page">
+    <view wx:if="{{settings}}" class="account-hero">
+      <image class="account-wave" src="/assets/account/wave.svg" mode="aspectFill" />
+      <view class="hero-body">
+        <view class="row">
+          <view>
+            <view class="row-start">
+              <text>默认加价上限</text>
+              <view class="visibility" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
+                <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" />
+              </view>
+            </view>
+            <view class="hero-number num"><text class="currency">¥</text>{{f.maskMoney(settings.defaultMarkupMax, privacy)}}<text class="per"> / 台</text></view>
+          </view>
+          <button wx:if="{{isOwner}}" class="btn change-default" bindtap="onOpen" data-mode="settings" disabled="{{loading || saving}}">调整上限</button>
+        </view>
+        <view class="tiny hero-note">新代理审核时采用 · 订单保留 {{settings.lockMinutes}} 分钟</view>
+      </view>
+    </view>
+    <view wx:elif="{{settingsError}}" class="row account-alert gap-sm">
+      <text class="flex-1">{{settingsError}}</text><text bindtap="loadSettings">重新读取</text>
+    </view>
+    <view wx:if="{{notice}}" class="account-alert">{{notice}}</view>
+    <include src="./filters.wxml" />
+    <view wx:if="{{list.length}}" class="row account-meta">
+      <text>共 {{total}} 人</text><text>按申请时间从近到远</text>
+    </view>
+    <view wx:for="{{list}}" wx:key="id" class="card person">
+      <view class="row gap-sm">
+        <view class="portrait {{item.member ? 'member' : ''}}">{{item.initial}}</view>
+        <view class="flex-1">
+          <view class="person-name ellipsis">{{item.name}}</view>
+          <view class="tiny muted">编号 {{item.shortNo}}</view>
+        </view>
+        <status-pill tone="{{f.tone(statusMap, item.status)}}" text="{{f.label(statusMap, item.status)}}" />
+      </view>
+      <view class="person-data">
+        <view class="row gap-sm phone" wx:if="{{item.phone}}">
+          <text class="caption">联系手机</text>
+          <view class="flex-1 num" data-id="{{item.id}}" bindtap="onPhone">{{unmasked === item.id ? item.phone : item.phoneMasked}}</view>
+          <text wx:if="{{unmasked === item.id}}" class="account-link" bindtap="onContactHide">收起</text>
+          <text class="account-link" data-id="{{item.id}}" bindtap="onPhone">{{unmasked === item.id ? '拨打' : '查看'}}</text>
+        </view>
+        <view class="row gap-sm"><text class="caption">所在地区</text><text class="flex-1 user-text">{{item.region || '未填写'}}</text></view>
+        <view wx:if="{{item.inviterName}}" class="row gap-sm"><text class="caption">邀请人</text><text class="flex-1 user-text">{{item.inviterName}}</text></view>
+        <view class="row gap-sm"><text class="caption">申请时间</text><text class="flex-1 num">{{item.appliedText}}</text></view>
+        <view wx:if="{{item.reviewedText}}" class="row gap-sm"><text class="caption">审核时间</text><text class="flex-1 num">{{item.reviewedText}}</text></view>
+        <view wx:if="{{item.inviteCode}}" class="row gap-sm"><text class="caption">邀请码</text><text class="flex-1 num">{{item.inviteCode}}</text></view>
+      </view>
+      <view wx:if="{{item.status === 'rejected' && item.reviewRemark}}" class="review-note small user-text">{{item.reviewRemark}}</view>
+      <button wx:if="{{item.status === 'pending'}}" class="btn btn-block btn-primary" data-id="{{item.id}}" data-mode="review" bindtap="onOpen" disabled="{{saving || loading}}">审核申请</button>
+      <block wx:elif="{{item.member}}">
+        <view class="row member-cap">
+          <view class="small">每台加价上限 <text class="num h3">¥{{f.maskMoney(item.markupMax, privacy)}}</text></view>
+          <text wx:if="{{isOwner}}" class="account-link" bindtap="onOpen" data-id="{{item.id}}" data-mode="limit">单独调整</text>
+        </view>
+        <view class="row member-actions">
+          <text class="account-link" data-id="{{item.id}}" bindtap="onOrders">订单记录</text>
+          <text class="account-link" data-id="{{item.id}}" bindtap="onLedger">收益记录</text>
+          <button class="btn btn-sm {{item.status === 'active' ? 'btn-soft' : 'btn-primary'}}" data-id="{{item.id}}" bindtap="onToggle" disabled="{{loading || saving}}">{{item.status === 'active' ? '停用代理' : '恢复代理'}}</button>
+        </view>
+      </block>
+    </view>
+    <view wx:if="{{error}}" class="row account-alert gap-sm"><text class="flex-1">{{error}}</text><text bindtap="onRetry">重新加载</text></view>
+    <empty-state wx:elif="{{!list.length && !loading}}" text="{{keyword ? '没有匹配的申请人' : status === 'pending' ? '目前没有待审核申请' : '暂无相关记录'}}" action-text="{{keyword ? '清除筛选' : ''}}" bind:action="onReset" />
+    <view wx:elif="{{loading || hasMore}}" class="account-more">{{loading ? '正在读取资料…' : '上拉查看更多'}}</view>
   </view>
-  <view class="chips mb"><view wx:for="{{filters}}" wx:key="value" class="chip {{status === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilter">{{item.label}}</view></view>
-  <view wx:if="{{error}}" class="notice error">{{error}}</view>
 
-  <view wx:for="{{list}}" wx:key="id" class="card">
-    <view class="row"><text class="h3 ellipsis flex-1">{{item.name}}</text><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-    <view class="small muted mt-sm">{{item.phone}} · {{item.region}}</view>
-    <view class="tiny muted mt-sm">申请于 {{item.appliedText}}{{item.inviterName ? ' · 邀请人 ' + item.inviterName : ''}}{{item.inviteCode ? ' · 邀请码 ' + item.inviteCode : ''}}</view>
-    <view wx:if="{{item.reviewRemark}}" class="tiny muted mt-sm">审核说明：{{item.reviewRemark}}</view>
-    <block wx:if="{{item.status === 'pending'}}">
-      <view class="row gap-sm mt"><text class="small muted">加价上限 ¥</text><input class="input flex-1" type="digit" value="{{drafts[item.id]}}" data-id="{{item.id}}" bindinput="onDraft" placeholder="留空用默认 {{settings.defaultMarkupMax}}" disabled="{{saving}}" /></view>
-      <view class="grid-2 mt"><button class="btn btn-line" data-id="{{item.id}}" data-approve="0" bindtap="onReview" disabled="{{saving}}">拒绝</button><button class="btn btn-primary" data-id="{{item.id}}" data-approve="1" bindtap="onReview" disabled="{{saving}}">通过</button></view>
-    </block>
-    <block wx:elif="{{item.status === 'active' || item.status === 'disabled'}}">
-      <view class="row gap-sm mt"><text class="small muted">加价上限 ¥</text><input class="input flex-1" type="digit" value="{{drafts[item.id]}}" data-id="{{item.id}}" bindinput="onDraft" disabled="{{saving}}" /><button class="btn btn-line btn-sm" data-id="{{item.id}}" bindtap="onSaveMarkup" disabled="{{saving}}">保存</button></view>
-      <button class="btn {{item.status === 'active' ? 'btn-soft' : 'btn-primary'}} btn-block mt" data-id="{{item.id}}" bindtap="onToggle" disabled="{{saving}}">{{item.status === 'active' ? '停用代理' : '恢复代理'}}</button>
-    </block>
+  <view wx:if="{{editor}}" class="account-mask" bindtap="onClose" catchtouchmove="swallow"></view>
+  <view wx:if="{{editor}}" class="account-sheet {{editor.mode === 'review' ? 'review-sheet' : 'setting-sheet'}} {{editor.mode === 'settings' ? 'default-limit' : ''}}">
+    <view class="row sheet-head">
+      <view class="h2">{{editor.title}}</view>
+      <view role="button" aria-label="关闭" class="sheet-close" bindtap="onClose"><image src="/assets/icons/ui-close{{dark ? '-light' : '-ink'}}.svg" /></view>
+    </view>
+    <scroll-view scroll-y="{{true}}" class="sheet-scroll">
+      <view class="sheet-body">
+        <view class="row gap-sm identity" wx:if="{{editor.row}}">
+          <view class="portrait">{{editor.row.initial}}</view>
+          <view class="flex-1">
+            <view class="h3 user-text">{{editor.row.name}}</view>
+            <view class="tiny muted user-text">{{editor.row.shortNo}} · 手机尾号 {{editor.row.phoneTail}}</view>
+          </view>
+        </view>
+        <view wx:if="{{editor.mode === 'review'}}" class="grid-2 choices">
+          <view class="choice {{editor.approve ? 'current' : ''}}" data-decision="yes" bindtap="onDecision">通过申请</view>
+          <view class="choice {{!editor.approve ? 'current' : ''}}" data-decision="no" bindtap="onDecision">退回申请</view>
+        </view>
+        <block wx:if="{{!editor.approve}}">
+          <view class="small muted">选择反馈，申请人可见</view>
+          <view class="remarks">
+            <view wx:for="{{remarks}}" wx:key="*this" class="row reason {{editor.reasonIndex === index ? 'current' : ''}}" bindtap="onReason" data-index="{{index}}">
+              <text>{{item}}</text>
+              <image wx:if="{{editor.reasonIndex === index}}" src="/assets/icons/ui-check-on{{dark ? '-light' : ''}}.svg" />
+            </view>
+          </view>
+        </block>
+        <block wx:elif="{{editor.approve}}">
+          <view wx:if="{{privacy}}" class="review-note">金额已遮挡，显示金额后才能设置或核对加价上限。</view>
+          <block wx:else>
+            <view class="row">
+              <text class="h3">每台加价上限</text>
+              <view wx:if="{{editor.mode === 'review' && isOwner}}" class="row switches">
+                <text class="{{!editor.custom ? 'active' : ''}}" data-mode="default" bindtap="onMode">默认</text>
+                <text class="{{editor.custom ? 'active' : ''}}" data-mode="custom" bindtap="onMode">单独设置</text>
+              </view>
+            </view>
+            <view wx:if="{{editor.custom}}" class="row-start cap-input">
+              <text>¥</text>
+              <input class="flex-1" type="digit" placeholder="输入金额" value="{{editor.value}}" disabled="{{saving}}" maxlength="12" cursor-spacing="110" bindinput="onDraft" />
+              <text class="small muted">元 / 台</text>
+            </view>
+            <view wx:elif="{{editor.settings}}" class="cap-input num">¥{{f.money(editor.settings.defaultMarkupMax, 2)}}</view>
+            <view wx:else class="account-alert">暂时无法读取默认值，请返回重试。</view>
+            <view wx:if="{{editor.mode === 'settings'}}" class="small muted">目前为 ¥{{f.money(editor.settings.defaultMarkupMax, 2)}}。修改只影响之后按默认值通过的申请。</view>
+            <view wx:elif="{{editor.mode === 'limit'}}" class="small muted">目前为 ¥{{f.money(editor.row.markupMax, 2)}}。超过新上限的设备需要调整加价才能再次分享。</view>
+            <view wx:else class="small muted">通过后可转发设备、邀请直属代理。每台加价归代理，按成交记录线下转账。</view>
+          </block>
+        </block>
+        <view wx:if="{{editor.error}}" class="account-alert">{{editor.error}}</view>
+      </view>
+    </scroll-view>
+    <view class="sheet-end">
+      <button wx:if="{{editor.approve && privacy}}" class="btn btn-primary btn-block" bindtap="togglePrivacy">显示金额再核对</button>
+      <button wx:else class="btn btn-primary btn-block" loading="{{saving}}" disabled="{{saving || (!editor.approve && editor.reasonIndex < 0) || (editor.approve && !editor.custom && !editor.settings)}}" bindtap="onSave">{{editor.mode !== 'review' ? '确认调整上限' : editor.approve ? '核对并通过' : '核对并退回'}}</button>
+    </view>
   </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无记录" />
-</view>
 </theme-shell>

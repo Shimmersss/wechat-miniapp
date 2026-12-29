@@ -1,0 +1,39 @@
+<template name="loan-editor">
+  <view class="ln-card">
+    <view class="ln-hint">{{index<0?'借入第 '+(count+1)+' 台':'修改第 '+(index+1)+' 台'}}</view>
+    <view class="ln-heading mt-sm">{{editor.name}}</view>
+    <view class="ln-field" wx:for="{{editor.labels}}" wx:key="key">
+      <view class="ln-label">{{item.label}}<text class="ln-star" wx:if="{{item.key==='serialNo'||(editor.mode==='imei'&&item.key==='imei1')}}"> *</text></view>
+      <view class="row ln-with-scan">
+        <input class="flex-1" value="{{editor.values[item.key]}}" placeholder="{{item.hint}}" placeholder-class="muted" maxlength="56" type="{{item.key==='serialNo'?'text':'number'}}" bindinput="onDeviceInput" data-key="{{item.key}}"/>
+        <view class="ln-touch" bindtap="onReadCode" data-key="{{item.key}}" aria-label="扫描{{item.label}}"><image class="ln-icon" src="/assets/icons/ui-scan{{dark?'-light':''}}.svg"/></view>
+      </view>
+    </view>
+    <view class="ln-field row">
+      <view class="ln-bold">设备新旧</view>
+      <view class="ln-mode row">
+        <view class="{{editor.values.condition==='used'?'chosen':''}}" data-key="used" bindtap="onCondition">二手</view>
+        <view class="{{editor.values.condition==='new'?'chosen':''}}" data-key="new" bindtap="onCondition">全新</view>
+      </view>
+    </view>
+    <view class="grid-2" wx:if="{{editor.fields.length}}">
+      <view wx:for="{{editor.fields}}" wx:key="key" class="ln-field">
+        <view class="ln-label">{{item.label}}</view>
+        <picker wx:if="{{item.select}}" range="{{item.options}}" value="{{item.pos}}" bindchange="onSpec" data-index="{{index}}">
+          <view class="ln-box row"><text class="flex-1 ellipsis {{!editor.values[item.key]?'muted':''}}">{{item.pos===item.customPos?'手动填写':editor.values[item.key]||'选填'}}</text><image class="ln-chevron" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/></view>
+        </picker>
+        <input wx:if="{{!item.select||item.pos===item.customPos}}" class="ln-input {{item.select?'mt-sm':''}}" value="{{editor.values[item.key]}}" placeholder="{{item.select?'输入'+item.label:'选填'}}" maxlength="{{item.select?10:60}}" data-key="{{item.key}}" bindinput="onDeviceInput"/>
+      </view>
+    </view>
+    <view class="ln-field">
+      <view class="ln-label">这台设备的交接说明</view>
+      <textarea class="ln-text" value="{{editor.values.description}}" data-key="description" bindinput="onDeviceInput" maxlength="2000" placeholder="选填，随附配件、划痕或功能情况" placeholder-class="muted" cursor-spacing="90"/>
+    </view>
+  </view>
+  <view class="ln-issue" wx:if="{{error}}">{{error}}</view>
+  <view class="footer-bar ln-footer" wx:if="{{!pending&&!pendingIssue}}">
+    <view bindtap="onCancelDevice" class="ln-link">取消</view>
+    <button wx:if="{{index<0&&count<49}}" class="btn btn-soft" bindtap="onSaveDevice" data-repeat="{{true}}" disabled="{{busy||scanning}}">再加同款</button>
+    <button class="btn btn-primary" bindtap="onSaveDevice" disabled="{{busy||scanning}}" loading="{{busy}}">{{index<0?'核对并加入':'保存修改'}}</button>
+  </view>
+</template>

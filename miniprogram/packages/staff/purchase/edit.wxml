@@ -1,25 +1,149 @@
-<wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container">
-  <view wx:if="{{error}}" class="notice">{{error}}<button wx:if="{{id}}" class="btn btn-line btn-sm mt-sm" bindtap="load">重新加载</button></view>
-  <view wx:if="{{saved}}" class="card"><view class="h2">采购单已保存</view><view class="small muted mt-sm">{{saved.no}} · {{saved.qty}} 台</view><view class="mt">含运费总额：{{saved.amount !== undefined ? '¥' + f.maskMoney(saved.amount, privacy) : '无权限查看'}}</view><button class="btn btn-primary btn-block mt" bindtap="onOpenSaved">查看采购单 / 绑定运单</button></view>
-  <block wx:else>
-    <view class="card">
-      <view class="field" id="field-supplierId"><view class="field-label required">供应商</view><button class="btn btn-soft btn-block" bindtap="onChooseSupplier" disabled="{{saving || loading}}">{{supplierName || '选择供应商'}}</button><view wx:if="{{errors.supplierId}}" class="field-error">{{errors.supplierId}}</view></view>
-      <view class="field" id="field-expectedAt"><view class="field-label required">预计到货</view><picker mode="date" value="{{form.expectedAt}}" data-field="expectedAt" bindchange="onInput" disabled="{{saving || loading}}"><view class="picker">{{form.expectedAt || '选择日期'}}</view></picker><view wx:if="{{errors.expectedAt}}" class="field-error">{{errors.expectedAt}}</view></view>
-      <view class="field" id="field-freight"><view class="field-label">运费（元）</view><input class="input" type="digit" value="{{form.freight}}" placeholder="不填为 0" data-field="freight" bindinput="onInput" disabled="{{saving || loading}}" /><view wx:if="{{errors.freight}}" class="field-error">{{errors.freight}}</view></view>
-      <view class="field"><view class="field-label">采购备注</view><textarea class="textarea" value="{{form.remark}}" maxlength="1000" data-field="remark" bindinput="onInput" disabled="{{saving || loading}}" /></view>
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<import src="./parcel.wxml"/>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="po-page po-edit">
+    <view class="po-content">
+      <view wx:if="{{pending}}" class="po-panel outcome">
+        <image class="outcome-icon" src="./shipping.svg" mode="aspectFit"/>
+        <view class="h2">{{pending.label}}待核对</view>
+        <view class="muted small">上次提交于 {{pending.time}}，核对时不会重复开单。</view>
+        <view class="po-alert mt" wx:if="{{issue}}">{{issue}}</view>
+        <button class="btn btn-primary btn-block mt" bindtap="onCheck" disabled="{{saving}}" loading="{{saving}}">核对原提交</button>
+      </view>
+      <view wx:elif="{{saved}}" class="po-panel outcome">
+        <image class="outcome-icon" src="./shipping.svg" mode="aspectFit"/>
+        <view class="h2">采购单已保存</view>
+        <view class="small muted">{{saved.no}}</view>
+        <view class="outcome-total">{{saved.qty}} 台{{saved.amount!==undefined?' · '+f.currency(saved.amount,privacy):''}}</view>
+        <button class="btn btn-primary btn-block" bindtap="onOpenSaved">查看采购单</button>
+        <view class="po-link mt-sm" bindtap="onList">返回采购列表</view>
+      </view>
+      <view wx:elif="{{loading}}" class="po-end">正在读取采购资料…</view>
+      <view wx:elif="{{blocked}}" class="po-alert">{{error}}<view class="po-link" wx:if="{{id && canCreate}}" bindtap="onReload">重新读取</view></view>
+      <block wx:else>
+        <view class="row edit-header">
+          <view class="flex-1">
+            <view class="po-section">{{plan?'确认采购内容':id?'修改采购明细':'采购信息'}}</view>
+            <view class="small muted" wx:if="{{no}}">{{no}}</view>
+          </view>
+          <view class="po-touch" bindtap="togglePrivacy" aria-label="{{privacy?'显示金额':'遮挡金额'}}"><image class="ico" src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/></view>
+          <view class="steps"><text class="step">{{plan?'2':'1'}}</text><text> / 2</text></view>
+        </view>
+        <block wx:if="{{plan}}">
+          <view class="plan-head">
+            <view class="small">含运费总额</view>
+            <view class="plan-price num">{{f.currency(plan.amount,privacy,2)}}</view>
+            <view class="plan-cost"><text>货款 {{f.currency(plan.goods,privacy,2)}}</text><text>运费 {{f.currency(plan.freight,privacy,2)}}</text></view>
+          </view>
+          <view class="po-panel">
+            <view class="plan-supplier">{{plan.supplier}}</view>
+            <view class="small muted">预计 {{plan.expectedAt}} 到货</view>
+            <view class="plan-track">{{parcel?parcelName+' · '+parcel.trackingNo:'保存后可登记运单'}}</view>
+            <view class="small" wx:if="{{form.remark}}">{{form.remark}}</view>
+          </view>
+          <view class="po-panel">
+            <view class="row"><text class="po-section">采购清单</text><text class="small muted">{{plan.lines.length}} 项 · {{plan.qty}} 台</text></view>
+            <view wx:for="{{plan.lines}}" wx:key="key" class="confirm-line">
+              <view class="row pair"><text class="h3 flex-1">{{index+1}}. {{item.modelName}}</text><text class="line-total num">{{f.currency(item.amount,privacy,2)}}</text></view>
+              <view wx:if="{{item.spec}}" class="small muted">{{item.spec}}</view>
+              <view class="small">{{item.quantity}} 台 · 单价 {{f.currency(item.unitCost,privacy,2)}}</view>
+            </view>
+          </view>
+          <view wx:if="{{parcel}}" class="po-callout">绑定首张运单后，采购明细将锁定。请核对型号与数量。</view>
+        </block>
+        <block wx:else>
+          <view class="po-panel">
+            <view class="row edit-supplier" bindtap="onChooseSupplier">
+              <view class="flex-1"><view class="field-label required">供应商</view><view class="pick-text {{supplier?'':'faint'}}">{{supplier.name || '选择或新增供应商'}}</view></view>
+              <image class="ico" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/>
+            </view>
+            <view class="row edit-date">
+              <text class="field-label required">预计到货</text>
+              <picker mode="date" value="{{form.expectedAt || dates[0].value}}" data-field="expectedAt" bindchange="onInput" disabled="{{saving}}">
+                <view class="row-start po-link">{{form.expectedAt || '选择日期'}}<image class="dir-arrow" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/></view>
+              </picker>
+            </view>
+            <view class="po-blocks"><view class="po-block flex-1 {{form.expectedAt===item.value?'active':''}}" wx:for="{{dates}}" wx:key="value" data-value="{{item.value}}" bindtap="onDate">{{item.label}}</view></view>
+          </view>
+          <view class="row detail-title"><text class="po-section">采购明细</text><text class="small muted">{{lines.length}} 项 · {{count}} 台</text></view>
+          <view wx:for="{{lines}}" wx:key="key" class="po-panel line-panel">
+            <view class="row" bindtap="onEditLine" data-key="{{item.key}}">
+              <view class="flex-1">
+                <view class="row-start pair"><text class="row-index">{{index+1}}</text><text class="h3 flex-1">{{item.modelName}}</text></view>
+                <view class="small muted mt-sm">{{item.spec || '未限定规格'}}</view>
+              </view>
+              <image class="ico" src="/assets/icons/ui-edit{{dark?'-light':''}}.svg"/>
+            </view>
+            <view class="row row-bottom">
+              <text class="flex-1 num">{{f.currency(item.unitCost,privacy)}} × {{item.quantity}} 台</text>
+              <view wx:if="{{lines.length<100}}" bindtap="onCopyLine" class="po-link" data-key="{{item.key}}">复制</view>
+              <view class="po-link po-danger" bindtap="onRemoveLine" data-key="{{item.key}}">移除</view>
+            </view>
+          </view>
+          <view class="po-context row" wx:if="{{undo}}"><text class="flex-1 ellipsis">已移除 {{undo.row.modelName}}</text><text bindtap="onUndo">撤销</text></view>
+          <view class="add-line" wx:if="{{lines.length<100}}" bindtap="onAddLine">
+            <image class="ico" src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/>
+            <text>{{loadingModel?'读取规格…':lines.length?'添加明细':'选择采购型号'}}</text>
+          </view>
+          <view class="po-panel">
+            <view class="row charges"><text class="h3">运费</text><view class="row-start money-input"><text>¥</text>
+              <text class="masked" wx:if="{{privacy}}" bindtap="togglePrivacy">点击显示</text>
+              <input wx:else type="digit" class="flex-1" placeholder="不填为 0" value="{{form.freight}}" data-field="freight" bindinput="onInput" maxlength="15" disabled="{{saving}}"/></view>
+            </view>
+            <view class="row shipment-toggle">
+              <view class="flex-1"><view class="h3">同时绑定运单</view><view class="small muted">发货后也可以分包追加</view></view>
+              <theme-switch checked="{{!!parcel}}" label="同时绑定运单" bindchange="onParcel" disabled="{{saving}}"/>
+            </view>
+            <template wx:if="{{parcel}}" is="parcelFields" data="{{parcel,carriers,saving,dark}}"/>
+            <view wx:if="{{canReadNotes}}" class="edit-note"><view class="field-label">内部备注</view>
+              <textarea wx:if="{{!line}}" class="textarea" value="{{form.remark}}" placeholder="填写收货或验收注意事项" maxlength="1000" data-field="remark" bindinput="onInput" disabled="{{saving}}" cursor-spacing="110"/>
+            </view>
+          </view>
+        </block>
+        <view class="footer-space"></view>
+        <view class="issue-space" wx:if="{{issue}}"></view>
+        <view wx:if="{{issue}}" class="edit-error row">
+          <text class="flex-1">{{issue}}</text><text class="po-link" wx:if="{{conflict}}" bindtap="onReload">重新读取</text>
+        </view>
+        <view class="footer-bar">
+          <block wx:if="{{plan}}">
+            <button class="btn btn-soft" disabled="{{saving}}" bindtap="onReturn">返回修改</button>
+            <button class="btn btn-primary" disabled="{{saving}}" loading="{{saving}}" bindtap="onSubmit">{{id?'确认更新':'确认开单'}}</button>
+          </block>
+          <block wx:else>
+            <view class="edit-count"><text>{{count}}</text> 台 · {{lines.length}} 项</view>
+            <button class="btn btn-primary" disabled="{{saving || loadingModel}}" loading="{{saving}}" bindtap="onPreview">核对采购单</button>
+          </block>
+        </view>
+      </block>
     </view>
-    <view wx:for="{{lines}}" wx:key="key" class="card">
-      <view class="row mb"><text class="h3">采购明细 {{index + 1}}</text><button wx:if="{{lines.length > 1}}" class="btn btn-line btn-sm" data-key="{{item.key}}" bindtap="onRemoveLine" disabled="{{saving || loading}}">删除</button></view>
-      <view id="field-line-{{index}}-modelId"><button class="btn btn-soft btn-block mb" data-key="{{item.key}}" bindtap="onChooseModel" disabled="{{saving || loading}}">{{item.modelName || '选择型号'}}</button><view wx:if="{{errors['line-' + index + '-modelId']}}" class="field-error">{{errors['line-' + index + '-modelId']}}</view></view>
-      <template-fields fields="{{item.specFields}}" values="{{item.attributes}}" data-key="{{item.key}}" bindchange="onSpec" disabled="{{saving || loading}}" />
-      <view wx:if="{{item.modelId}}" class="small muted mt-sm">规格：{{item.attributes.version || '版本不限'}} / {{item.attributes.storage || '容量不限'}}<text wx:if="{{item.attributes.ram}}"> / 运行内存 {{item.attributes.ram}}</text> / {{item.attributes.color || '颜色不限'}}</view>
-      <button wx:if="{{item.modelId}}" class="btn btn-line btn-sm mt-sm" data-key="{{item.key}}" bindtap="onClearSpecs" disabled="{{saving || loading}}">清空规格限制</button>
-      <view class="grid-2 mt"><view><view class="field-label required">数量（台）</view><view id="field-line-{{index}}-quantity"><input class="input" type="number" value="{{item.quantity}}" data-key="{{item.key}}" data-field="quantity" bindinput="onLineInput" disabled="{{saving || loading}}" /><view wx:if="{{errors['line-' + index + '-quantity']}}" class="field-error">{{errors['line-' + index + '-quantity']}}</view></view></view><view><view class="field-label required">单台采购价（元）</view><view id="field-line-{{index}}-unitCost"><input class="input" type="digit" value="{{item.unitCost}}" data-key="{{item.key}}" data-field="unitCost" bindinput="onLineInput" disabled="{{saving || loading}}" /><view wx:if="{{errors['line-' + index + '-unitCost']}}" class="field-error">{{errors['line-' + index + '-unitCost']}}</view></view></view></view>
-    </view>
-    <button wx:if="{{lines.length < 100}}" class="btn btn-soft btn-block" bindtap="onAddLine" disabled="{{saving || loading}}">＋ 添加采购明细</button>
-    <view class="footer-space"></view><view class="footer-bar"><button class="btn btn-primary" bindtap="onSubmit" loading="{{saving || loading}}" disabled="{{saving || loading}}">{{id ? '保存修改' : '创建采购单'}}</button></view>
-  </block>
-</view>
+    <block wx:if="{{line}}">
+      <view class="po-shade" bindtap="onLineClose"></view>
+      <view class="po-sheet line-sheet">
+        <view class="po-sheet-head row">
+          <text class="po-section">{{editing?'编辑采购明细':'添加采购明细'}}</text>
+          <view class="po-touch" bindtap="onLineClose" aria-label="关闭"><image class="ico" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+        </view>
+        <scroll-view class="po-sheet-scroll" scroll-y="{{true}}">
+          <view class="po-sheet-main">
+            <view class="line-model row" bindtap="onAddLine"><text class="flex-1">{{line.modelName}}</text><text class="small">更换型号</text></view>
+            <view class="amount-fields">
+              <view><view class="field-label required">数量（台）</view><view class="stepper">
+                <view class="step-hit" bindtap="onStep" aria-label="减少一台" data-delta="-1"><view class="less"></view></view>
+                <input type="number" class="flex-1" value="{{line.quantity}}" maxlength="4" data-field="quantity" bindinput="onLineInput"/>
+                <view class="step-hit" bindtap="onStep" aria-label="增加一台" data-delta="1"><image class="ico" src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/></view>
+              </view></view>
+              <view><view class="field-label required">采购单价（元）</view>
+                <view class="input masked" wx:if="{{privacy}}" bindtap="togglePrivacy">点击显示金额</view>
+                <input wx:else type="digit" class="input" value="{{line.unitCost}}" placeholder="单台采购价" data-field="unitCost" bindinput="onLineInput" maxlength="15"/></view>
+            </view>
+            <view wx:if="{{fields.length}}" class="row spec-head"><text>限制验收规格</text><view class="po-link" bindtap="onClearSpecs">全部清空</view></view>
+            <template-fields fields="{{fields}}" values="{{line.attributes}}" bindchange="onSpec" disabled="{{loadingModel}}" />
+          </view>
+        </scroll-view>
+        <view wx:if="{{lineError}}" class="po-alert">{{lineError}}</view>
+        <view class="po-sheet-end"><button class="btn btn-soft" bindtap="onLineClose" disabled="{{loadingModel}}">取消</button><button class="btn btn-primary" bindtap="onKeepLine" disabled="{{loadingModel}}">{{editing?'保存明细':'加入采购单'}}</button></view>
+      </view>
+    </block>
+  </view>
 </theme-shell>

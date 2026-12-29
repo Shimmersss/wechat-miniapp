@@ -1,90 +1,202 @@
-<wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container">
-  <view wx:if="{{loading}}" class="notice">正在加载排序设置…</view>
-  <view wx:elif="{{error}}" class="card">
-    <view class="small">{{error}}</view>
-    <button wx:if="{{user.role === 'boss'}}" class="btn btn-soft btn-sm mt" bindtap="load">重试</button>
+<import src="../showcase/controls.wxml"/>
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<template name="rank-position">
+  <picker range="{{range}}" value="{{index}}" data-type="{{type}}" data-index="{{index}}" bindchange="onMove">
+    <view class="rk-position {{disabled?'off':''}}" aria-label="调整第 {{index+1}} 项位置">
+      <text>{{index+1}}</text><image src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/>
+    </view>
+  </picker>
+</template>
+
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="pub-main">
+    <template is="store-status" data="{{allowed,pending,pendingIssue,loading,error,ready,saving}}"/>
+    <block wx:if="{{allowed && !pending && !pendingIssue && ready}}">
+      <template is="store-screens" data="{{screen,section,title,version,canAudit,history,historyMore,busy,error,conflicts,unresolved}}"/>
+      <block wx:if="{{screen==='work'}}">
+        <template is="store-heading" data="{{title,version,dirty,draftTime,notice,error,stale,dark}}"/>
+        <view class="rk-hero">
+          <image class="rk-art" src="./ranks.svg" mode="aspectFit" aria-hidden="true"/>
+          <view class="rk-hero-copy">
+            <view class="rk-hero-key">{{enabled?'已开启 '+enabled+' 条规则':'按默认顺序'}} · {{pinAt<0?'置顶已关闭':pins.length+' 台置顶'}}</view>
+            <view class="rk-order">
+              <block wx:for="{{effect}}" wx:key="*this">
+                <image wx:if="{{index}}" src="/assets/icons/ui-arrow-white.svg" aria-hidden="true"/>
+                <text>{{item}}</text>
+              </block>
+            </view>
+            <view class="rk-look" wx:if="{{!stale}}" bindtap="onPreview" role="button">
+              {{busy?'正在读取':dirty?'试排前十':'查看线上前十'}}
+              <image src="/assets/icons/ui-arrow-ink.svg" aria-hidden="true"/>
+            </view>
+          </view>
+        </view>
+        <view class="rk-tabs">
+          <view class="rk-tab {{tab===item.key?'on':''}}" wx:for="{{tabs}}" wx:key="key" data-key="{{item.key}}" bindtap="onTab" role="button">
+            <text>{{item.text}}</text>
+          </view>
+        </view>
+        <block wx:if="{{tab==='rules'}}">
+          <view class="rk-presets">
+            <view wx:for="{{presets}}" wx:key="key" class="rk-preset {{presetKey===item.key?'picked':''}}" data-key="{{item.key}}" bindtap="onPreset" role="button">{{item.text}}</view>
+          </view>
+          <view class="pub-card rk-stack">
+            <view wx:for="{{fields}}" wx:key="key" class="rk-rule">
+              <view class="rk-line">
+                <template is="rank-position" data="{{type:'rules',index,range:ruleRange,dark,disabled:!item.enabled}}"/>
+                <view class="pub-fill">
+                  <view class="pub-key {{item.enabled?'':'pub-muted'}}">{{item.label}}</view>
+                  <view class="pub-sub" wx:if="{{item.key==='pinned'}}">{{pins.length?'已选 '+pins.length+' 台，按列表次序展示':'可在置顶设备中挑选'}}</view>
+                  <view class="pub-sub" wx:elif="{{item.key==='brand'}}">{{labels.length?'已指定 '+labels.length+' 个品牌':'可在品牌顺序中指定'}}</view>
+                  <view class="pub-sub" wx:elif="{{item.key==='views'}}">统计近 {{viewDays}} 天的商品访问次数</view>
+                  <view class="pub-sub" wx:elif="{{item.key==='price'}}">顾客按零售价，同行按批发价</view>
+                </view>
+                <theme-switch label="{{item.label}}" checked="{{item.enabled}}" data-key="{{item.key}}" disabled="{{busy}}" bindchange="onRule"/>
+              </view>
+              <view class="rk-choices" wx:if="{{item.enabled && item.dirs.length}}">
+                <view wx:for="{{item.dirs}}" wx:for-item="dir" wx:key="value" role="button" bindtap="onRule" data-key="{{item.key}}" data-dir="{{dir.value}}" class="rk-choice {{item.dir===dir.value?'chosen':''}}">{{dir.label}}</view>
+              </view>
+              <view class="rk-choices" wx:if="{{item.enabled && item.key==='views'}}">
+                <view wx:for="{{cycles}}" wx:for-item="day" wx:key="*this" class="rk-choice {{viewDays===day?'chosen':''}}" bindtap="onCycle" role="button" data-value="{{day}}">{{day}} 天</view>
+                <picker class="rk-picker" range="{{dayOptions}}" value="{{viewDays-1}}" bindchange="onChooseDays">
+                  <view class="rk-choice {{customDays?'chosen':''}}">{{customDays?viewDays+' 天':'自定'}}</view>
+                </picker>
+              </view>
+              <view class="rk-warn" wx:if="{{item.shadowed}}">上架时间相同时才会比较此项</view>
+              <view class="rk-warn" wx:elif="{{item.empty}}">尚未指定{{item.key==='pinned'?'设备':'品牌'}}，此项暂不生效</view>
+            </view>
+          </view>
+          <view class="pub-sub rk-help">点序号调整优先级。上一条相同才比较下一条。这里只改变综合排序，顾客仍可单独按价格排序。</view>
+        </block>
+        <block wx:if="{{tab==='pins'}}">
+          <view class="rk-line rk-h">
+            <view class="pub-fill pub-key">置顶设备 <text class="pub-sub">{{pins.length}} / {{pinLimit}}</text></view>
+            <button wx:if="{{canPick}}" class="btn btn-sm btn-primary" disabled="{{busy || pins.length>=pinLimit}}" bindtap="onAddPins">从库存选择</button>
+          </view>
+          <view class="rk-advice" wx:if="{{pinAt!==0}}">
+            <text class="pub-fill">{{pinAt<0?'手动置顶已关闭':'只有前序条件相同，才会按置顶顺序展示'}}</text>
+            <view role="button" class="pub-link" bindtap="onPrimary" data-key="pinned">{{pinAt<0?'开启并优先':'移到首位'}}</view>
+          </view>
+          <view class="rk-line" wx:if="{{inactive || needsPinInfo}}">
+            <view class="pub-fill pub-sub">{{needsPinInfo?'有设备待核对':inactive+' 台当前不展示'}}</view>
+            <text wx:if="{{inactive && !needsPinInfo}}" class="pub-link" bindtap="onClearInactive" role="button">移除不展示的设备</text>
+            <text class="pub-link" bindtap="onReloadPins" role="button">刷新状态</text>
+          </view>
+          <view wx:if="{{pins.length}}" class="pub-card rk-stack">
+            <view class="rk-line rk-pin" wx:for="{{pins}}" wx:key="unitId">
+              <template is="rank-position" data="{{type:'pins',index,range:pinRange,dark,disabled:!item.live}}"/>
+              <view class="rk-cover">
+                <image wx:if="{{item.cover && !broken[item.unitId]}}" src="{{item.cover}}" class="rk-photo" mode="aspectFill" data-id="{{item.unitId}}" binderror="onImageError"/>
+                <image wx:else class="rk-box" src="/assets/icons/ui-box{{dark?'-light':''}}.svg"/>
+              </view>
+              <view class="pub-fill">
+                <text class="rk-name">{{item.name}}</text>
+                <view class="pub-sub">{{item.spec}} {{f.code(item)}}</view>
+                <view class="rk-flags" wx:if="{{!item.loading}}">
+                  <text class="rk-badge {{item.live?'good':'warn'}}">{{item.show}}</text>
+                  <text class="rk-badge" wx:if="{{item.note}}">{{item.note}}</text>
+                </view>
+              </view>
+              <view class="rk-x" role="button" aria-label="移除{{item.name}}" data-id="{{item.unitId}}" bindtap="onRemovePin">
+                <image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/>
+              </view>
+            </view>
+          </view>
+          <view class="pub-empty" wx:else>还没选择置顶设备</view>
+          <view class="pub-sub rk-help">点序号可换位置。仅在库且开放相应渠道的设备会展示。同批设备合成一张卡，取该渠道最靠前的位置。置顶不会改动原有价格和可见范围。</view>
+        </block>
+        <block wx:if="{{tab==='brands'}}">
+          <view class="rk-advice" wx:if="{{brandAt<0}}">
+            <text class="pub-fill">品牌顺序还未启用</text>
+            <view class="pub-link" bindtap="onPrimary" role="button" data-key="brand">开启并优先</view>
+          </view>
+          <view class="rk-line rk-h">
+            <view class="pub-fill pub-key">优先品牌 <text class="pub-sub">{{labels.length}} / {{brandLimit}}</text></view>
+            <text class="pub-sub">点序号换位置</text>
+          </view>
+          <view class="pub-card rk-stack" wx:if="{{labels.length}}">
+            <view class="rk-line rk-brand" wx:for="{{labels}}" wx:key="value">
+              <template is="rank-position" data="{{type:'brands',index,range:brandRange,dark}}"/>
+              <view class="pub-fill">
+                <text class="rk-name">{{item.label}}</text>
+                <view class="pub-sub" wx:if="{{item.label!==item.value}}">{{item.value}}</view>
+              </view>
+              <view class="rk-x" bindtap="onBrand" role="button" aria-label="移除{{item.label}}" data-value="{{item.value}}">
+                <image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/>
+              </view>
+            </view>
+          </view>
+          <view class="pub-sub">未指定的品牌排在这些品牌后面，再按下一条规则排序。</view>
+          <view class="rk-line rk-h"><view class="pub-key">添加品牌</view><text class="pub-sub">可选 {{available.length}} 个</text></view>
+          <view class="rk-search">
+            <image src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
+            <input class="pub-fill" value="{{keyword}}" bindinput="onBrandInput" maxlength="60" placeholder="搜索品牌名称或英文标识"/>
+            <view class="rk-x" wx:if="{{keyword}}" role="button" aria-label="清空搜索" bindtap="onBrandClear">
+              <image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/>
+            </view>
+          </view>
+          <view class="rk-cloud" wx:if="{{available.length}}">
+            <view role="button" wx:for="{{available}}" wx:key="value" data-value="{{item.value}}" class="rk-brand-chip" bindtap="onBrand">
+              <image src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/><text>{{item.label}}</text>
+            </view>
+          </view>
+          <view wx:else class="pub-empty">{{keyword?'没有匹配的品牌':'可选品牌已全部添加'}}</view>
+        </block>
+        <view class="pub-sub rk-help" wx:if="{{stamp}}">上次发布于 {{stamp}} · 北京时间</view>
+      </block>
+      <block wx:if="{{screen==='review'}}">
+        <view class="pub-heading">
+          <view class="pub-fill">
+            <view class="pub-cap">{{dirty?'发布前核对':'线上排序'}} · {{review.time}}</view>
+            <view class="pub-title">{{dirty?'前十变化':'当前前十'}}</view>
+          </view>
+          <view class="rk-privacy" role="button" bindtap="togglePrivacy">
+            <image src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/>{{privacy?'显示金额':'遮挡金额'}}
+          </view>
+        </view>
+        <view class="rk-channels">
+          <view wx:for="{{review.groups}}" wx:key="channel" class="rk-audience {{group.channel===item.channel?'chosen':''}}"
+            data-key="{{item.channel}}" bindtap="onAudience" role="button">
+            <view>{{item.label}} · {{item.total}}</view>
+            <view class="rk-sum" wx:if="{{dirty}}">{{item.summary}}</view>
+          </view>
+        </view>
+        <view wx:if="{{dirty}}" class="rk-line rk-toggle">
+          <view class="pub-fill pub-sub">{{review.changes}}有改动</view>
+          <view class="rk-sides">
+            <text class="{{side==='prev'?'on':''}}" bindtap="onSide" role="button" data-key="prev">线上</text>
+            <text class="{{side==='next'?'on':''}}" bindtap="onSide" role="button" data-key="next">发布后</text>
+          </view>
+        </view>
+        <view class="pub-card rk-stack rk-cards" wx:if="{{group.total}}">
+          <view wx:for="{{side==='prev'?group.prev:group.next}}" wx:key="id" class="rk-line rk-result">
+            <view class="rk-place {{index<3?'best':''}}">{{item.rank}}</view>
+            <view class="rk-cover">
+              <image wx:if="{{item.cover && !broken[item.id]}}" src="{{item.cover}}" mode="aspectFill" class="rk-photo" data-id="{{item.id}}" binderror="onImageError"/>
+              <image wx:else class="rk-box" src="/assets/icons/ui-box{{dark?'-light':''}}.svg"/>
+            </view>
+            <view class="pub-fill">
+              <view class="rk-name">{{item.name}}</view>
+              <view class="pub-sub">{{item.spec}}</view>
+              <view class="rk-flags" wx:if="{{item.pinPosition || item.lotCount>1}}">
+                <text class="rk-badge good" wx:if="{{item.pinPosition}}">置顶 {{item.pinPosition}}</text>
+                <text class="rk-badge" wx:if="{{item.lotCount>1}}">同批 {{item.lotCount}} 件</text>
+              </view>
+            </view>
+            <view class="rk-money">
+              <view class="rk-price">{{f.currency(item.price,privacy)}}</view>
+              <text wx:if="{{dirty}}" class="rk-diff {{item.state}}">{{item.mark}}</text>
+            </view>
+          </view>
+        </view>
+        <view wx:else class="pub-empty">该渠道目前没有在售商品</view>
+        <view class="rk-advice" wx:for="{{review.notes}}" wx:key="*this">{{item}}</view>
+        <view class="pub-sub rk-help">按当前在售设备试排。顾客和同行共用一套规则，各自按渠道价格和可见范围展示。</view>
+        <view class="pub-alert" wx:if="{{error}}">{{error}}</view>
+      </block>
+      <block wx:if="{{screen!=='work' || dirty || canUndo || canRedo || stale}}">
+        <template is="store-footer" data="{{screen,dirty,stale,canUndo,canRedo,unresolved,busy:busy || saving || uploading,saving,imageError,dark}}"/>
+      </block>
+    </block>
   </view>
-  <block wx:elif="{{config}}">
-    <view class="card">
-      <view class="h3">综合排序规则</view>
-      <view class="tiny muted mt-sm mb">从上到下依次比较：先比第一条，相同再比下一条；全部相同时新上架在前。只有“已启用”的规则参与排序。顾客和同行共用这套规则，只影响“综合排序”。</view>
-      <view wx:for="{{config.rules}}" wx:key="key" class="rule {{item.enabled ? '' : 'off'}}">
-        <view class="row">
-          <view class="order">{{index * 1 + 1}}</view>
-          <text class="h3 flex-1">{{ruleMeta[item.key].label}}</text>
-          <view class="chip {{item.enabled ? 'active' : ''}}" data-index="{{index}}" bindtap="onToggleRule">{{item.enabled ? '已启用' : '未启用'}}</view>
-        </view>
-        <view wx:if="{{ruleMeta[item.key].hint}}" class="tiny muted mt-sm">{{ruleMeta[item.key].hint}}</view>
-        <view wx:if="{{shadowed[index]}}" class="tiny warn mt-sm">排在“上架时间”之后：每台上架时间几乎都不同，这条基本不起作用，请上移到“上架时间”前面。</view>
-        <view wx:if="{{ruleMeta[item.key].dirs}}" class="chips mt-sm">
-          <view wx:for="{{ruleMeta[item.key].dirs}}" wx:for-item="dir" wx:key="value" class="chip {{item.enabled && item.dir === dir.value ? 'active' : ''}}" data-index="{{index}}" data-value="{{dir.value}}" bindtap="onRuleDir">{{dir.label}}</view>
-        </view>
-        <view class="moves mt-sm">
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMoveRule" disabled="{{index * 1 === 0}}">上移</button>
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMoveRule" disabled="{{index * 1 === config.rules.length - 1}}">下移</button>
-        </view>
-      </view>
-    </view>
-
-    <view class="card">
-      <view class="h3">品牌顺序</view>
-      <view class="tiny muted mt-sm mb">启用“品牌顺序”规则后生效；未列出的品牌排在列出的品牌之后。</view>
-      <view wx:for="{{config.brandOrder}}" wx:key="*this" class="list-item">
-        <text class="flex-1">{{index * 1 + 1}}. {{brandLabels[item] || item}}</text>
-        <view class="moves">
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMoveBrand" disabled="{{index * 1 === 0}}">上移</button>
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMoveBrand" disabled="{{index * 1 === config.brandOrder.length - 1}}">下移</button>
-          <button class="btn btn-line btn-sm" data-index="{{index}}" bindtap="onRemoveBrand">移除</button>
-        </view>
-      </view>
-      <view class="field-label mt">点击加入排序</view>
-      <view class="chips">
-        <view wx:for="{{availableBrands}}" wx:key="value" class="chip" data-value="{{item.value}}" bindtap="onAddBrand">{{item.label}}</view>
-      </view>
-    </view>
-
-    <view class="card">
-      <view class="h3">浏览热度统计范围</view>
-      <view class="tiny muted mt-sm mb">启用“浏览热度”规则后，按最近几天商品页的浏览次数比较。</view>
-      <view class="chips">
-        <view wx:for="{{viewDayOptions}}" wx:key="*this" class="chip {{config.viewDays === item ? 'active' : ''}}" data-value="{{item}}" bindtap="onViewDays">近 {{item}} 天</view>
-      </view>
-    </view>
-
-    <view class="card">
-      <view class="row"><text class="h3 flex-1">置顶设备</text><text class="tiny muted">{{pins.length}}/{{pinLimit}}</text></view>
-      <view class="tiny muted mt-sm mb">启用“手动置顶”规则后生效；按列表先后排在最前。添加、调整、移除立即生效。</view>
-      <view wx:for="{{pins}}" wx:key="unitId" class="list-item pin">
-        <view class="flex-1 min-w">
-          <view class="ellipsis">{{index * 1 + 1}}. {{item.name}} {{item.storage || ''}} {{item.color || ''}}</view>
-          <view class="tiny muted">{{item.imeiMasked || ''}}<text wx:if="{{item.status !== 'in_stock'}}"> · {{f.label(statusMap, item.status)}}，不在商城展示</text></view>
-        </view>
-        <view class="moves">
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="-1" bindtap="onMovePin" disabled="{{pinning || index * 1 === 0}}">上移</button>
-          <button class="btn btn-line btn-sm" data-index="{{index}}" data-delta="1" bindtap="onMovePin" disabled="{{pinning || index * 1 === pins.length - 1}}">下移</button>
-          <button class="btn btn-line btn-sm" data-index="{{index}}" bindtap="onRemovePin" disabled="{{pinning}}">移除</button>
-        </view>
-      </view>
-      <empty-state wx:if="{{!pins.length}}" text="还没有置顶设备" />
-      <button class="btn btn-soft btn-block mt" bindtap="onAddPins" disabled="{{pinning || pins.length >= pinLimit}}">从库存选择置顶设备</button>
-    </view>
-
-    <view class="card">
-      <view class="h3">顾客端前 10 台</view>
-      <view class="tiny muted mt-sm mb">按已保存的规则排列；修改规则后保存即可刷新。</view>
-      <view wx:for="{{preview}}" wx:key="id" class="list-item">
-        <text class="flex-1 ellipsis">{{index * 1 + 1}}. {{item.name}} {{item.storage || ''}}</text>
-        <text class="small">¥{{f.money(item.price)}}</text>
-      </view>
-      <empty-state wx:if="{{!preview.length}}" text="商城暂无在售设备" />
-    </view>
-    <view class="footer-space"></view>
-  </block>
-</view>
-<view wx:if="{{config}}" class="footer-bar">
-  <button class="btn btn-line" bindtap="onReset" disabled="{{saving}}">恢复默认</button>
-  <button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{saving || !dirty}}">保存规则</button>
-</view>
 </theme-shell>

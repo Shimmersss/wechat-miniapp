@@ -1,5 +1,5 @@
 const { fail, hash } = require("./gateway");
-const { text, integer } = require("./stock-input");
+const { text, integer, date } = require("./stock-input");
 const { isPhone } = require("./validate");
 const { DEFAULT_SLOTS } = require("./customer-requests");
 const id = (v) => {
@@ -44,19 +44,38 @@ function config() {
 function options(c = config(), now = new Date()) {
   if (!c.valid) fail(503, "预约时段配置无效");
   const minDate = new Date(now.getTime() + 28800000).toISOString().slice(0, 10);
+  const lock = Number(process.env.AGENT_LOCK_MINUTES || 30);
   return {
+    lockMinutes: Number.isInteger(lock) && lock >= 5 && lock <= 1440 ? lock : null,
     timeSlots: c.slots,
     minDate,
     maxDate: new Date(Date.parse(minDate + "T00:00:00Z") + c.days * 86400000)
       .toISOString()
       .slice(0, 10),
-    notice: "提交后由门店确认时间；预约不锁库存或价格。",
+    notice: "提交后由门店确认时间，预约不锁库存或价格。",
   };
 }
 function prepare(action, input, params = {}, headers = {}) {
   const d = { ...input },
     p = { ...params };
   if (p.id) p.id = id(p.id);
+  if (action === "staff.get" && d.view !== undefined && d.view !== "work") fail(400, "跟进视图无效");
+  if (action === "staff.notes") {
+    if (Object.keys(d).some(k => !["page", "pageSize"].includes(k))) fail(400, "分页参数无效");
+    d.page = integer(d.page || 1, "页码", 1, 1000000);
+    d.pageSize = integer(d.pageSize || 10, "每页条数", 1, 50);
+    d.offset = (d.page - 1) * d.pageSize;
+  }
+  if (action === "staff.note.add") {
+    if (Object.keys(d).some(k => !["requestKey", "content", "version"].includes(k))) fail(400, "备注参数无效");
+    d.content = text(d.content, "跟进备注", 1000);
+    d.version = integer(d.version, "记录版本", 1, 2147483647);
+    d.requestKey = text(d.requestKey, "操作编号", 100);
+  }
+  if (action === "reconcile") {
+    if (Object.keys(d).length !== 1 || typeof d.requestKey !== "string" || !/^[A-Za-z0-9_-]{10,100}$/.test(d.requestKey))
+      fail(400, "提交编号无效");
+  }
   if (
     ["consult.create", "appointment.create", "order.create"].includes(action)
   ) {
@@ -74,12 +93,15 @@ function prepare(action, input, params = {}, headers = {}) {
             "date",
             "timeSlot",
             "requestKey",
+            "contactVersion",
           ].includes(k),
       )
     )
       fail(400, "提交参数无效");
     d.unitId = text(d.unitId, "设备编号", 36, true) || null;
-    if (d.unitId) d.unitId = id(d.unitId);
+    if (d.unitId) d.unitId = id(d.unitId).toLowerCase();
+    if (input.contactVersion !== undefined && (!d.unitId || typeof d.contactVersion !== "string" || !/^[0-9a-f]{64}$/.test(d.contactVersion)))
+      fail(400, "商品核对版本无效");
     if (kind === "order" && !d.unitId) fail(400, "请选择要下单的设备");
     d.content = text(d.content, "咨询内容", 2000, kind !== "consult");
     d.phone = text(d.phone, "联系电话", 30);
@@ -111,6 +133,7 @@ function prepare(action, input, params = {}, headers = {}) {
         date: d.date,
         slot: d.timeSlot,
         source: d.shareId,
+        contactVersion: d.contactVersion,
       }),
     );
   }
@@ -127,15 +150,28 @@ function prepare(action, input, params = {}, headers = {}) {
         "contacted",
         "confirmed",
         "completed",
+        ...(d.view === "cards" ? ["sold", "refund"] : []),
         "closed",
         "cancelled",
       ].includes(d.status)
     )
       fail(400, "筛选条件无效");
-    if (action === "staff.list" && d.keyword)
-      d.keyword = text(d.keyword, "搜索", 100);
+    if (d.view && d.view !== "cards") fail(400, "列表视图无效");
+    if (d.view === "cards") {
+      if (Object.keys(input).some(key => !["kind", "status", "focus", "date", "keyword", "page", "pageSize", "view"].includes(key)))
+        fail(400, "查询参数无效");
+      if (d.pageSize > 100) fail(400, "每页最多100条");
+      if (d.focus && !["new", "active", "today", "locked"].includes(d.focus)) fail(400, "筛选范围无效");
+      if (d.date) {
+        date(d.date);
+        if (d.date.slice(0, 4) === "0000") fail(400, "日期无效");
+      }
+    }
+    if (d.keyword) d.keyword = text(d.keyword, "搜索", 100);
   }
   if (["cancel", "staff.status"].includes(action)) {
+    const keys = action === "cancel" ? ["requestKey", "reason", "version"] : ["requestKey", "reason", "version", "status", "undoOf"];
+    if (Object.keys(d).some(key => !keys.includes(key))) fail(400, "操作参数无效");
     d.requestKey = text(d.requestKey, "操作标识", 100);
     d.reason = text(d.reason, "处理说明", 500);
     d.status =

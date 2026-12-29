@@ -1,24 +1,25 @@
 const { canSee, unit } = require("./stock-view");
 const { view: repairView } = require("./repair-view");
-const audit = require("./audit-view");
 const definition =
   "按收款/退款发生时间统计净收入；退货冲回原成本，差价退款仅减收入；动销率分母为起日0点可售库存。";
 const visitsDefinition =
   "UV按匿名标识去重；员工经营页不计入；咨询人数按实际提交账号去重（含预约）；取消仍保留提交统计；未核验分享来源单列。";
+const profitVisible = u => canSee(u, "profit") && u.permissions.includes("profit:view");
 function metric(r, u) {
   const amount = Number(r.amount || 0),
     cost = Number(r.cost || 0),
-    sold = Number(r.sold || 0);
+    sold = Number(r.sold || 0),
+    profit = (Math.round(amount * 100) - Math.round(cost * 100)) / 100;
   return {
     amount,
     qty: sold,
     returnedQty: Number(r.returned || 0),
     refundAmount: Number(r.refund || 0),
-    ...(canSee(u, "profit") && u.permissions.includes("profit:view")
+    ...(profitVisible(u)
       ? {
-          profit: Math.round((amount - cost) * 100) / 100,
-          margin: amount ? (amount - cost) / amount : 0,
-          avgProfit: sold ? (amount - cost) / sold : 0,
+          profit,
+          margin: amount ? profit / amount : 0,
+          avgProfit: sold ? profit / sold : 0,
         }
       : {}),
   };
@@ -28,8 +29,10 @@ function overview(r, u, d) {
     ...metric(r, u),
     orders: Number(r.orders),
     avgOrder: Number(r.orders) ? Number(r.amount) / Number(r.orders) : 0,
-    openingStock: Number(r.opening),
-    sellThrough: Number(r.opening) ? Number(r.sold) / Number(r.opening) : null,
+    ...(profitVisible(u) ? {
+      openingStock: Number(r.opening),
+      sellThrough: Number(r.opening) ? Number(r.sold) / Number(r.opening) : null,
+    } : {}),
     from: d.start,
     to: d.end,
     definition,
@@ -53,6 +56,22 @@ const visits = (r) => ({
   definition: visitsDefinition,
 });
 function view(a, r, u, d) {
+  if (a === "insights") {
+    const point = x => ({
+      from: x.from, to: x.to, ...(x.hour != null ? { hour: Number(x.hour), upcoming: !!x.upcoming } : {}),
+      amount: Number(x.amount || 0), qty: Number(x.sold || 0), returnedQty: Number(x.returned || 0),
+      refundAmount: Number(x.refund || 0), uv: Number(x.uv), pv: Number(x.pv),
+      ...(profitVisible(u) ? { profit: metric(x, u).profit } : {})
+    });
+    const { from, to, through, qty, amount } = r.comparison;
+    return {
+      from: r.from, to: r.to, asOf: r.asOf, grain: r.grain,
+      comparison: { from, to, through, qty: Number(qty), amount: Number(amount), change: Number(r.overview.change) },
+      overview: { ...overview(r.overview, u, d), gross: Number(r.overview.gross) },
+      visits: visits(r.visits), trend: r.trend.map(point), daily: r.daily.map(point),
+      breakdown: view("breakdown", r.breakdown, u, d)
+    };
+  }
   if (a === "overview") return overview(r, u, d);
   if (a === "visits") return visits(r);
   if (a === "trend" || a === "visit-trend" || a === "breakdown") {
@@ -83,8 +102,6 @@ function view(a, r, u, d) {
       page: d.page,
       pageSize: d.pageSize,
     };
-  if (a === "audit.list") return audit.list(r, u, d);
-  if (a === "audit.filters") return { actions: r.actions, actors: r.actors };
   if (a === "dashboard") {
     const inventory = Object.fromEntries(
       [
@@ -149,7 +166,7 @@ function view(a, r, u, d) {
       ],
       [
         "loanRecheck",
-        "出借归还待复检（台）",
+        "归还复检跟进（台）",
         "/packages/staff/loans/index?status=returned_recheck",
         ["loan:manage"],
       ],

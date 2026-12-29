@@ -1,0 +1,43 @@
+.shade { position: fixed; inset: 0; z-index: 20; background: var(--c-mask); }
+.catalog-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; padding: 22rpx var(--gutter) calc(env(safe-area-inset-bottom) + 24rpx);
+  color: var(--c-ink); background: var(--c-surface); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--e3); max-height: 94vh; display: flex; flex-direction: column; }
+.sheet-head, .sheet-input.picked, .edit-label, .row-choice, .option-cell {
+  display: flex; align-items: center; justify-content: space-between; gap: 16rpx;
+}
+.sheet-head { min-height: 74rpx; margin-bottom: 16rpx; flex: none; }
+.sheet-title { font-size: 36rpx; font-weight: 710; }
+.sheet-input { width: 100%; background: var(--c-well); height: 86rpx; font-size: 28rpx; box-sizing: border-box; line-height: 1.45;
+  border-radius: var(--radius-sm); padding: 0 22rpx; color: var(--c-ink); }
+.sheet-input.picked { min-height: 84rpx; padding: 14rpx 22rpx; height: auto; overflow-wrap: anywhere; }
+.option-search { flex-shrink: 0; }
+.choices-panel { max-height: 55vh; margin-top: 24rpx; }
+.options-grid { display: grid; gap: 14rpx; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.option-cell { min-height: 84rpx; font-size: 27rpx; font-weight: 580; color: var(--c-ink-2); background: var(--c-well);
+  padding: 16rpx 22rpx; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.option-cell .count { color: var(--c-muted); font-size: 23rpx; font-weight: 450; }
+.option-cell.active, .picked-value { background: var(--c-accent-soft); color: var(--c-accent); }
+.option-cell.active .count { color: var(--c-accent); }
+.catalog-sheet .edit-tabs { display: flex; align-items: center; padding: 6rpx; gap: 6rpx;
+  border-radius: var(--radius); flex: none; background: var(--c-well); margin-bottom: 16rpx; }
+.edit-tab { flex: 1; text-align: center; font-size: 26rpx; font-weight: 550; color: var(--c-muted);
+  border-radius: var(--radius-sm); line-height: 68rpx; }
+.edit-tab.current { background: var(--c-surface); color: var(--c-ink); font-weight: 660; box-shadow: var(--e1); }
+.edit-body { max-height: 59vh; min-height: 0; flex-shrink: 1; }
+.edit-group { padding-bottom: 24rpx; }
+.catalog-sheet .edit-label { font-size: 27rpx; font-weight: 620; margin: 24rpx 0 13rpx; min-height: 50rpx; }
+.catalog-sheet .edit-label:first-child { margin-top: 6rpx; }
+.edit-label button.catalog-link { height: 56rpx; line-height: 56rpx; }
+.footnote { font-size: 24rpx; color: var(--c-muted); line-height: 1.55; margin: 12rpx 0; }
+.extra-field { margin-top: 12rpx; }
+.row-choice { font-size: 27rpx; height: 80rpx; padding: 0 22rpx; border-radius: var(--radius-sm); font-weight: 560; }
+.spec-chips { display: flex; flex-wrap: wrap; gap: 12rpx; margin-bottom: 18rpx; }
+.spec-chip { color: var(--c-ink-2); font-size: 25rpx; font-weight: 550;
+  border-radius: var(--radius-sm); padding: 14rpx 20rpx; background: var(--c-well); }
+.spec-chip.picked-value { color: var(--c-on-selected); background: var(--c-selected); }
+.sheet-input.multi-entry, .sheet-input.tac-entry { padding: 18rpx 22rpx; height: 160rpx; }
+.sheet-input.tac-entry { height: 240rpx; }
+button.catalog-link.remove-model { margin: 20rpx auto 0; color: var(--c-red); }
+.edit-error { font-size: 25rpx; color: var(--c-red); background: var(--c-red-soft); padding: 16rpx;
+  margin: 12rpx 0; border-radius: var(--radius-sm); line-height: 1.46; }
+.catalog-sheet .btn { margin-top: 16rpx; flex: none; }

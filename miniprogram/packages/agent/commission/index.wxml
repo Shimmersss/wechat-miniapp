@@ -1,17 +1,2 @@
 <wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container">
-  <view wx:if="{{summary}}" class="card grid-2">
-    <view><view class="tiny muted">待转账（已扣冲回）</view><view class="h1 num">¥{{f.money(summary.pendingAmount)}}</view></view>
-    <view><view class="tiny muted">已转账累计</view><view class="h1 num">¥{{f.money(summary.settledAmount)}}</view></view>
-  </view>
-  <view class="chips mb"><view wx:for="{{filters}}" wx:key="value" class="chip {{status === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilter">{{item.label}}</view></view>
-  <view wx:if="{{error}}" class="notice">{{error}}</view>
-  <view wx:for="{{list}}" wx:key="id" class="card">
-    <view class="row"><text class="h3 ellipsis flex-1">{{item.kind === 'reversal' ? '退货冲回 · ' : ''}}{{item.name}}</text><text class="h3 num {{item.amount < 0 ? 'price' : ''}}">{{item.amount < 0 ? '-' : '+'}}¥{{f.money(item.amount < 0 ? -item.amount : item.amount)}}</text></view>
-    <view class="row mt-sm"><text class="tiny muted">{{item.createdText}}</text><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-    <view wx:if="{{item.settledText}}" class="tiny muted mt-sm">{{item.settledText}} 已转账</view>
-  </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无收益记录" />
-</view>
-</theme-shell>
+<include src="../orders/index.wxml" />

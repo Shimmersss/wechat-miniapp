@@ -1,0 +1,10 @@
+.journal { padding: 0 var(--gutter) calc(48rpx + env(safe-area-inset-bottom)); font-size: 28rpx; color: var(--c-ink); line-height: 1.5; }
+.j-title { font-size: 31rpx; font-weight: 650; }
+.j-caption { font-size: 25rpx; color: var(--c-muted); }
+.j-medium { font-weight: 620; overflow-wrap: anywhere; }
+.j-panel { padding: 26rpx; margin-bottom: 20rpx; border-radius: var(--radius-lg); background: var(--c-surface); box-shadow: var(--e1); }
+.j-row { margin-top: 22rpx; padding-top: 22rpx; border-top: 1rpx solid var(--c-hair); }
+.j-link { color: var(--c-accent); font-size: 26rpx; font-weight: 640; }
+.j-icon { display: block; width: 34rpx; height: 34rpx; flex-shrink: 0; }
+.j-foot { padding: 38rpx 0; text-align: center; font-size: 25rpx; color: var(--c-muted); }
+.j-error { margin: 14rpx 0; font-size: 27rpx; line-height: 1.6; color: var(--c-red); background: var(--c-red-soft); padding: 20rpx 24rpx; border-radius: var(--radius); }

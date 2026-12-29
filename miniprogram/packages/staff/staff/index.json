@@ -1,4 +1,5 @@
 {
-  "navigationBarTitleText": "员工管理",
-  "enablePullDownRefresh": true
+  "navigationBarTitleText":"员工管理",
+  "enablePullDownRefresh":true,
+  "usingComponents":{"theme-switch":"/components/theme-switch/index"}
 }

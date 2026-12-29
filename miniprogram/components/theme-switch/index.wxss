@@ -1,0 +1,9 @@
+:host { display: inline-block; flex: none; }
+.target { display: flex; align-items: center; justify-content: flex-end; width: 104rpx; height: 84rpx; }
+.track { width: 86rpx; height: 50rpx; box-sizing: border-box; border-radius: var(--radius-pill); padding: 6rpx;
+  background: var(--c-well-deep); box-shadow: inset 0 0 0 1rpx var(--c-line); transition: background-color .15s; }
+.thumb { width: 38rpx; height: 38rpx; border-radius: var(--radius-pill); box-shadow: var(--e1);
+  background: var(--c-muted); transition: transform .15s; }
+.track.checked { background: var(--c-action); }
+.checked .thumb { transform: translateX(36rpx); background: var(--c-action-ink); }
+.disabled { opacity: .6; }

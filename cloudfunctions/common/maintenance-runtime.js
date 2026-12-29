@@ -72,7 +72,7 @@ async function processBackupTask(task) {
       !/^[a-f0-9]{64}$/.test(task.sha256 || "")
     )
       fail(503, "已登记云文件的备份元数据无效");
-    await storage.copy(m[1], m[2], bucket, task.key, task.mime);
+    await storage.copy(m[1], m[2], bucket, task.key, task.mime, { skipDestCheck: true });
     const info = await storage.info(bucket, task.key);
     if (Number(info?.size) !== Number(task.size))
       fail(503, "备份文件实际大小不一致");

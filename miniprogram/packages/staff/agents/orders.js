@@ -3,35 +3,77 @@ const api = require('../../../api/index');
 const { PERM } = require('../../../constants/roles');
 const { ROUTES } = require('../../../utils/router');
 const { AGENT_ORDER_STATUS } = require('../../../constants/status');
-const { date } = require('../../../utils/format');
+const { can } = require('../../../utils/permission');
+const { orderRow, shortNo, expiryDelay } = require('../../../utils/agent-order');
+const { adminList } = require('./admin-list');
 
-/**
- * 代理订单（框架文档 7.3）：顾客经代理链接下单后锁定设备；门店进入对应顾客意向用收银按分享价确认成交，
- * 或关闭意向释放锁定；到期未成交由服务端自动释放。
- */
+const directory = adminList({
+  placeholder: '搜索设备、代理或订单尾号',
+  filters: [
+    { value: 'locked', label: '锁定中' }, { value: 'sold', label: '已成交' },
+    { value: 'released', label: '已释放' }, { value: '', label: '全部' }
+  ],
+  fetch: params => api.adminAgent.orders(params),
+  display: item => ({
+    ...orderRow(item), agentNo: shortNo(item.agentId),
+    customerTail: item.customerPhone ? '手机尾号 ' + String(item.customerPhone).slice(-4) : ''
+  })
+});
+
 createPage({
-  requireStaff: true,
+  ...directory, requireStaff: true,
   permission: [PERM.AGENT_REVIEW, PERM.AGENT_SETTLE, PERM.SALES_CREATE],
   data: {
-    list: [], page: 1, total: 0, hasMore: true, loading: false, error: '', status: 'locked',
-    filters: [{ value: 'locked', label: '锁定中' }, { value: 'sold', label: '已成交' }, { value: 'released', label: '已释放' }, { value: '', label: '全部' }]
+    ...directory.data, statusMap: AGENT_ORDER_STATUS,
+    canFollow: false, canLedger: false, canSale: false
   },
-  onLoad(query = {}) { this.setData({ statusMap: AGENT_ORDER_STATUS, status: query.status !== undefined && (AGENT_ORDER_STATUS[query.status] || query.status === '') ? query.status : 'locked' }); },
-  onShow() { return this.load(true); },
-  onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
-  onReachBottom() { if (this.data.hasMore && !this.data.loading) this.load(false); },
-  async load(reset) {
-    const revision = this.revision = (this.revision || 0) + 1, page = reset ? 1 : this.data.page + 1;
-    this.setData({ loading: true, error: '' });
-    try {
-      const res = await api.adminAgent.orders({ status: this.data.status || undefined, page, pageSize: 20 });
-      if (revision !== this.revision) return;
-      const rows = res.list.map((o) => ({ ...o, createdText: date(new Date(o.createdAt)), lockText: date(new Date(o.lockExpiresAt), 'MM-DD HH:mm') }));
-      const list = reset ? rows : this.data.list.concat(rows);
-      this.setData({ list, page, total: res.total, hasMore: list.length < res.total });
-    } catch (e) { if (revision === this.revision) this.setData({ error: e.message }); }
-    finally { if (revision === this.revision) this.setData({ loading: false }); }
+  onLoad(query = {}) {
+    const { user } = this.data;
+    const agentId = query.agentId || '', orderId = query.orderId || '';
+    this.initList(query, '');
+    this.setData({
+      agentId, orderId, orderNo: shortNo(orderId),
+      canFollow: can(user, PERM.CONSULT_MANAGE),
+      canLedger: can(user, [PERM.AGENT_REVIEW, PERM.AGENT_SETTLE]),
+      canSale: can(user, [PERM.SALES_CREATE, PERM.REFUND, PERM.STATS_VIEW])
+    });
   },
-  onFilter(e) { this.setData({ status: e.currentTarget.dataset.value }); return this.load(true); },
-  onOpen(e) { this.$go(ROUTES.CUSTOMER_REQUEST_DETAIL, { id: e.currentTarget.dataset.id }); }
+  reload() { return this.load(true); },
+  onLoaded(list, result) {
+    const delay = expiryDelay(list, result.serverTime);
+    if (delay === null) return;
+    this.expiryTimer = setTimeout(() => {
+      if (this.__visible && this.canLoad()) this.reload();
+    }, delay);
+  },
+  onAll() {
+    if (this.data.agentId || this.data.orderId || this.data.keyword) return this.onReset();
+    return this.filterBy({ status: '' });
+  },
+  onAgent(e) {
+    const row = this.row(e);
+    if (row) return this.filterBy({
+      keyword: '', draft: '', status: '', counts: {},
+      agentId: row.agentId, agentName: row.agentName, orderId: '', orderNo: ''
+    });
+  },
+  onFollow(e) {
+    const row = this.row(e);
+    if (row && this.data.canFollow) return this.$go(ROUTES.CUSTOMER_REQUEST_DETAIL, { id: row.id });
+  },
+  onSale(e) {
+    const row = this.row(e);
+    if (row?.saleOrderId && this.data.canSale) return this.$go(ROUTES.SALES_DETAIL, { id: row.saleOrderId });
+  },
+  onLedger(e) {
+    const row = this.row(e);
+    if (row?.status !== 'sold' || !this.data.canLedger) return;
+    if (this.data.orderId) {
+      const stack = getCurrentPages();
+      const last = stack[stack.length - 2];
+      if (last && '/' + last.route === ROUTES.AGENT_SETTLEMENT && last.data.list.some(item => item.orderId === row.id))
+        return this.$back();
+    }
+    return this.$go(ROUTES.AGENT_SETTLEMENT, { orderId: row.id });
+  }
 });

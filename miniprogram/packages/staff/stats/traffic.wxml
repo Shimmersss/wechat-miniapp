@@ -1,0 +1,23 @@
+<view class="box">
+  <view class="heading">咨询与预约</view>
+  <view class="figures">
+    <view><view class="tip">点击咨询人数</view><view class="measure">{{visits.consultClicks}}</view></view>
+    <view><view class="tip">提交人数</view><view class="measure">{{visits.consults}}</view></view>
+    <view><view class="tip">预约意向数</view><view class="measure">{{visits.appointments}}</view></view>
+  </view>
+  <view class="tip leading mt">共提交 {{visits.consultRequests}} 次，按账号去重统计人数。计入已取消的提交。</view>
+</view>
+<view class="box">
+  <view class="heading">访问来源</view>
+  <view class="source-row tip"><text>渠道</text><text>访客 UV</text><text>提交人数</text></view>
+  <view wx:for="{{visitSources}}" wx:key="key">
+    <view class="source-row">
+      <text>{{item.label}}</text>
+      <text class="num">{{item.count}}</text>
+      <text class="num">{{item.consults === null ? '—' : item.consults}}</text>
+    </view>
+    <view class="track"><view class="fill" style="width: {{item.width}}%"></view></view>
+  </view>
+  <view class="tip leading mt">每个来源单独去重，同一访客可能经过多个来源。总访客按匿名标识去重，员工经营页不计入访问。</view>
+</view>
+<view class="refresh-note">北京时间 · {{asOfText}} 更新</view>

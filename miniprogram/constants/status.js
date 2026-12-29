@@ -12,6 +12,7 @@ const UNIT_STATUS = {
   in_stock: { label: '在库可售', tone: 'green', sellable: true },
   locked: { label: '订单锁定', tone: 'orange', sellable: false },
   sold: { label: '已售', tone: 'gray', sellable: false },
+  withdrawn: { label: '已移出', tone: 'gray', sellable: false },
   recheck: { label: '复检待入库', tone: 'orange', sellable: false },
   repairing: { label: '维修中', tone: 'blue', sellable: false },
   loaned_out: { label: '出借中', tone: 'orange', sellable: false },

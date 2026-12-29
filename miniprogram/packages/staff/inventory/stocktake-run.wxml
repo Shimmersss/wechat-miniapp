@@ -1,35 +1,97 @@
-<wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container">
- <view wx:if="{{error}}" class="notice">{{error}}</view>
- <view wx:if="{{session}}" class="card">
-  <view class="row"><text class="h2 flex-1">{{session.scope.modelName || session.scope.categoryLabel || '全部型号'}}</text><status-pill text="{{session.status === 'open' ? '盘点中' : session.status === 'closed' ? '已结束' : '已作废'}}" tone="{{session.status === 'open' ? 'blue' : 'gray'}}" /></view>
-  <view class="tiny muted mt-sm">{{session.operator}} 开单{{session.note ? ' · ' + session.note : ''}}</view>
-  <view class="progress mt"><view class="progress-bar" style="width: {{session.expectedCount ? session.scannedCount * 100 / session.expectedCount : 0}}%"></view></view>
-  <view class="row mt-sm"><text class="small flex-1">已盘 <text class="strong">{{session.scannedCount}}</text> / 应盘 {{session.expectedCount}}</text><text class="small {{session.extraCount ? 'red' : 'muted'}}">异常 {{session.extraCount}}</text></view>
-  <view wx:if="{{session.status === 'closed'}}" class="notice mt">本单已结束。<button class="btn btn-primary btn-block mt" bindtap="onResult">查看盘点结果</button></view>
-  <view wx:if="{{session.status === 'cancelled'}}" class="notice mt">本单已作废：{{session.cancelReason}}</view>
- </view>
- <view wx:if="{{session.status === 'open'}}" class="card">
-  <view class="row gap-sm"><input class="input flex-1" value="{{input}}" bindinput="onInput" bindconfirm="onAdd" confirm-type="done" placeholder="设备编号 / 完整 IMEI" disabled="{{busy}}" /><button class="btn btn-soft btn-sm" bindtap="onAdd" disabled="{{busy}}">添加</button></view>
-  <view class="row gap-sm mt"><button class="btn btn-line btn-sm flex-1" bindtap="onScan" disabled="{{busy || scanning}}">扫一台</button><button class="btn btn-dark btn-sm flex-1" bindtap="onScanLoop" disabled="{{busy || scanning}}">{{scanning ? '连续扫码中…' : '连续扫码'}}</button></view>
-  <view wx:if="{{last}}" class="feedback {{last.tone}} mt">
-   <view class="small strong">{{last.message}}</view>
-   <view class="tiny">{{last.name ? last.name + ' · ' + f.code(last) : last.code}}</view>
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="container ct-page">
+    <include src="./count-pending.wxml"/>
+    <block wx:if="{{!pending && !pendingIssue}}">
+      <view wx:if="{{summary}}" class="ct-hero ct-progress">
+        <view class="row gap-sm">
+          <view class="flex-1" bindtap="onInfo">
+            <view class="ct-heading ellipsis">{{summary.note || summary.title}}</view>
+            <view class="ct-top-note ellipsis">{{summary.note?summary.title+' · ':''}}单号 {{summary.suffix}}</view>
+          </view>
+          <view class="ct-options" bindtap="onInfo" aria-role="button">详情</view>
+          <view class="ct-final" wx:if="{{open}}" bindtap="onReview" aria-role="button">结束盘点</view>
+          <view class="ct-final" wx:elif="{{summary.reportId}}" bindtap="onResult" aria-role="button">查看结果</view>
+          <text class="ct-top-note" wx:else>已作废</text>
+        </view>
+        <view class="row ct-stage">
+          <view>已盘 <text class="ct-main-number">{{summary.scannedCount}}</text> / {{summary.expectedCount}} 台</view>
+          <view class="ct-percent">{{summary.progress}}%</view>
+        </view>
+        <view class="ct-track"><view style="width:{{summary.progress}}%"></view></view>
+      </view>
+      <view wx:if="{{message}}" class="row ct-error">
+        <text class="flex-1">{{message}}</text><view class="ct-link" bindtap="onDismiss">知道了</view>
+      </view>
+      <view class="ct-last row gap-sm {{last.tone}}" wx:if="{{last}}" bindtap="onReceipt">
+        <view class="flex-1">
+          <view class="ct-label ellipsis">{{last.label}}{{last.name?' · '+last.name:''}}</view>
+          <view class="ct-explain" wx:if="{{last.result==='matched'}}">{{privacy?'编号已遮挡':last.code}} · 进度已保存</view>
+          <view class="ct-explain" wx:else>{{last.info}}</view>
+        </view>
+        <view class="ct-link">查看<image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg" class="ct-forward"/></view>
+      </view>
+      <include src="./count-rows.wxml"/>
+      <block wx:if="{{open}}">
+        <view class="footer-space"></view>
+        <view class="footer-bar ct-actions">
+          <view class="ct-action" bindtap="onManual" aria-role="button"><image class="ct-ico" src="/assets/icons/ui-edit{{dark?'-light':''}}.svg"/><view>录编号</view></view>
+          <button class="btn btn-soft" bindtap="onScan" disabled="{{saving||scanning||loading||error}}">扫一台</button>
+          <button class="btn btn-primary" bindtap="onScanLoop" disabled="{{saving||scanning||loading||error}}" loading="{{scanning}}">
+            <image wx:if="{{!scanning}}" class="ct-ico" src="/assets/icons/ui-scan{{dark?'-ink':'-white'}}.svg"/>连续扫码
+          </button>
+        </view>
+      </block>
+      <block wx:if="{{panel==='info'}}"><include src="./count-info.wxml"/></block>
+      <block wx:elif="{{panel}}">
+        <view class="ct-shade" catchtouchmove="onHold" bindtap="onClosePanel"></view>
+        <view class="ct-sheet ct-run-sheet ct-{{panel}}">
+          <view class="ct-sheet-head row">
+            <text class="ct-h">{{panel==='manual'?'录入编号':panel==='review'?'核对结盘清单':'本次扫码记录'}}</text>
+            <view class="ct-touch" bindtap="onClosePanel" aria-role="button" aria-label="关闭"><image class="ct-ico" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+          </view>
+          <scroll-view class="ct-scroll" scroll-y="{{true}}">
+            <view class="ct-inside">
+              <block wx:if="{{panel==='manual'}}">
+                <view class="row gap-sm"><view class="ct-caption">一个编号占一行，可整批粘贴。</view><text class="small">{{count}} / 100</text></view>
+                <textarea class="textarea ct-codes" value="{{input}}" bindinput="onInput" maxlength="8200" cursor-spacing="120" disable-default-padding="{{true}}" disabled="{{saving}}" placeholder="设备标签编号、序列号或 IMEI"/>
+                <view class="ct-caption">同一设备不重复计数。未匹配的编号会记到异常清单，录错后可撤销。</view>
+              </block>
+              <block wx:elif="{{panel==='review'}}">
+                <view wx:if="{{!review}}" class="ct-foot">正在核对最新清单…</view>
+                <block wx:else>
+                  <view class="ct-title">{{summary.title}} · 应盘 {{review.expectedCount}} 台</view>
+                  <view class="ct-review-grid">
+                    <view><view class="ct-sum">{{review.scannedCount}}</view>已盘到</view>
+                    <view><view class="ct-sum {{review.missingCount?'ct-danger':''}}">{{review.missingCount}}</view>缺失设备</view>
+                    <view><view class="ct-sum {{review.extraCount?'ct-caution':''}}">{{review.extraCount}}</view>额外编号</view>
+                    <view><view class="ct-sum">{{review.changedCount}}</view>离开范围</view>
+                  </view>
+                  <view class="ct-sub">未扫到但已离开范围的设备不算缺失。额外编号不计入已盘数量。</view>
+                  <view wx:if="{{review.missingCount||review.extraCount}}" class="ct-finding">结盘后有 {{review.missingCount+review.extraCount}} 项差异需要处理。</view>
+                  <view class="ct-caption">结束后不能继续扫码，不会改动库存。</view>
+                </block>
+              </block>
+              <block wx:elif="{{panel==='feedback'}}">
+                <view wx:if="{{feedback.length>1}}" class="ct-sub">{{last.info}}</view>
+                <view wx:for="{{feedback}}" wx:key="index" class="ct-feedback-row">
+                  <view class="row gap-sm"><text class="flex-1 ct-item-title">{{item.index+1}}. {{item.name || '编号核对'}}</text><status-pill text="{{item.label}}" tone="{{item.tone}}"/></view>
+                  <view class="ct-spec">{{privacy?'编号已遮挡':item.code}}{{item.statusText?' · '+item.statusText:''}}</view>
+                  <view class="row gap-sm"><text class="ct-caption flex-1">{{item.info}}</text>
+                    <view wx:if="{{open && item.result!=='duplicate'}}" class="ct-link" bindtap="onUndo" data-id="{{item.scanId}}">撤销扫码</view>
+                  </view>
+                </view>
+              </block>
+            </view>
+          </scroll-view>
+          <view class="ct-error" wx:if="{{issue}}">{{issue}}</view>
+          <view class="ct-sheet-end">
+            <button class="btn btn-soft" bindtap="onClosePanel" disabled="{{saving}}">{{panel==='review'?'继续盘点':'返回清单'}}</button>
+            <button wx:if="{{panel==='manual'}}" class="btn btn-primary" bindtap="onSubmitCodes" loading="{{saving}}" disabled="{{saving||!count||count>100}}">核对并登记</button>
+            <button wx:if="{{panel==='review'}}" class="btn btn-primary" bindtap="onFinish" data-value="close" loading="{{saving}}" disabled="{{saving||!review}}">结束盘点</button>
+          </view>
+        </view>
+      </block>
+    </block>
   </view>
- </view>
- <view class="chips mb"><view wx:for="{{tabs}}" wx:key="value" class="chip {{tab === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onTab">{{item.label}}</view></view>
- <view class="card">
-  <view wx:if="{{!list.length && !listLoading}}" class="tiny muted">{{tab === 'pending' ? '应盘设备已全部盘到' : tab === 'scanned' ? '还没有盘到的设备' : '没有异常编号'}}</view>
-  <block wx:if="{{tab === 'extra'}}">
-   <view wx:for="{{list}}" wx:key="id" class="list-item" data-id="{{item.unitId}}" bindtap="onUnit"><view class="flex-1"><view class="small">{{item.name || item.code}}</view><view class="tiny red">{{item.reason}}</view><view class="tiny muted">{{item.scanner}} · {{item.timeText}}</view></view><text wx:if="{{item.unitId}}">›</text></view>
-  </block>
-  <block wx:else>
-   <view wx:for="{{list}}" wx:key="id" class="list-item" data-id="{{item.id}}" bindtap="onUnit"><view class="flex-1"><view class="small">{{item.name}} {{item.storage || ''}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text> {{item.color || ''}}</view><view class="tiny muted">{{f.code(item)}}{{item.scannedAt ? ' · ' + item.scanner + ' ' + item.timeText : ''}}</view></view><status-pill text="{{f.label(statusMap, item.status)}}" tone="{{f.tone(statusMap, item.status)}}" /></view>
-  </block>
-  <button wx:if="{{more && list.length}}" class="btn btn-line btn-block mt" bindtap="onReachBottom" loading="{{listLoading}}">加载更多</button>
- </view>
- <view wx:if="{{session.status === 'open'}}" class="footer-space"></view>
- <view wx:if="{{session.status === 'open'}}" class="footer-bar"><button class="btn btn-line" bindtap="onCancel" disabled="{{busy || scanning}}">作废</button><button class="btn btn-primary" bindtap="onClose" disabled="{{busy || scanning}}">结束盘点</button></view>
-</view>
 </theme-shell>

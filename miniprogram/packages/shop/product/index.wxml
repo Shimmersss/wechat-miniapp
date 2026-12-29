@@ -1,63 +1,149 @@
-<theme-shell>
-<view wx:if="{{loading}}" class="container muted">正在核验商品…</view>
-<view wx:if="{{error}}" class="container"><view class="notice">{{error}}</view><button class="btn btn-line btn-block mt" bindtap="load">重试</button><button class="btn btn-primary btn-block mt" bindtap="onBrowseShop">浏览店铺现货</button></view>
-<view wx:if="{{unit}}" class="page">
-  <swiper wx:if="{{unit.images.length}}" class="gallery" circular bindchange="onSwiperChange">
-    <swiper-item wx:for="{{unit.images}}" wx:key="*this">
-      <image lazy-load="{{true}}" class="gallery-img" src="{{item}}" mode="aspectFill" data-src="{{item}}" bindtap="onPreview" />
-    </swiper-item>
-  </swiper>
-  <view wx:if="{{unit.images.length}}" class="dots tiny">{{current + 1}}/{{unit.images.length}} · 单机实拍</view>
-
-  <view class="container">
-    <view class="card">
-      <view class="row-start gap-sm">
-        <status-pill text="在库现货" tone="green" />
-        <status-pill text="已质检" tone="gold" />
+<wxs module="f" src="../../../utils/filters.wxs" />
+<theme-shell network-text="联网后将重新核对机况和报价">
+  <view wx:if="{{!unit && loading}}" class="container" aria-label="正在读取机况">
+    <view class="loading-gallery"></view>
+    <view class="loading-info"></view>
+  </view>
+  <view wx:elif="{{error}}" class="container">
+    <view class="card product-error">
+      <view class="h2">暂时无法查看这台设备</view>
+      <view class="sub mt-sm">{{error}}</view>
+      <button wx:if="{{canLogin}}" class="btn btn-primary btn-block mt" bindtap="onLogin" loading="{{login}}" disabled="{{login}}">微信登录核对授权</button>
+      <button class="btn btn-{{canLogin ? 'soft' : 'primary'}} btn-block mt" bindtap="onBrowseShop">查看其他现货</button>
+      <button class="btn btn-soft btn-block mt-sm" bindtap="load">重新核验</button>
+    </view>
+  </view>
+  <view wx:elif="{{unit}}" class="container product-page">
+    <view class="product-sheet {{unit.images.length || unit.videos.length ? 'with-media' : ''}}">
+      <view wx:if="{{pane === 'images' && unit.images.length}}" class="gallery">
+        <swiper class="gallery-track" circular="{{unit.images.length > 1}}" current="{{current}}" bindchange="onSwiperChange" duration="260">
+          <swiper-item wx:for="{{unit.images}}" wx:key="*this">
+            <view wx:if="{{broken['images' + index]}}" class="retry-media" bindtap="onRetryMedia" aria-role="button">
+              <text>这张照片未能加载</text><text class="retry-text">{{offline ? '等待联网' : loading ? '正在核对…' : '重新加载'}}</text>
+            </view>
+            <block wx:elif="{{index === current || index === current - 1 || index === current + 1 || (index === 0 && current === unit.images.length - 1) || (current === 0 && index === unit.images.length - 1)}}">
+              <image wx:if="{{index === current}}" class="gallery-matte" src="{{unit.imagePreviews && unit.imagePreviews[index] || item}}" mode="aspectFill" aria-hidden="true" />
+              <image class="gallery-img" src="{{item}}" mode="aspectFit" data-src="{{item}}" data-index="{{index}}" data-kind="images"
+                bindtap="onPreview" binderror="onMediaError" aria-role="button" aria-label="放大第 {{index + 1}} 张设备照片，共 {{unit.images.length}} 张" />
+            </block>
+          </swiper-item>
+        </swiper>
+        <view wx:if="{{!broken['images' + current]}}" class="photo-index" aria-hidden="{{true}}">
+          <image class="expand-photo" src="/assets/icons/ui-expand-white.svg" />看大图
+          <text wx:if="{{unit.images.length > 1}}" class="photo-count">{{current + 1}} / {{unit.images.length}}</text>
+        </view>
       </view>
-      <view class="h1 mt-sm">{{unit.name}}</view>
-      <view wx:if="{{subtitle}}" class="muted small">{{subtitle}}</view>
-      <view class="row mt">
-        <price-tag value="{{unit.price}}" size="lg" />
-        <text class="tiny muted">{{priceLabel}}</text>
+      <view wx:elif="{{pane === 'videos' && unit.videos.length}}" class="gallery">
+        <block wx:for="{{unit.videos}}" wx:key="*this">
+          <block wx:if="{{index === clip}}">
+            <view wx:if="{{broken['videos' + index]}}" class="retry-media" bindtap="onRetryMedia" aria-role="button">
+              <text>这段视频暂时无法播放</text><text class="retry-text">{{offline ? '等待联网' : loading ? '正在核对…' : '重新加载'}}</text>
+            </view>
+            <video wx:else class="product-video" src="{{item}}" poster="{{index === 0 ? unit.posterUrl : ''}}" initial-time="{{movieTimes[index] || 0}}"
+              object-fit="contain" aria-label="第 {{index + 1}} 段实拍视频，共 {{unit.videos.length}} 段" data-src="{{item}}" data-kind="videos" data-index="{{index}}"
+              binderror="onMediaError" bindtimeupdate="onVideoTime" bindended="onVideoEnded" />
+          </block>
+        </block>
+      </view>
+      <view wx:if="{{unit.images.length + unit.videos.length > 1}}" class="media-nav">
+        <block wx:if="{{pane === 'videos' && unit.videos.length > 1}}">
+          <scroll-view class="filmstrip" scroll-x="{{true}}" scroll-into-view="{{clipAnchor}}" show-scrollbar="{{false}}">
+            <view wx:for="{{unit.videos}}" wx:key="*this" id="clip-{{index}}" class="frame segment {{clip === index ? 'frame-current' : ''}}"
+              aria-role="button" aria-pressed="{{clip === index}}" data-pane="videos" data-src="{{item}}" data-index="{{index}}" bindtap="onPane">
+              <text>第 {{index + 1}} 段</text>
+              <text wx:if="{{resume[index] && clip !== index}}" class="resume-at">{{resume[index]}} 续播</text>
+            </view>
+          </scroll-view>
+          <view wx:if="{{unit.images.length}}" class="mode-btn" aria-role="button" data-pane="images" data-src="{{unit.images[current]}}" bindtap="onPane">
+            <image class="mode-icon" src="/assets/icons/ui-grid{{shopDark ? '-light' : ''}}.svg" />照片 {{unit.images.length}}
+          </view>
+        </block>
+        <block wx:else>
+          <scroll-view class="filmstrip" scroll-x="{{true}}" scroll-into-view="{{thumbAnchor}}" show-scrollbar="{{false}}">
+            <view wx:for="{{unit.images}}" wx:key="*this" id="picture-{{index}}" class="frame {{pane === 'images' && current === index ? 'frame-current' : ''}}"
+              aria-role="button" aria-label="第 {{index + 1}} 张实拍" aria-pressed="{{pane === 'images' && current === index}}" data-src="{{item}}" data-index="{{index}}" bindtap="onThumb">
+              <image wx:if="{{unit.imagePreviews && unit.imagePreviews[index] && !broken['thumb' + index]}}" src="{{unit.imagePreviews[index]}}" class="frame-image" mode="aspectFill"
+                data-src="{{unit.imagePreviews[index]}}" data-index="{{index}}" data-kind="imagePreviews" binderror="onMediaError" lazy-load="{{true}}" />
+              <image wx:elif="{{unit.images.length === 1 && !broken.images0}}" src="{{item}}" class="frame-image" mode="aspectFill" />
+              <text wx:else>{{unit.images.length === 1 ? '照片' : index + 1}}</text>
+            </view>
+          </scroll-view>
+          <view wx:if="{{unit.videos.length}}" class="mode-btn video-btn {{pane === 'videos' ? 'frame-current' : ''}}" aria-role="button"
+            aria-pressed="{{pane === 'videos'}}" bindtap="onPane" data-src="{{unit.videos[clip]}}" data-pane="videos">
+            <image class="mode-icon" src="/assets/icons/ui-play-white.svg" />{{unit.videos.length > 1 ? '视频 ' + unit.videos.length : pane === 'videos' ? '视频' : '看视频'}}
+          </view>
+        </block>
+      </view>
+      <view class="details">
+        <view class="row gap-sm">
+          <view class="amount-line">
+            <price-tag value="{{unit.price}}" size="{{unit.price > 999999 ? 'md' : 'lg'}}" />
+            <text class="price-type">{{priceLabel}}</text>
+          </view>
+          <view class="stock-flag {{offline ? 'stale' : ''}}"><view class="stock-dot"></view>{{offline ? '待核对' : loading ? '更新中' : '在售'}}</view>
+        </view>
+        <view class="product-name">{{unit.name}}</view>
+        <view wx:if="{{subtitle || unit.condition === 'new' || unit.condition === 'used' || sameModel.length}}" class="variant-line">
+          <view class="product-subtitle"><text wx:if="{{unit.condition === 'new' || unit.condition === 'used'}}">{{unit.condition === 'new' ? '全新' : '二手'}}{{subtitle ? ' · ' : ''}}</text>{{subtitle}}</view>
+          <view wx:if="{{!shareId && !scoped && sameModel.length}}" class="same-model" aria-role="button" bindtap="onSeeSameModel">
+            看同款<image src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" />
+          </view>
+        </view>
+        <view wx:if="{{metrics.length}}" class="facts">
+          <view class="fact" wx:for="{{metrics}}" wx:key="key">
+            <view class="fact-value {{item.value.length > 5 ? 'long' : ''}}">{{item.value}}</view>
+            <view class="fact-label">{{item.label}}</view>
+          </view>
+        </view>
+        <view wx:if="{{!shareId && !scoped}}" class="browse-actions">
+          <view class="browse-btn" aria-role="button" aria-pressed="{{!!unit.favorite}}" bindtap="onFavorite" data-id="{{unit.id}}"><image src="/assets/icons/ui-heart{{unit.favorite ? '-saved' : shopDark ? '-light' : '-ink'}}.svg" />{{unit.favorite ? '已收藏' : '收藏'}}</view>
+          <view class="browse-btn {{comparing[unit.id] ? 'active' : ''}}" aria-role="button" aria-pressed="{{!!comparing[unit.id]}}" bindtap="onCompare" data-id="{{unit.id}}"><image src="/assets/icons/ui-{{comparing[unit.id] ? 'check-on' : 'compare'}}{{shopDark ? '-light' : ''}}.svg" />{{comparing[unit.id] ? '移出对比' : '加入对比'}}</view>
+          <view class="browse-btn" aria-role="button" bindtap="onOpenFavorites">我的收藏<image src="/assets/icons/ui-chevron{{shopDark ? '-light' : ''}}.svg" /></view>
+        </view>
       </view>
     </view>
 
-    <section-card wx:if="{{info.length}}" title="关键信息"><view class="grid-2"><view wx:for="{{info}}" wx:key="key"><view class="tiny muted">{{item.label}}</view><view class="small mt-sm">{{item.value}}</view></view></view></section-card>
-    <section-card wx:if="{{unit.desc}}" title="机况描述"><view class="condition-description">{{unit.desc}}</view></section-card>
-    <view wx:for="{{unit.videos}}" wx:key="*this" class="card"><video class="product-video" src="{{item}}" poster="{{index === 0 ? unit.posterUrl : ''}}" /></view>
-    <section-card title="放心承诺">
-      <view class="grid-2">
-        <metric-item label="店铺质保" value="{{unit.warrantyDays === null || unit.warrantyDays === undefined ? '以门店确认为准' : unit.warrantyDays + ' 天'}}" />
-        <metric-item label="检测说明" value="一机一报告" />
+    <view wx:if="{{unit.desc || specs.length || photos.length || unit.imeiMasked || unit.serialMasked}}" class="report card">
+      <view class="report-heading">
+        <view class="h2">单机档案</view>
+        <text wx:if="{{unit.imeiMasked || unit.serialMasked}}" class="code">{{f.code(unit)}}</text>
       </view>
-      <view class="divider"></view>
-      <view wx:if="{{unit.imeiMasked}}" class="tiny muted mt-sm">串码 {{unit.imeiMasked}} · 完整串码到店核验</view>
-      <view wx:elif="{{unit.serialMasked}}" class="tiny muted mt-sm">序列号 {{unit.serialMasked}} · 完整序列号到店核验</view>
-    </section-card>
-
-    <section-card wx:if="{{publicFields.length}}" title="单机检测与参数">
-      <view wx:for="{{publicFields}}" wx:key="key" class="list-item"><text class="muted">{{item.label}}</text><view wx:if="{{item.type === 'image'}}"><image lazy-load="{{true}}" wx:for="{{item.value}}" wx:for-item="photo" wx:key="fileId" class="report-photo" src="{{photo.url}}" mode="aspectFill" /></view><text wx:else>{{item.type === 'boolean' ? (item.value ? '是' : '否') : item.value}}</text></view>
-    </section-card>
-    <section-card wx:if="{{similar.length}}" title="相似在售">
-      <view class="grid-2">
-        <product-card wx:for="{{similar}}" wx:key="id" unit="{{item}}" bind:select="onSimilarSelect" />
+      <view wx:if="{{unit.desc}}" class="description">{{unit.desc}}</view>
+      <view wx:for="{{specs}}" wx:key="key" class="spec-row">
+        <text class="spec-key">{{item.label}}</text><text class="spec-value">{{item.value}}</text>
       </view>
-    </section-card>
+      <view wx:for="{{photos}}" wx:key="key" wx:for-index="section" class="photo-group">
+        <view class="spec-key">{{item.label}}</view>
+        <view class="photo-grid">
+          <block wx:for="{{item.previews}}" wx:for-item="src" wx:key="*this">
+            <view wx:if="{{broken['file' + section + '_' + index]}}" class="retry-media retry-report" aria-role="button" bindtap="onRetryMedia">{{offline ? '等待联网' : '重新加载'}}</view>
+            <image wx:else lazy-load="{{true}}" class="report-photo" src="{{src}}" mode="aspectFill" data-group="{{section}}" data-field="{{item.key}}"
+              aria-role="button" aria-label="放大{{item.label}}第 {{index + 1}} 张，共 {{item.urls.length}} 张"
+              data-kind="report" data-index="{{index}}" data-src="{{src}}" data-original="{{item.urls[index]}}" bindtap="onPreview" binderror="onMediaError" />
+          </block>
+        </view>
+      </view>
+      <view wx:if="{{unit.imeiMasked || unit.serialMasked}}" class="report-note">完整串码到店核验</view>
+    </view>
+    <view wx:if="{{sameModel.length || similar.length}}" class="related" id="model-choices">
+      <view class="row mb"><view class="h2">{{sameModel.length ? '同型号现货' : '同品牌在售'}}</view></view>
+      <view class="grid-2">
+        <product-card wx:for="{{sameModel.length ? sameModel : similar}}" wx:key="id" unit="{{item}}" actions="{{!shareId && !scoped}}" dark="{{shopDark}}" comparing="{{!!comparing[item.id]}}" pair="{{true}}" bind:select="onSimilarSelect" bind:favorite="onFavorite" bind:compare="onCompareRelated" />
+      </view>
+    </view>
+    <view class="footer-space"></view>
+    <compare-tray wx:if="{{!shareId && !scoped}}" placement="product" rows="{{compareRows}}" bind:clear="onClearCompare" bind:view="onViewCompare" />
+    <view class="product-actions {{!shareId && !scoped && compareRows.length ? 'with-compare' : ''}}">
+      <button class="quick" bindtap="onPoster"><image class="quick-icon" src="/assets/icons/ui-poster{{shopDark ? '-light' : ''}}.svg" /><text>海报</text></button>
+      <button class="quick" open-type="share"><image class="quick-icon" src="/assets/icons/ui-send{{shopDark ? '-light' : ''}}.svg" /><text>转发</text></button>
+      <block wx:if="{{unit.priceType === 'agent'}}">
+        <button class="btn btn-soft" disabled="{{loading}}" bindtap="onConsult">咨询</button>
+        <button class="btn btn-primary" disabled="{{offline || loading}}" bindtap="onOrder">{{offline?'等待联网':'立即下单'}}</button>
+      </block>
+      <block wx:else>
+        <button class="btn btn-soft" disabled="{{loading}}" bindtap="onAppointment">预约到店</button>
+        <button class="btn btn-primary" disabled="{{loading}}" bindtap="onConsult">咨询这台</button>
+      </block>
+    </view>
   </view>
-
-  <view class="footer-space"></view>
-  <view class="footer-bar">
-    <button class="icon-action" bindtap="onPoster"><image lazy-load="{{true}}" class="action-icon" src="/assets/icons/poster.svg" /><text>海报</text></button>
-    <button class="icon-action" open-type="share"><image lazy-load="{{true}}" class="action-icon" src="/assets/icons/forward.svg" /><text>转发</text></button>
-    <block wx:if="{{unit.priceType === 'agent'}}">
-      <button class="btn btn-soft" bindtap="onConsult">咨询</button>
-      <button class="btn btn-primary" bindtap="onOrder">立即下单</button>
-    </block>
-    <block wx:else>
-      <button class="btn btn-soft" bindtap="onAppointment">预约到店</button>
-      <button class="btn btn-primary" bindtap="onConsult">咨询这台</button>
-    </block>
-  </view>
-</view>
 </theme-shell>

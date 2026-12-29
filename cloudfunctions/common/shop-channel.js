@@ -1,11 +1,11 @@
 /** 最多50台分享设备已由PG整体验证快照/资格；只在这组公开结果内筛选和分页。 */
-const { rpc, fail } = require("./gateway");
+const { rpc, fail, hash } = require("./gateway");
 const { resolveFiles, resolveThumbnails } = require("./stock-files");
-const { publicView } = require("./public-unit");
-const { integer, money, text } = require("./stock-input");
+const { shareStamp } = require("./share-stamp");
+const { publicView, album, shopCard } = require("./public-unit");
 const sid = (ctx) => ctx.headers["X-Channel"] || ctx.headers["x-channel"];
-async function share(ctx, user, mode = "detail") {
-  const r = await rpc("api_agents", {
+function verified(ctx, user) {
+  return rpc("api_agents", {
     p_action: "share.get",
     p_id: sid(ctx),
     p_data: {},
@@ -13,9 +13,23 @@ async function share(ctx, user, mode = "detail") {
     p_request_id: ctx.requestId,
     p_config: {},
   });
-  if (mode === "list") await resolveThumbnails(r.units, user);
-  else if (mode === "detail") await resolveFiles(r, user);
+}
+
+async function covers(ctx, user, ids) {
+  const record = await verified(ctx, user);
+  const byId = new Map(record.units.map(unit => [unit.id, unit]));
+  if (!ids.every(id => byId.has(id))) fail(404, "商品不在本分享内");
+  return { rows: ids.map(id => byId.get(id)), stamp: shareStamp(record) };
+}
+
+async function share(ctx, user, mode = "detail", target) {
+  const r = await verified(ctx, user);
+  const stamp = shareStamp(r);
+  const rows = target ? r.units.filter(row => row.id === target) : r.units;
+  if (mode === "list") await resolveThumbnails(rows, user);
+  else if (mode === "detail") await resolveFiles(rows, user);
   return {
+    stamp,
     channel: r.link.channel,
     brands: [
       ...new Map(
@@ -28,60 +42,74 @@ async function share(ctx, user, mode = "detail") {
     units: r.units.map((v) => publicView(v, r.link.channel)),
   };
 }
-async function list(ctx, user) {
-  const { units } = await share(ctx, user, "list"),
-    q = ctx.data,
-    page = integer(q.page || 1, "页码", 1, 1000000),
-    pageSize = integer(q.pageSize || 20, "每页数量", 1, 1000);
-  let rows = units;
-  const min =
-      q.priceMin !== undefined && q.priceMin !== ""
-        ? Number(money(q.priceMin))
-        : null,
-    max =
-      q.priceMax !== undefined && q.priceMax !== ""
-        ? Number(money(q.priceMax))
-        : null;
-  if (min !== null && max !== null && min > max)
-    fail(400, "最低价不能高于最高价");
-  if (q.sort && !["price_asc", "price_desc"].includes(q.sort))
-    fail(400, "排序方式无效");
-  if (q.condition && !["used", "new"].includes(q.condition))
-    fail(400, "设备类型无效");
-  const battery =
-    q.batteryMin !== undefined && q.batteryMin !== ""
-      ? integer(q.batteryMin, "电池健康", 0, 100)
-      : null;
-  for (const k of ["brand", "category", "modelId"])
-    if (q[k] && q[k] !== "all") rows = rows.filter((r) => r[k] === q[k]);
-  if (q.condition) rows = rows.filter((r) => r.condition === q.condition);
-  if (q.grade) rows = rows.filter((r) => r.grade === q.grade);
-  if (q.keyword) {
-    const kw = text(q.keyword, "搜索", 100).toLowerCase();
-    rows = rows.filter((r) =>
-      [r.name, r.storage, r.ram, r.color].some((v) =>
-        String(v).toLowerCase().includes(kw),
-      ),
-    );
-  }
-  rows = rows.filter(
-    (r) =>
-      (min === null || r.price >= min) &&
-      (max === null || r.price <= max) &&
-      (battery === null ||
-        (r.battery !== undefined &&
-          Number(String(r.battery).replace("%", "")) >= battery)),
-  );
-  if (q.sort)
-    rows.sort((a, b) =>
-      q.sort === "price_asc" ? a.price - b.price : b.price - a.price,
-    );
+
+// 先缩小到本次搜索的型号和关键词，选项统计与正式列表都只能看到这些公开卡片。
+function scope({ units, brands }, q) {
+  const labels = new Map(brands.map(b => [b.value, b.label]));
+  const terms = q.keyword?.toLowerCase().split(/\s+/);
+  return units.filter(row => {
+    if (q.brand && q.brand !== "all" && q.brand !== row.brand) return false;
+    if (q.category && q.category !== row.category) return false;
+    if (q.modelId && q.modelId !== row.modelId) return false;
+    const names = [row.brand, labels.get(row.brand)].map(value => String(value || "").toLowerCase());
+    if (q.brandNames && !names.some(name => q.brandNames.includes(name))) return false;
+    if (q.excludeBrandNames && names.some(name => q.excludeBrandNames.includes(name))) return false;
+    if (!terms) return true;
+    const values = [row.name, ...names, row.storage, row.ram, row.color].filter(Boolean);
+    return terms.every(term => values.some(value => String(value).toLowerCase().includes(term)));
+  });
+}
+
+function facts(row) {
+  const string = key => String(row[key] ?? "").trim() || null;
+  const battery = string("battery") || "";
   return {
-    list: rows.slice((page - 1) * pageSize, page * pageSize),
+    condition_type: row.condition, price: row.price, storage: string("storage"),
+    grade: string("grade"), color: string("color"),
+    battery: /^\d{1,3}(\.\d+)?%?$/.test(battery) ? Number(battery.replace("%", "")) : null,
+  };
+}
+
+async function facetCards(ctx, user, query) {
+  return scope(await share(ctx, user, "home"), query).map(facts);
+}
+
+async function list(ctx, user, q, { page, pageSize }, countOnly) {
+  const source = await share(ctx, user, countOnly ? "home" : "list");
+  const rows = scope(source, q).filter(row => {
+    const card = facts(row);
+    return (!q.condition || row.condition === q.condition)
+      && (!q.grade || card.grade === q.grade)
+      && (!q.storage || card.storage === q.storage)
+      && (!q.color || card.color === q.color)
+      && (q.priceMin === undefined || row.price >= Number(q.priceMin))
+      && (q.priceMax === undefined || row.price <= Number(q.priceMax))
+      && (q.batteryMin === undefined || (card.battery !== null && card.battery >= Number(q.batteryMin)));
+  });
+  if (q.sort)
+    rows.sort((a, b) => q.sort === "price_asc" ? a.price - b.price : b.price - a.price);
+  return {
+    stamp: source.stamp,
+    list: countOnly ? [] : rows.slice((page - 1) * pageSize, page * pageSize),
     total: rows.length,
     page,
     pageSize,
   };
+}
+
+async function catalogScope(ctx, user) {
+  if (!sid(ctx)) return null;
+  const { units, stamp } = await share(ctx, user, "home");
+  const cards = units.map(row => ({ model_id: row.modelId, condition_type: row.condition, price: row.price }));
+  return { cards, stamp };
+}
+
+async function availability(ctx, user) {
+  if (!sid(ctx)) return { stamp: user
+    ? await rpc("api_shop_my_stamp", { p_user: user })
+    : await rpc("api_shop_stamp", { p_peer: false }) };
+  const { units, stamp } = await share(ctx, user, "home");
+  return { stamp, items: units.map(({ id, price }) => ({ id, price })) };
 }
 async function home(ctx, user) {
   const { units, brands } = await share(ctx, user, "home");
@@ -91,6 +119,10 @@ async function home(ctx, user) {
     banners: [],
   };
 }
+// 与 api_customer_submission 中的提交快照核对，不使用全店版本，避免其他设备改价打断填写。
+function contactVersion(unit, shareId = "") {
+  return hash(["request.v1", unit.id, unit.priceType, unit.price, shareId || ""].join("|"));
+}
 async function detail(ctx, user) {
   if (
     !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
@@ -98,14 +130,19 @@ async function detail(ctx, user) {
     )
   )
     fail(400, "记录标识无效");
+  const contact = ctx.data.view === "contact";
   if (sid(ctx)) {
-    const { units } = await share(ctx, user),
+    const { units, stamp } = await share(ctx, user, contact ? "list" : "detail", ctx.params.id),
       r = units.find((r) => r.id === ctx.params.id);
     if (!r) fail(404, "商品不在本分享内");
-    return r;
+    return { ...(contact ? shopCard(r) : album(r)), stamp, contactVersion: contactVersion(r, sid(ctx)) };
   }
-  const r = await rpc("agent_shop_unit", { p_id: ctx.params.id, p_user: user });
-  await resolveFiles(r, user);
-  return publicView(r, user?.role === "peer" ? "peer" : "customer");
+  const r = await rpc("api_shop_live_unit", { p_id: ctx.params.id, p_user: user });
+  if (contact) await resolveThumbnails([r], user);
+  else await resolveFiles(r, user);
+  const unit = publicView(r, user?.role === "peer" ? "peer" : "customer");
+  if (contact) return { ...shopCard(unit), stamp: r.stamp, contactVersion: contactVersion(unit) };
+  return { ...album(unit), stamp: r.stamp, contactVersion: contactVersion(unit),
+    favorite: !!r.favoriteIds?.includes(r.id), favoriteCount: r.favoriteCount || 0 };
 }
-module.exports = { sid, list, home, detail };
+module.exports = { sid, list, home, detail, availability, catalogScope, facetCards, covers };

@@ -1,7 +1,26 @@
-.progress { height: 12rpx; border-radius: var(--radius-pill); background: var(--c-surface-soft); overflow: hidden; }
-.progress-bar { height: 100%; background: var(--c-green); border-radius: var(--radius-pill); }
-.strong { font-weight: 700; }
-.red { color: var(--c-red); }
-.feedback { border-radius: var(--radius); padding: 20rpx 24rpx; background: var(--c-surface-soft); color: var(--c-ink-2); }
-.feedback.green { background: var(--c-green-soft); color: var(--c-green); }
-.feedback.red { background: var(--c-red-soft); color: var(--c-red); }
+@import "./count-list.wxss";
+.ct-stage { font-size: 26rpx; margin: 18rpx 0 14rpx; color: var(--hero-ink-2); }
+.ct-main-number { color: var(--c-lime); font-size: 48rpx; font-weight: 700; line-height: 58rpx; margin: 0 4rpx; }
+.ct-percent { color: var(--hero-ink); font-size: 30rpx; font-weight: 620; }
+.ct-last { margin-top: 16rpx; padding: 14rpx 24rpx; background: var(--c-surface); border-radius: var(--radius); color: var(--c-ink-2); }
+.ct-last.green { color: var(--c-green); background: var(--c-green-soft); }
+.ct-last.orange { color: var(--c-orange); background: var(--c-orange-soft); }
+.ct-last .ct-label { line-height: 42rpx; color: inherit; }
+.ct-last .ct-link { color: inherit; }
+.ct-explain { font-size: 25rpx; }
+.ct-actions .ct-action { width: 132rpx; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6rpx; font-size: 23rpx; font-weight: 550; }
+.ct-actions button.btn-primary { flex: 1.45; gap: 10rpx; }
+.ct-review { height: 840rpx; }
+.ct-title { font-size: 30rpx; font-weight: 600; }
+.ct-review-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 20rpx; row-gap: 16rpx; font-size: 26rpx; color: var(--c-ink-2); margin: 24rpx 0; }
+.ct-review-grid>view { background: var(--c-well); border-radius: var(--radius); padding: 16rpx 20rpx 20rpx; }
+.ct-sum { font-size: 42rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ct-finding { color: var(--c-orange); margin-top: 20rpx; font-size: 27rpx; font-weight: 600; }
+.ct-manual { height: 750rpx; }
+.ct-manual .ct-caption { margin: 0; }
+.ct-codes { height: 320rpx; font-size: 28rpx; line-height: 42rpx; margin: 24rpx 0; }
+.ct-feedback { height: 830rpx; }
+.ct-feedback-row { padding: 20rpx 0; border-bottom: 1rpx solid var(--c-line); }
+.ct-feedback-row .ct-caption { margin-top: 6rpx; }
+.ct-feedback-row .ct-link { min-height: 68rpx; }
+.ct-codes { white-space: pre-wrap; }

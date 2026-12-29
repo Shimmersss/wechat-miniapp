@@ -1,1 +1,4 @@
-{"navigationBarTitleText":"顾客跟进","enablePullDownRefresh":false}
+{
+  "navigationBarTitleText": "跟进详情",
+  "enablePullDownRefresh": true
+}

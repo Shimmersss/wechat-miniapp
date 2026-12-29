@@ -1,64 +1,170 @@
-<theme-shell>
-<view class="container">
-  <view wx:if="{{loading}}" class="notice">正在加载标签样式…</view>
-  <view wx:elif="{{error}}" class="card">
-    <view class="small">{{error}}</view>
-    <button class="btn btn-soft btn-sm mt" bindtap="load">重试</button>
+<import src="../showcase/controls.wxml"/>
+<import src="./label-preview.wxml"/>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="pub-main">
+    <template is="store-status" data="{{allowed,pending,pendingIssue,loading,error,ready,saving}}"/>
+    <block wx:if="{{allowed && !pending && !pendingIssue && ready}}">
+      <template is="store-screens" data="{{screen,section,title,version,canAudit,history,historyMore,busy,error,conflicts,unresolved}}"/>
+      <block wx:if="{{screen==='work' || screen==='review'}}">
+        <block wx:if="{{screen==='work'}}">
+          <template is="store-heading" data="{{title,version,dirty,draftTime,notice,error,stale,dark}}"/>
+        </block>
+        <block wx:else>
+          <view class="pub-heading">
+            <view class="pub-fill">
+              <view class="pub-cap">全店标签 · {{review.changes.length}} 处调整</view>
+              <view class="pub-title">核对新样式</view>
+            </view>
+            <view class="le-group">
+              <view class="{{side==='prev'?'active':''}}" bindtap="onSide" data-key="prev">当前</view>
+              <view class="{{side==='next'?'active':''}}" bindtap="onSide" data-key="next">发布后</view>
+            </view>
+          </view>
+          <view wx:if="{{error}}" class="pub-alert">{{error}}</view>
+        </block>
+        <template is="label-paper" data="{{sheet,index,count,dpi,privacy,active,editable:screen==='work',caption:screen==='work'?'实物预览':side==='prev'?'当前样式':'发布后',hint:privacy?'价格与条码已遮挡':!sheet.src?'':screen==='work'?'点选要修改的行':'60 × 40 毫米',emptyText:samplesLoading?'读取库存样本中':sampleError || '暂无可用的库存样本'}}"/>
+        <view wx:if="{{sheet.warning}}" class="le-warning">{{sheet.warning}}</view>
+        <view class="le-rail">
+          <view class="le-group">
+            <view class="{{dpi===item?'active':''}}" wx:for="{{densities}}" wx:key="*this" bindtap="onDpi" data-dpi="{{item}}">{{item}} DPI</view>
+          </view>
+          <view class="pub-fill"></view>
+          <view wx:if="{{canPick && screen==='work'}}" class="pub-link" role="button" bindtap="onSample">{{count?'更换样本':'选取样本'}}</view>
+          <view wx:elif="{{sheet.info}}" class="pub-sub">留白 {{sheet.info.free}} 毫米</view>
+        </view>
+      </block>
+      <block wx:if="{{screen==='work'}}">
+        <view class="le-tabs">
+          <view wx:for="{{tabs}}" wx:key="key" class="{{item.key===tab?'is-tab':''}}" data-key="{{item.key}}" bindtap="onTab" role="button">{{item.label}}</view>
+        </view>
+        <block wx:if="{{tab==='rows' || (tab==='cell' && !row)}}">
+          <view class="pub-card le-rows">
+            <view class="le-line le-heading">
+              <view class="pub-key">行顺序 <text class="pub-sub">{{rows.length}} / {{limits.rows}}</text></view>
+              <view class="le-tag">{{prices}}</view>
+            </view>
+            <view class="pub-sub" wx:if="{{!rows.length}}">添加文字行或条形码开始排版</view>
+            <view wx:for="{{rows}}" wx:key="index" class="le-line le-line-item {{active===index?'highlight':''}}">
+              <view class="le-number">{{index+1}}</view>
+              <view class="pub-fill le-label" role="button" bindtap="onSelect" data-row="{{index}}">
+                <view class="le-name">{{item.summary}}</view>
+                <view class="pub-sub">{{item.title}} · 编辑</view>
+              </view>
+              <view class="le-order">
+                <view class="le-icon up {{!index?'le-off':''}}" bindtap="onMove" aria-role="button" aria-label="上移" data-index="{{index}}" data-delta="-1"><image src="/assets/icons/ui-chevron{{dark?'-light':'-ink'}}.svg"/></view>
+                <view class="le-icon down {{index===rows.length-1?'le-off':''}}" bindtap="onMove" aria-role="button" aria-label="下移" data-index="{{index}}" data-delta="1"><image src="/assets/icons/ui-chevron{{dark?'-light':'-ink'}}.svg"/></view>
+                <view class="le-icon" bindtap="onDelete" aria-role="button" aria-label="删除" data-index="{{index}}"><image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+              </view>
+            </view>
+          </view>
+          <view class="le-actions" wx:if="{{rows.length<limits.rows}}">
+            <view wx:for="{{types}}" wx:key="value" wx:if="{{item.value!=='barcode' || !hasBarcode}}" class="le-add" bindtap="onAdd" data-key="{{item.value}}" role="button">
+              <image src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/>{{item.label}}
+            </view>
+          </view>
+          <view class="le-impact">没有内容的文字行会自动收起。金额、保修期限和条码号码放不下时会停止导出。</view>
+        </block>
+        <block wx:elif="{{tab==='cell' && row}}">
+          <view class="pub-card le-panel">
+            <view class="le-line">
+              <picker class="pub-fill" range="{{rowNames}}" value="{{active}}" bindchange="onPickRow">
+                <view class="le-control"><view class="pub-key">第 {{active+1}} 行 · {{rows[active].title}}</view><image class="le-chevron" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+              </picker>
+              <view class="pub-link pub-muted" role="button" bindtap="onDelete" data-index="{{active}}">删除此行</view>
+            </view>
+            <block wx:if="{{row.type==='text'}}">
+              <view class="le-columns">
+                <view wx:for="{{columns}}" wx:key="value" data-key="{{item.value}}" bindtap="onColumn" role="button" class="le-col {{item.chosen?'chosen':''}}">
+                  <view class="le-name">{{item.label}}</view>
+                  <view class="le-desc ellipsis">{{item.summary}}</view>
+                </view>
+              </view>
+              <view class="le-line le-gap">
+                <text class="le-name">本格内容</text>
+                <text class="pub-sub">{{cell.fields.length}} / {{limits.fields}} · 按选择顺序排列</text>
+              </view>
+              <view class="le-fields">
+                <view wx:for="{{fields}}" wx:key="key" class="le-field {{item.order?'chosen':''}}" data-key="{{item.key}}" bindtap="onField" role="button">
+                  <text wx:if="{{item.order}}">{{item.order}}</text>{{item.label}}
+                </view>
+              </view>
+              <input wx:if="{{custom}}" class="le-input" value="{{cell.text}}" maxlength="{{limits.text}}" placeholder="自定义文字，最多 16 字" bindinput="onText" bindblur="closeInput" />
+              <view class="le-line le-gap">
+                <view class="le-name">本格字号</view>
+                <view class="le-group">
+                  <view wx:for="{{sizes}}" wx:key="value" class="{{cell.size===item.value?'active':''}}" bindtap="onSize" data-key="{{item.value}}">{{item.label}}</view>
+                </view>
+              </view>
+              <view class="le-line le-gap">
+                <view class="le-name">移到</view>
+                <view class="le-group">
+                  <view wx:for="{{aligns}}" wx:key="value" class="{{cell.align===item.value?'active':''}}" bindtap="onPosition" data-key="{{item.value}}">{{item.label}}</view>
+                </view>
+              </view>
+              <view class="le-line">
+                <view class="pub-sub">目标位置已有内容时会互换。</view>
+                <view wx:if="{{row.cells.length>1}}" role="button" class="pub-link" bindtap="onDropCell">移除本格</view>
+              </view>
+            </block>
+            <block wx:elif="{{row.type==='barcode'}}">
+              <view class="le-line le-code">
+                <view class="le-name">条形码下方显示号码</view>
+                <theme-switch checked="{{row.showText}}" label="显示号码" disabled="{{busy}}" bindchange="onBarcode"/>
+              </view>
+              <view class="pub-note">有权查看完整 IMEI 时优先编码 IMEI，否则使用内部设备编号，号码仅显示脱敏信息。</view>
+              <view class="le-impact" wx:if="{{sheet.info.dots}}">{{sheet.info.dots}} 点 / 模块 · 条码高度 {{sheet.info.barcodeHeight}} 毫米</view>
+            </block>
+            <view wx:else class="pub-note">分隔线只显示在两段内容之间。连续多条会合并为一条。</view>
+          </view>
+        </block>
+        <block wx:elif="{{tab==='style'}}">
+          <view class="pub-card">
+            <view class="pub-key">整体字号</view>
+            <view class="le-group le-wide le-gap">
+              <view wx:for="{{styles}}" wx:key="value" class="{{fontSize===item.value?'active':''}}" bindtap="onFont" data-key="{{item.value}}">{{item.label}}</view>
+            </view>
+          </view>
+          <view class="pub-card">
+            <view class="pub-key">字段前缀</view>
+            <view class="pub-sub">每项最多 6 字，留空只印数值</view>
+            <view class="le-line le-gap" wx:for="{{prefixFields}}" wx:key="key">
+              <text class="pub-fill">{{item.label}}</text>
+              <input class="le-input le-prefix" maxlength="{{limits.prefix}}" value="{{prefixes[item.key]}}" placeholder="无前缀" bindinput="onPrefix" data-key="{{item.key}}" bindblur="closeInput"/>
+            </view>
+          </view>
+        </block>
+        <block wx:elif="{{tab==='preset'}}">
+          <view class="le-presets">
+            <view class="le-preset" wx:for="{{presets}}" wx:key="key" data-key="{{item.key}}" bindtap="onPreset" role="button">
+              <view class="le-line">
+                <view class="pub-key">{{item.label}}</view>
+                <view class="le-preset-icon"><image src="/assets/icons/ui-{{item.key==='retail'?'tag':item.key==='trade'?'agent':item.key==='stock'?'box':'poster'}}{{dark?'-light':''}}.svg"/></view>
+              </view>
+              <view class="pub-note">{{item.description}}</view>
+              <view class="pub-link">套用样式</view>
+            </view>
+          </view>
+          <view class="le-impact">套用后将替换当前排版、字号和前缀。可撤销或继续编辑，核对并发布后才会生效。</view>
+        </block>
+      </block>
+      <block wx:elif="{{screen==='review'}}">
+        <view class="pub-card">
+          <view class="pub-key">{{review.prices}} · {{review.barcode?'带条形码':'无条形码'}}</view>
+          <view wx:if="{{review.count}}" class="pub-note">已检查 {{review.count}} 张真实设备样本</view>
+          <view wx:else class="le-warning">没有设备样本，尚未检查实际排版。</view>
+          <view wx:if="{{review.warnings}}" class="le-warning">{{review.warnings}} 张样本有文字截短，请逐张核对。</view>
+          <view wx:if="{{review.extra}}" class="le-warning">{{review.extra}}</view>
+        </view>
+        <view class="pub-card">
+          <view class="pub-key">发布后全店生效</view>
+          <view wx:for="{{review.changes}}" wx:key="label" class="le-change">
+            <view class="le-name">{{item.label}}</view>
+            <view class="pub-sub">当前　{{item.from}}</view>
+            <view class="pub-note">新版　{{item.to}}</view>
+          </view>
+        </view>
+      </block>
+      <template is="store-footer" data="{{screen,dirty,stale,canUndo,canRedo,unresolved,busy:busy || saving || samplesLoading,saving,imageError,dark}}"/>
+    </block>
   </view>
-  <block wx:elif="{{config}}">
-    <view class="card preview-card">
-      <view class="row mb"><text class="h3 flex-1">标签预览</text><text class="tiny muted">60 × 40 毫米 · 203 DPI</text></view>
-      <view class="preview-paper">
-        <image wx:if="{{previewSrc}}" class="preview-image" src="{{previewSrc}}" mode="widthFix" />
-        <view wx:elif="{{previewError}}" class="preview-empty small">{{previewError}}</view>
-        <view wx:else class="preview-empty small muted">暂无在库设备，保存后导出时按此样式生成</view>
-      </view>
-    </view>
-    <view wx:if="{{!canEdit}}" class="notice mb">标签样式由老板统一设置，当前只能查看。</view>
-    <view class="chips mb"><view wx:for="{{tabs}}" wx:key="value" class="chip {{tab === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onTab">{{item.label}}</view></view>
-
-    <view wx:if="{{tab === 'content'}}" class="card">
-      <view class="field-label">选择标签上显示的内容</view>
-      <view class="chips">
-        <view wx:for="{{toggles}}" wx:key="key" class="chip {{config[item.key] ? 'active' : ''}}" data-key="{{item.key}}" bindtap="onToggle">{{item.label}}</view>
-      </view>
-      <view class="field-label mt">价格</view>
-      <view class="chips">
-        <view wx:for="{{priceOptions}}" wx:key="value" class="chip {{config.price === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onPrice">{{item.label}}</view>
-      </view>
-      <view class="tiny muted mt-sm">条形码编码完整 IMEI；没有 IMEI 或账号无权查看完整串码时改用设备编号，收银和盘点都能扫。</view>
-    </view>
-
-    <view wx:if="{{tab === 'style'}}" class="card">
-      <view class="field-label">字号</view>
-      <view class="chips mb">
-        <view wx:for="{{fontOptions}}" wx:key="value" class="chip {{config.fontSize === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFont">{{item.label}}</view>
-      </view>
-      <view class="field-label">分隔线</view>
-      <view class="chips mb"><view class="chip {{config.showDivider ? 'active' : ''}}" data-key="showDivider" bindtap="onToggle">型号下方显示分隔线</view></view>
-      <view class="field" wx:if="{{config.price !== 'none'}}">
-        <view class="field-label">价格标题（最多 {{limits.priceLabel}} 字）</view>
-        <input class="input" value="{{config.priceLabel}}" maxlength="{{limits.priceLabel}}" data-key="priceLabel" bindinput="onText" disabled="{{!canEdit}}" />
-      </view>
-      <view class="field" wx:if="{{config.showSystem}}">
-        <view class="field-label">系统版本标题（最多 {{limits.systemLabel}} 字）</view>
-        <input class="input" value="{{config.systemLabel}}" maxlength="{{limits.systemLabel}}" data-key="systemLabel" bindinput="onText" disabled="{{!canEdit}}" />
-      </view>
-    </view>
-
-    <view wx:if="{{tab === 'extra'}}" class="card">
-      <view class="field">
-        <view class="field-label">自定义文字（印在底行中间，最多 {{limits.customText}} 字）</view>
-        <input class="input" value="{{config.customText}}" maxlength="{{limits.customText}}" placeholder="例如：店员名、柜台号" data-key="customText" bindinput="onText" disabled="{{!canEdit}}" />
-      </view>
-      <view class="field-label">店铺名称</view>
-      <view class="chips"><view class="chip {{config.showBrand ? 'active' : ''}}" data-key="showBrand" bindtap="onToggle">在顶部显示「{{brand.name}}」</view></view>
-    </view>
-    <view class="footer-space"></view>
-  </block>
-</view>
-<view wx:if="{{config && canEdit}}" class="footer-bar">
-  <button class="btn btn-line" bindtap="onReset" disabled="{{saving}}">恢复默认</button>
-  <button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{saving || !dirty}}">保存样式</button>
-</view>
 </theme-shell>

@@ -1,9 +1,28 @@
-.segment { display: flex; padding: 6rpx; gap: 6rpx; background: var(--c-well); box-shadow: inset 0 2rpx 4rpx var(--c-hair); border-radius: var(--radius); }
-.seg { flex: 1; text-align: center; line-height: 72rpx; font-size: 28rpx; color: var(--c-ink-2); border-radius: var(--radius-sm); }
-.seg.on { background: var(--c-surface); color: var(--c-ink); font-weight: 600; box-shadow: 0 2rpx 8rpx rgba(0,0,0,.08); }
-/* 错误提示也走中性样式，不再用红色 */
-.notice.error { background: var(--c-surface-soft); color: var(--c-ink-2); }
-.device + .device { border-top: 1rpx solid var(--c-line); padding-top: 28rpx; margin-top: 8rpx; }
-.photos { display: flex; flex-wrap: wrap; gap: 16rpx; }
-.photo { display: flex; flex-direction: column; align-items: center; gap: 6rpx; }
-.photo image { width: 140rpx; height: 140rpx; border-radius: var(--radius-sm); background: var(--c-surface-soft); }
+@import "./base.wxss";
+@import "./form.wxss";
+.ln-create { padding-top: 18rpx; }
+.issue-steps { display: flex; align-items: center; justify-content: center; margin-bottom: 26rpx; }
+.issue-step { display: flex; align-items: center; gap: 12rpx; font-size: 26rpx; font-weight: 600; color: var(--c-muted); }
+.issue-step text { display: flex; justify-content: center; align-items: center; width: 44rpx; height: 44rpx; background: var(--c-well-deep); border-radius: var(--radius-pill); font-size: 23rpx; color: var(--c-ink-2); }
+.issue-step + .issue-step::before { content: ""; width: 82rpx; height: 3rpx; border-radius: var(--radius-pill); margin: 0 12rpx 0 24rpx; background: var(--c-well-deep); }
+.issue-step.reached { color: var(--c-accent); }
+.issue-step.reached text,.issue-step.reached::before { color: var(--c-action-ink); background: var(--c-action); }
+.issue-tools { position: relative; overflow: hidden; background: var(--hero-bg); color: var(--hero-ink); padding: 38rpx 28rpx 28rpx; border-radius: var(--radius-lg); margin-bottom: 20rpx; }
+.issue-art { width: 222rpx; height: 170rpx; position: absolute; top: 6rpx; right: 14rpx; }
+.issue-intro { font-size: 25rpx; margin-top: 8rpx; color: var(--hero-ink-2); }
+.issue-options { margin-top: 46rpx; }
+.issue-options view { display: flex; align-items: center; justify-content: center; flex: 1; height: 84rpx; border-radius: var(--radius); font-size: 27rpx; font-weight: 640; background: var(--hero-chip); }
+.issue-options .issue-main { flex: 1.2; background: var(--c-lime); color: var(--c-on-lime); }
+.issue-options view:only-child { max-width: 272rpx; }
+.issue-options image { width: 38rpx; height: 38rpx; margin-right: 10rpx; }
+.issue-manual .ln-text { margin: 24rpx 0 16rpx; color: var(--c-ink); }
+.issue-caption { padding: 8rpx 4rpx 18rpx; min-height: 94rpx; }
+.issue-empty { text-align: center; color: var(--c-ink-2); padding: 64rpx 38rpx; border-radius: var(--radius-lg); background: var(--c-surface); }
+.issue-empty .ln-hint { margin: 16rpx auto 0; max-width: 460rpx; }
+.issue-actions { display: flex; align-items: center; color: var(--c-accent); font-size: 26rpx; gap: 40rpx; font-weight: 620; }
+.issue-actions text { line-height: 68rpx; }
+.issue-pair { display: flex; justify-content: space-between; gap: 24rpx; margin-top: 20rpx; font-size: 27rpx; line-height: 1.6; }
+.issue-pair text:first-child { color: var(--c-muted); flex: none; }
+.issue-pair text:last-child { text-align: right; font-weight: 560; word-break: break-all; }
+.ln-purpose view { padding: 0 19rpx; }
+.ln-presets:not(.ln-purpose) view { flex: 1 0 29%; text-align: center; }

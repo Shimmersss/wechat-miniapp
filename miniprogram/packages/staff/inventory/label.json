@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "设备标签" }
+{ "navigationBarTitleText": "设备标签", "enablePullDownRefresh": true }

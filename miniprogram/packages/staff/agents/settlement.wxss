@@ -1,6 +1,35 @@
-/* 错误提示也走中性样式，不再用红色 */
-.notice.error { background: var(--c-surface-soft); color: var(--c-ink-2); }
-.check { width: 40rpx; height: 40rpx; border-radius: 50%; border: 2rpx solid var(--c-ink-4); margin-right: 16rpx; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 24rpx; color: var(--c-on-ink); }
-.check.on { background: var(--c-ink); border-color: var(--c-ink); }
-.earning.picked { box-shadow: inset 0 0 0 3rpx var(--c-ink); }
-.footer-bar button.btn { flex: 0 0 auto; padding: 0 40rpx; }
+@import "./common.wxss";
+
+.ledger { padding-top: 14rpx; }
+.receipt { margin-top: var(--gap); margin-bottom: 0; }
+.entry {
+  display: flex; gap: 18rpx; padding: 26rpx 24rpx 20rpx; margin-bottom: 16rpx;
+  border-radius: var(--radius); background: var(--c-surface); box-shadow: var(--e1);
+}
+.entry.picked { box-shadow: inset 0 0 0 3rpx var(--c-accent); }
+.mark {
+  display: flex; align-items: center; justify-content: center;
+  width: 40rpx; height: 40rpx; margin-top: 4rpx; border: 2rpx solid var(--c-ink-4); border-radius: var(--radius-pill);
+}
+.mark.marked { background: var(--c-accent-soft); border-color: var(--c-accent); }
+.mark image { width: 32rpx; height: 32rpx; }
+.amount { font-size: 33rpx; line-height: 1.35; font-weight: 750; }
+.identifier { margin-left: 6rpx; font-size: 23rpx; color: var(--c-muted); font-weight: 450; }
+.minus { color: var(--c-price); }
+.earn { color: var(--c-accent); }
+.cancelled { text-decoration: line-through; color: var(--c-muted); }
+.entry-audit { margin-top: 10rpx; padding: 12rpx 18rpx; background: var(--c-well); border-radius: var(--radius-sm); color: var(--c-ink-2); }
+.entry-desc { margin: 7rpx 0; font-size: 26rpx; color: var(--c-ink-2); }
+.entry-actions { justify-content: flex-end; gap: 34rpx; margin: 4rpx 0 -12rpx; }
+.chosen { padding-left: 14rpx; }
+.footer-bar .account-link { padding: 18rpx; }
+.review-lead { padding: 4rpx 0 24rpx; font-size: 27rpx; color: var(--c-ink-2); flex-wrap: wrap; }
+.review-lead .num { font-weight: 600; color: var(--c-ink); }
+.payee {
+  background: var(--c-well); padding: 24rpx 24rpx 8rpx; margin-bottom: 24rpx; border-radius: var(--radius);
+}
+.payee-name { overflow-wrap: anywhere; word-break: break-all; }
+.pay-split { margin: 14rpx 0 20rpx; color: var(--c-ink-2); }
+.pay-row { padding: 14rpx 0; border-top: 1rpx solid var(--c-line); }
+.payee .account-alert, .missing { margin-bottom: 18rpx; }
+.missing { color: var(--c-orange); }

@@ -1,26 +1,132 @@
-<theme-shell>
-<view class="container">
-  <view class="card filters">
-    <picker range="{{actionLabels}}" value="{{actionIndex}}" bindchange="onAction"><view class="picker">{{actionLabels[actionIndex]}}</view></picker>
-    <picker range="{{actors}}" range-key="name" value="{{actorIndex}}" bindchange="onActor"><view class="picker">{{actors[actorIndex].name}}</view></picker>
-    <view class="grid-2">
-      <picker mode="date" value="{{from}}" data-field="from" bindchange="onDate"><view class="picker">{{from || '开始日期'}}</view></picker>
-      <picker mode="date" value="{{to}}" data-field="to" bindchange="onDate"><view class="picker">{{to || '结束日期'}}</view></picker>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="journal">
+    <view class="log-head">
+      <view class="row gap-sm">
+        <view class="search-bar row-start flex-1">
+          <image class="j-icon" src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
+          <input class="flex-1" value="{{filters.keyword}}" maxlength="100" placeholder="操作、姓名或编号" placeholder-class="j-caption" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search"/>
+          <view class="clean" wx:if="{{filters.keyword}}" bindtap="onClearSearch">
+            <image class="j-icon" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/>
+          </view>
+        </view>
+        <view class="tool row-start {{tags.length?'selected':''}}" bindtap="onFilters">
+          <image class="j-icon" src="/assets/icons/ui-filter{{dark?'-light':''}}.svg"/>
+          筛选{{tags.length?' '+tags.length:''}}
+        </view>
+      </view>
+      <scroll-view scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" scroll-into-view="area-{{filters.area || 'all'}}" class="areas">
+        <view id="area-{{item.key || 'all'}}" class="group {{filters.area===item.key?'on':''}}" bindtap="onGroup" data-key="{{item.key}}" wx:for="{{groups}}" wx:key="key">{{item.label}}</view>
+      </scroll-view>
     </view>
-    <view class="row"><text class="tiny muted">共 {{total}} 条</text><text class="small muted" bindtap="onClear">清除筛选</text></view>
-  </view>
-  <view wx:if="{{error}}" class="notice">{{error}}</view>
-
-  <view wx:for="{{list}}" wx:key="id" class="card log" data-id="{{item.id}}" bindtap="onExpand">
-    <view class="row"><text class="h3 ellipsis flex-1">{{item.actionText}}</text><text class="tiny muted">{{item.timeText}}</text></view>
-    <view class="small muted mt-sm ellipsis">{{item.actorName}}{{item.actorRole ? '（' + item.actorRole + '）' : ''}} · {{item.objectId}}</view>
-    <view wx:if="{{item.reason}}" class="small mt-sm">原因：{{item.reason}}</view>
-    <view wx:if="{{expanded === item.id}}" class="detail">
-      <view wx:if="{{item.beforeText}}"><view class="tiny muted">改前</view><text class="code" user-select>{{item.beforeText}}</text></view>
-      <view wx:if="{{item.afterText}}" class="mt-sm"><view class="tiny muted">改后</view><text class="code" user-select>{{item.afterText}}</text></view>
-      <view class="tiny muted mt-sm">IP {{item.ip}} · 请求 {{item.requestId}}</view>
+    <view class="row gap-sm summary">
+      <text class="j-caption flex-1">{{total===null?'正在查找':('共 '+total+' 条')}} · 北京时间</text>
+      <text wx:if="{{tags.length || filters.area || filters.keyword}}" class="j-link" bindtap="onReset">清空筛选</text>
     </view>
+    <view class="tags" wx:if="{{tags.length}}">
+      <view class="flag" wx:for="{{tags}}" wx:key="key" data-key="{{item.key}}" bindtap="onRemove">
+        <text class="ellipsis">{{item.text}}</text>
+        <image class="j-icon" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/>
+      </view>
+    </view>
+    <block wx:for="{{rows}}" wx:key="id">
+      <view wx:if="{{item.start}}" class="day-title row-start gap-sm">
+        <text class="j-title">{{item.dayHeading}}</text>
+        <text class="j-caption" wx:if="{{item.dayHeading!==item.day}}">{{item.day}}</text>
+      </view>
+      <view class="log-cell row gap-sm {{item.start?'first':''}} {{!rows[index+1] || rows[index+1].start?'last':''}}" data-id="{{item.id}}" bindtap="onOpen">
+        <image class="log-icon" src="../dashboard/tools/{{item.icon}}.svg"/>
+        <view class="flex-1">
+          <view class="row gap-sm">
+            <text class="j-medium flex-1">{{item.title}}</text>
+            <text class="j-caption num">{{item.time}}</text>
+          </view>
+          <view class="row gap-sm operator">
+            <text class="ellipsis flex-1">{{item.actor}}</text>
+            <text wx:if="{{item.related>1}}" class="related">同次 {{item.related}} 条</text>
+            <text wx:elif="{{index && rows[index-1].time===item.time && rows[index-1].title===item.title || rows[index+1] && rows[index+1].time===item.time && rows[index+1].title===item.title}}" class="j-caption num">日志 {{item.id}}</text>
+          </view>
+          <view class="j-caption ellipsis" wx:if="{{item.subject}}">{{item.subject}}</view>
+        </view>
+      </view>
+    </block>
+    <view wx:if="{{error}}" class="j-error" bindtap="onRetry">{{error}}，点此重试</view>
+    <view class="j-foot" wx:elif="{{loading}}">正在读取日志…</view>
+    <view wx:elif="{{!rows.length}}" class="j-panel vacant">
+      <empty-state text="没有符合条件的日志"/>
+      <view wx:if="{{tags.length || filters.area || filters.keyword}}" bindtap="onReset" class="j-link">查看全部操作</view>
+    </view>
+    <view wx:else class="j-foot" bindtap="onReachBottom">{{next?'加载更多':'已显示全部记录'}}</view>
   </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无符合条件的日志" />
-</view>
+  <block wx:if="{{draft}}">
+    <view class="j-mask" bindtap="onClose" catchtouchmove="onKeep"/>
+    <view class="j-sheet">
+      <view class="row gap-sm sheet-head">
+        <text class="j-title flex-1">{{selector?choiceTitle:'筛选操作日志'}}</text>
+        <view class="clean" bindtap="onClose">
+          <image class="j-icon" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/>
+        </view>
+      </view>
+      <view wx:if="{{filterError}}" class="j-error filter-error" bindtap="loadOptions">{{filterError}}，点此重试</view>
+      <block wx:if="{{selector}}">
+        <view class="search-bar choice-bar row-start">
+          <image class="j-icon" src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
+          <input class="flex-1" value="{{term}}" maxlength="50" placeholder="{{selector==='actorId'?'姓名、岗位或工号':'查找操作名称'}}" placeholder-class="j-caption" bindinput="onTerm" confirm-type="search"/>
+        </view>
+        <scroll-view class="choice-box" scroll-y="{{true}}">
+          <view class="sheet-body">
+            <view class="j-foot" wx:if="{{!choiceList.length}}">没有符合条件的选项</view>
+            <view class="option row gap-sm {{draft[selector]===item.id?'picked':''}}" wx:for="{{choiceList}}" wx:key="id" data-id="{{item.id}}" bindtap="onSelect">
+              <view class="flex-1">
+                <view class="j-medium">{{item.label}}</view>
+                <view class="j-caption" wx:if="{{item.sub}}">{{item.sub}}</view>
+              </view>
+              <image wx:if="{{draft[selector]===item.id}}" class="j-icon" src="/assets/icons/ui-check-on{{dark?'-light':''}}.svg"/>
+            </view>
+          </view>
+        </scroll-view>
+      </block>
+      <block wx:else>
+        <scroll-view class="draft-box" scroll-y="{{true}}">
+          <view class="sheet-body">
+            <view class="row gap-sm date-title">
+              <text class="j-medium">操作日期</text><text class="j-caption">北京时间</text>
+            </view>
+            <view class="options">
+              <view class="range {{range===item.id?'picked':''}}" wx:for="{{ranges}}" wx:key="id" data-key="{{item.id}}" bindtap="onPreset">{{item.label}}</view>
+            </view>
+            <view class="date-row">
+              <picker mode="date" bindchange="onDate" data-key="from" value="{{draft.from || today}}" end="{{today}}">
+                <view class="date num">{{draft.from || '起始日'}}</view>
+              </picker>
+              <text class="j-caption">至</text>
+              <picker mode="date" bindchange="onDate" data-key="to" value="{{draft.to || today}}" end="{{today}}">
+                <view class="date num">{{draft.to || '结束日'}}</view>
+              </picker>
+            </view>
+            <view class="option row gap-sm" data-key="actorId" bindtap="onSelector">
+              <text class="j-medium">操作人</text>
+              <text class="flex-1 right">{{actorText}}</text>
+              <image class="j-icon" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+            </view>
+            <view class="option row gap-sm" data-key="action" bindtap="onSelector">
+              <text class="j-medium">操作名称</text>
+              <text class="flex-1 right">{{actionText}}</text>
+              <image class="j-icon" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+            </view>
+            <view class="option row gap-sm" wx:if="{{draft.objectId}}" data-key="objectId" bindtap="onRemoveScope">
+              <text class="j-medium">指定对象</text><text class="j-link">移除</text>
+            </view>
+            <view class="option row gap-sm" wx:if="{{draft.requestId}}" data-key="requestId" bindtap="onRemoveScope">
+              <text class="j-medium">同次操作</text><text class="j-link">移除</text>
+            </view>
+            <view wx:if="{{draftError}}" class="j-error">{{draftError}}</view>
+          </view>
+        </scroll-view>
+        <view class="row gap-sm sheet-actions">
+          <view class="clear-filter" bindtap="onClearDraft">全部重置</view>
+          <button class="btn btn-primary flex-1" bindtap="onApply">查看结果</button>
+        </view>
+      </block>
+    </view>
+  </block>
 </theme-shell>

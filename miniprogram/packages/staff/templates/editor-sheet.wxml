@@ -1,0 +1,75 @@
+<view class="shade" catchtouchmove="onBlockTouch" bindtap="onCloseEditor"></view>
+<view class="catalog-sheet modify">
+  <view class="sheet-head">
+    <view class="sheet-title">{{categoryEditor ? (categoryEditor.id ? '分类设置' : '新建分类') : (modelEditor.id ? '编辑型号' : '新建型号')}}</view>
+    <button class="catalog-link" bindtap="onCloseEditor">取消</button>
+  </view>
+  <view wx:if="{{modelEditor}}" class="edit-tabs">
+    <view class="edit-tab {{editTab === index ? 'current' : ''}}" wx:for="{{editTabs}}" wx:key="*this" data-index="{{index}}" bindtap="onEditTab" aria-role="button">{{item}}</view>
+  </view>
+  <scroll-view scroll-y="{{true}}" class="edit-body" scroll-top="{{0}}">
+    <view wx:if="{{categoryEditor}}" class="edit-group">
+      <view class="edit-label">分类名称</view>
+      <input class="sheet-input" value="{{categoryEditor.label}}" maxlength="50" bindinput="onCategoryInput" placeholder="填写分类名称" disabled="{{saving}}"/>
+      <block wx:if="{{!categoryEditor.id}}">
+        <view class="edit-label">复制已有模板</view>
+        <picker range="{{baseTemplates}}" range-key="name" value="{{categoryEditor.baseIndex}}" bindchange="onBasePick" disabled="{{saving}}">
+          <view class="sheet-input picked">{{baseTemplates[categoryEditor.baseIndex].name}}<image class="angle" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg"/></view>
+        </picker>
+        <view class="footnote">复制字段和快捷描述，后续两份模板各自独立。</view>
+      </block>
+      <view class="edit-label">串码方式</view>
+      <view class="footnote" wx:if="{{categoryEditor.locked}}">分类下已有设备，串码方式已锁定。</view>
+      <view class="modes">
+        <view wx:for="{{identifierModes}}" wx:key="value" class="row-choice {{categoryEditor.modeIndex === index ? 'picked-value' : ''}}" data-index="{{index}}" bindtap="onModePick" aria-role="radio" aria-checked="{{categoryEditor.modeIndex === index}}" aria-disabled="{{categoryEditor.locked}}">
+          <text>{{item.label}}</text>
+          <image wx:if="{{categoryEditor.modeIndex === index}}" class="glyph" src="/assets/icons/ui-check-on{{dark ? '-light' : ''}}.svg"/>
+        </view>
+      </view>
+    </view>
+    <view wx:elif="{{editTab === 0}}" class="edit-group">
+      <view class="edit-label">型号名称 <button wx:if="{{modelEditor.id}}" class="catalog-link" bindtap="onDuplicate">复制为新型号</button></view>
+      <input class="sheet-input" placeholder="填写完整型号" value="{{modelEditor.name}}" data-field="name" maxlength="100" bindinput="onModelInput" disabled="{{saving}}" />
+      <view class="edit-label">所属分类</view>
+      <picker range="{{filters}}" range-key="label" value="{{categoryIndex}}" disabled="{{modelEditor.linked || saving || optionsLoading}}" bindchange="onCategoryPick">
+        <view class="sheet-input picked">{{filters[categoryIndex].label}}<image class="angle" src="/assets/icons/ui-{{modelEditor.linked ? 'lock' : 'chevron'}}{{dark ? '-light' : ''}}.svg"/></view>
+      </picker>
+      <view class="footnote" wx:if="{{modelEditor.linked}}">已关联业务记录，不能换分类或删除。</view>
+      <view class="edit-label">品牌</view>
+      <picker range="{{brandOptions}}" range-key="brandLabel" value="{{modelEditor.brandIndex}}" disabled="{{saving || optionsLoading}}" bindchange="onBrandPick">
+        <view class="sheet-input picked">{{brandOptions[modelEditor.brandIndex].brandLabel}}<image class="angle" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg"/></view>
+      </picker>
+      <input wx:if="{{!modelEditor.brandId}}" class="sheet-input extra-field" placeholder="输入品牌名称" value="{{modelEditor.brandLabel}}" data-field="brandLabel" maxlength="50" bindinput="onModelInput" disabled="{{optionsLoading || saving}}"/>
+      <view class="edit-label">系列</view>
+      <picker wx:if="{{modelSeries.length > 1}}" range="{{modelSeries}}" value="{{modelEditor.seriesIndex}}" disabled="{{saving || optionsLoading}}" bindchange="onSeriesPick">
+        <view class="sheet-input picked">{{modelSeries[modelEditor.seriesIndex]}}<image class="angle" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg"/></view>
+      </picker>
+      <input wx:if="{{modelEditor.seriesIndex === 0}}" class="sheet-input {{modelSeries.length > 1 ? 'extra-field' : ''}}" placeholder="填写系列名称" value="{{modelEditor.series}}" maxlength="50" data-field="series" bindinput="onModelInput" disabled="{{optionsLoading || saving}}" />
+      <button wx:if="{{modelEditor.id && !modelEditor.linked}}" class="catalog-link remove-model" bindtap="onDeleteModel" disabled="{{saving}}">删除未使用的型号</button>
+    </view>
+    <view wx:elif="{{editTab === 1}}" class="edit-group">
+      <view class="footnote">点选常用规格，也可每行填写一项。留空使用分类模板的默认选项。</view>
+      <block wx:for="{{['storage','ram','color']}}" wx:for-item="spec" wx:key="*this">
+        <block wx:if="{{spec !== 'ram' || modelEditor.ramSupported}}">
+          <view class="edit-label">{{spec === 'storage' ? '存储容量' : spec === 'ram' ? '运行内存' : '机身颜色'}}</view>
+          <view class="spec-chips">
+            <view wx:for="{{spec === 'storage' ? storageOptions : spec === 'ram' ? ramOptions : colorOptions}}" wx:key="*this"
+              class="spec-chip {{selectedSpecs[spec][item] ? 'picked-value' : ''}}" data-key="{{spec}}" data-label="{{item}}" bindtap="onSpec" aria-role="checkbox" aria-checked="{{selectedSpecs[spec][item]}}">{{item}}</view>
+          </view>
+          <textarea class="sheet-input multi-entry" value="{{modelEditor[spec + 'Text']}}" data-field="{{spec + 'Text'}}" maxlength="1200" bindinput="onModelInput" placeholder="每行一项" cursor-spacing="100" disabled="{{saving}}" />
+        </block>
+      </block>
+    </view>
+    <view wx:else class="edit-group">
+      <view class="footnote">仅登记人工核验过的 TAC。入库扫码时会用 IMEI 前 8 位匹配型号，填错会阻止其他型号入库。</view>
+      <view class="edit-label">TAC 识别码</view>
+      <textarea class="sheet-input tac-entry" maxlength="1000" value="{{modelEditor.tacsText}}" data-field="tacsText" bindinput="onModelInput" disabled="{{saving}}" placeholder="每行 8 位数字，最多 100 行" cursor-spacing="100"/>
+      <view class="edit-label">核验来源</view>
+      <input class="sheet-input" maxlength="200" value="{{modelEditor.tacSource}}" data-field="tacSource" bindinput="onModelInput" disabled="{{saving}}" placeholder="填写依据，不要录入完整 IMEI" />
+    </view>
+  </scroll-view>
+  <view wx:if="{{optionsError}}" class="edit-error" bindtap="onReloadOptions">{{optionsError}} · 点此重试</view>
+  <view wx:if="{{editError}}" class="edit-error">{{editError}}</view>
+  <button wx:if="{{modelEditor}}" class="btn btn-block btn-primary" bindtap="onSaveModel" disabled="{{optionsLoading || !!optionsError || saving}}" loading="{{saving}}">{{optionsLoading ? '读取选项' : '保存型号'}}</button>
+  <button wx:else class="btn btn-block btn-primary" bindtap="onSaveCategory" disabled="{{saving}}" loading="{{saving}}">保存分类</button>
+</view>

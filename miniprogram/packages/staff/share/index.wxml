@@ -1,14 +1,105 @@
-<wxs src="../../../utils/filters.wxs" module="f" />
-<theme-shell>
-<view class="container">
- <view class="segmented mb"><view wx:for="{{audiences}}" wx:key="value" class="seg {{active === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onAudienceTap">{{item.label}}</view></view>
- <view class="card"><view class="h3">选择现货 · 最多50台</view><input class="input mt" placeholder="型号 / 完整IMEI / 设备编号" value="{{keyword}}" bindinput="onKeyword" bindconfirm="search" /><view class="row gap-sm mt"><button class="btn btn-line" bindtap="onScan">扫码查找</button><button class="btn btn-primary" loading="{{searching}}" bindtap="search">查找现货</button></view><view wx:for="{{results}}" wx:key="id" class="list-item"><view><view>{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></view><view class="tiny muted">{{item.color}} · {{f.code(item)}}</view></view><button class="btn btn-line btn-sm" data-id="{{item.id}}" bindtap="onAdd">加入</button></view></view>
- <section-card title="已选 {{selected.length}} 台"><view wx:if="{{!selected.length}}" class="muted">从上方查找并加入设备</view><view wx:for="{{selected}}" wx:key="id" class="list-item"><view>{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text><view class="tiny muted">{{f.code(item)}}</view></view><text class="gold" data-id="{{item.id}}" bindtap="onRemove">移除</text></view></section-card>
- <view wx:if="{{active === 'agent'}}" class="notice">代理分享由代理本人在“代理中心”生成并自行加价；门店只需在库存页开启“允许代理转发”。</view>
- <view wx:if="{{error}}" class="notice">{{error}}</view>
- <button class="btn btn-primary mb" loading="{{loading}}" disabled="{{!selected.length || loading}}" bindtap="createLink">生成{{selected.length > 1 ? '合集' : '单机'}}分享</button>
- <view wx:if="{{share}}" class="card"><view class="h3">{{share.title}}</view><view class="tiny muted mt-sm">{{share.channel === 'peer' ? '同行授权可见' : '顾客零售价'}} · {{share.units.length}}台</view><view wx:for="{{share.units}}" wx:key="id" class="list-item"><view><view>{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text> {{item.color}}</view><view class="small muted">{{item.desc || '未填写对外机况'}}</view></view><price-tag value="{{item.price}}" /></view><view class="row mt gap-sm"><button class="btn btn-line" bindtap="onPreview">预览</button><button class="btn btn-line" bindtap="onRevoke">撤销本链接</button></view></view>
- <view class="notice">分享价格由服务端决定。撤销、到期、改价或下架后，原链接失效。</view>
- <view class="footer-space"></view><view class="footer-bar"><button class="btn btn-line" disabled="{{!share}}" bindtap="onCopy">复制文案</button><button class="btn btn-line" disabled="{{!share}}" bindtap="onPoster">分享海报</button><button class="btn btn-primary" disabled="{{!share}}" open-type="share">转发</button></view>
+<wxs module="f" src="../../../utils/filters.wxs" />
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+<view class="container composer">
+  <view class="title-row row">
+    <view class="section-title">{{review ? '核对分享内容' : '发给谁'}}</view>
+    <view wx:if="{{!review}}" class="mask-toggle" bindtap="togglePrivacy" aria-role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}"><image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}{{dark ? '-light' : ''}}.svg" /></view>
+    <view aria-role="button" class="action" bindtap="onHistory">我的分享<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+  </view>
+  <view class="audiences {{canPeer ? 'two' : ''}}">
+    <view aria-role="button" class="audience {{channel === 'customer' ? 'active' : ''}}" bindtap="onChannel" data-channel="customer">
+      <image wx:if="{{channel === 'customer'}}" class="wave" src="/assets/account/wave.svg" />
+      <view class="role">顾客零售</view><view class="note">凭链接查看零售价</view>
+      <view class="radio"><image wx:if="{{channel === 'customer'}}" src="/assets/icons/ui-check.svg" /></view>
+    </view>
+    <view wx:if="{{canPeer}}" aria-role="button" class="audience {{channel === 'peer' ? 'active' : ''}}" bindtap="onChannel" data-channel="peer">
+      <image wx:if="{{channel === 'peer'}}" class="wave" src="/assets/account/wave.svg" />
+      <view class="role">同行批发</view><view class="note">仅授权同行可见</view>
+      <view class="radio"><image wx:if="{{channel === 'peer'}}" src="/assets/icons/ui-check.svg" /></view>
+    </view>
+  </view>
+
+  <block wx:if="{{!review}}">
+    <view class="sticky">
+      <view class="lookup">
+        <image class="magnifier" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+        <input class="flex-1" placeholder="{{canScan ? '搜型号、规格或完整串码' : '搜型号、容量或颜色'}}" value="{{keyword}}" placeholder-class="placeholder" maxlength="100" confirm-type="search" bindinput="onKeyword" bindconfirm="onSearch" />
+        <view wx:if="{{keyword}}" class="clear" bindtap="onClear" aria-label="清空搜索" aria-role="button"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+        <view wx:if="{{canScan}}" class="scan" bindtap="onScan" aria-label="扫码查找设备" aria-role="button"><image src="/assets/icons/ui-scan{{dark ? '-light' : ''}}.svg" /></view>
+        <view wx:else class="action" bindtap="onSearch" aria-role="button">搜索</view>
+      </view>
+    </view>
+    <view class="range row">
+      <text>{{total !== null ? '可分享现货 ' + total + ' 台' : loading ? '正在查找设备…' : '现货读取失败'}}</text>
+      <view wx:if="{{available && list.length}}" bindtap="onAddVisible" aria-role="button" class="action">{{chosen.length ? '再选 ' : '选入 '}}{{available}} 台</view>
+      <view wx:elif="{{chosen.length}}" class="action" bindtap="onReview" aria-role="button">查看已选</view>
+    </view>
+    <view wx:for="{{list}}" wx:key="id" class="item {{order[item.id] ? 'picked' : ''}}" bindtap="onToggle" data-index="{{index}}" aria-role="button" aria-label="{{order[item.id] ? '取消选择' : '选择'}}{{item.name}}">
+      <view class="unit">
+        <image class="cover" src="{{item.cover || '/assets/images/device-placeholder.png'}}" mode="{{item.cover ? 'aspectFill' : 'aspectFit'}}" lazy-load="{{true}}" />
+        <view class="info flex-1">
+          <view class="name ellipsis">{{item.name}}</view>
+          <view class="note ellipsis">{{item.specs}}</view>
+          <view class="row code"><text class="price num">¥{{f.maskMoney(item.price, privacy)}}</text><text class="ellipsis num">{{f.code(item)}}</text></view>
+        </view>
+        <view class="number {{order[item.id] ? 'on' : ''}}">{{order[item.id] || ''}}</view>
+      </view>
+    </view>
+    <view wx:if="{{error}}" class="failure row"><text class="flex-1">{{error}}</text><view class="action" bindtap="onRetry">重试</view></view>
+    <view wx:elif="{{loading}}" class="hint end">正在读取{{channel === 'peer' ? '同行' : '顾客'}}现货…</view>
+    <empty-state wx:elif="{{!list.length}}" text="{{keyword ? '没有匹配的可分享设备' : channel === 'peer' ? '暂无开启同行分享的现货' : '暂无展示在店铺的现货'}}" action-text="{{keyword ? '清空搜索' : ''}}" bind:action="onClear"/>
+    <view wx:elif="{{!hasMore}}" class="hint end">已显示全部可分享现货</view>
+  </block>
+  <block wx:else>
+    <view class="range row">
+      <text>已选 {{chosen.length}} 台 · {{channel === 'peer' ? '同行价' : '零售价'}}</text>
+      <view class="action" bindtap="togglePrivacy" aria-role="button">{{privacy ? '显示金额' : '隐藏金额'}}</view>
+    </view>
+    <view wx:if="{{checking}}" class="hint end">正在核对设备状态与价格…</view>
+    <view wx:elif="{{issue}}" class="failure row"><text class="flex-1">{{issue}}</text><view class="action" bindtap="verify">重新核对</view></view>
+    <block wx:else>
+      <view wx:if="{{unavailable}}" class="failure row"><text class="flex-1">{{unavailable}} 台无法按此渠道分享</text><text class="action" bindtap="onRemoveUnavailable">全部移除</text></view>
+      <view wx:for="{{chosen}}" wx:key="id" class="item">
+        <view class="unit">
+          <view class="picture">
+            <image class="cover" src="{{item.cover || '/assets/images/device-placeholder.png'}}" mode="{{item.cover ? 'aspectFill' : 'aspectFit'}}" lazy-load="{{true}}" />
+            <text wx:if="{{!index && !item.unavailable && chosen.length > 1}}" class="first">首台</text>
+          </view>
+          <view class="info flex-1">
+            <view class="name">{{item.name}}</view>
+            <view wx:if="{{item.unavailable}}" class="bad">当前渠道不可分享</view>
+            <block wx:else>
+              <view class="note">{{item.specs}}</view>
+              <view class="row code"><text class="price num">¥{{f.maskMoney(item.price, privacy)}}</text><text class="ellipsis num">{{f.code(item)}}</text></view>
+            </block>
+          </view>
+        </view>
+        <view wx:if="{{item.changed}}" class="changed">{{item.oldPrice === item.price ? '价格版本已更新' : '价格已更新，原价 ¥' + f.maskMoney(item.oldPrice, privacy)}}</view>
+        <view wx:if="{{!item.unavailable && item.desc}}" class="desc">{{item.desc}}</view>
+        <view class="row foot">
+          <view class="hint">第 {{index+1}} 台</view>
+          <view wx:if="{{index && !item.unavailable}}" class="action" data-id="{{item.id}}" bindtap="onFirst" aria-role="button">移到首位</view>
+          <view class="remove" data-id="{{item.id}}" bindtap="onRemove" aria-role="button">移除</view>
+        </view>
+      </view>
+      <view class="hint">改价、下架或售出会影响{{chosen.length > 1 ? '整个合集' : '这条分享'}}。{{channel === 'peer' ? '转发卡片不显示同行价，复制文案和保存海报会带上价格。' : '生成后可预览、复制文案或发给好友。'}}</view>
+    </block>
+  </block>
+  <view class="footer-space"/>
+</view>
+<view class="footer-bar create">
+  <block wx:if="{{!review}}">
+    <view class="picked-count" bindtap="onReview" aria-role="button">
+      <view>已选 <text class="num">{{chosen.length}}</text> / {{limit}}</view>
+      <view class="hint">{{chosen.length ? '按选中顺序排列' : '支持跨页多选'}}</view>
+    </view>
+    <button class="btn btn-primary" bindtap="onReview" disabled="{{!chosen.length}}">核对分享内容</button>
+  </block>
+  <block wx:else>
+    <button class="btn btn-soft" bindtap="onBackToPick" disabled="{{saving}}">继续选机</button>
+    <button class="btn btn-primary submit" loading="{{saving}}" disabled="{{checking || saving || needsCheck || unavailable || !chosen.length}}" bindtap="onCreate">
+      {{savedId ? '查看已生成分享' : chosen.length > 1 ? '生成合集分享' : '生成单机分享'}}
+    </button>
+  </block>
 </view>
 </theme-shell>

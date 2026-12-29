@@ -1,5 +1,5 @@
 const { SENSITIVE_FIELDS } = require("./roles");
-// 公开参数里永远不展示的字段（与 share-service.js publicView 一致）
+// 列表、详情、分享、收藏与对比共用同一份公开字段裁剪。
 const FORBIDDEN = new Set([
   ...Object.keys(SENSITIVE_FIELDS),
   "imei1",
@@ -21,7 +21,7 @@ function publicView(u, channel) {
   const a = u.attributes || {},
     fields = u.template_snapshot?.fields || [];
   const open = (f) =>
-    f.visibility.includes(audience) && !f.visibility.includes("internal");
+    Array.isArray(f.visibility) && f.visibility.includes(audience) && !f.visibility.includes("internal");
   const value = (key) =>
     fields.some((f) => f.key === key && open(f)) ? a[key] : undefined;
   const warranty = value("shopWarranty");
@@ -48,6 +48,7 @@ function publicView(u, channel) {
         (f) => f.field_key === "publicImages" && f.mime.startsWith("video/"),
       )
       .map((f) => f.resolved_url).filter(Boolean),
+    mediaKind: mediaKind(u),
     thumbUrl: u.thumb_url,
     posterUrl: u.poster_url || (u.attached || []).find(f => f.field_key === "publicImages" && f.poster_url)?.poster_url,
     cover:
@@ -64,6 +65,8 @@ function publicView(u, channel) {
           ? "wholesale"
           : "retail",
     imeiMasked: u.imei_masked,
+    serialMasked: u.serial_masked || null,
+    lotCount: u.lot_count ? Number(u.lot_count) : null,
     // 未填写时属性可能是 null，不能转成 0 天
     warrantyDays:
       warranty === undefined || warranty === null || String(warranty).trim() === "" ||
@@ -87,4 +90,28 @@ function publicView(u, channel) {
   };
 }
 
-module.exports = { publicView };
+function mediaKind(row) {
+  const files = (row.attached || []).filter(f => f.field_key === "publicImages" && f.scope === "public");
+  if (files.some(f => f.mime.startsWith("image/"))) return "photo";
+  if (files.some(f => f.mime.startsWith("video/"))) return "video";
+  return "";
+}
+
+// 列表只需一个缩略图地址。公开详情的检测资料、描述和串码留到点开单机时再取。
+function shopCard(unit) {
+  const { id, name, condition, color, grade, storage, ram, battery, price, priceType, lotCount, cover, mediaKind } = unit;
+  return { id, name, condition, color, grade, storage, ram, battery, price, priceType, lotCount, cover, mediaKind };
+}
+
+// 只在单机详情附带缩略图，列表、分享封面和海报不会预签整册图片。
+function album(unit) {
+  const { thumbnailUrl } = require("./pg-storage");
+  const fields = unit.publicFields.map(field => {
+    if (field.type !== "image" || field.key === "publicImages" || !Array.isArray(field.value)) return field;
+    return { ...field, value: field.value.map(file => file.url ? { ...file, preview: thumbnailUrl(file.url) } : file) };
+  });
+  return { ...unit, publicFields: fields,
+    ...(unit.images.length > 1 ? { imagePreviews: unit.images.map(thumbnailUrl) } : {}) };
+}
+
+module.exports = { publicView, shopCard, mediaKind, album };

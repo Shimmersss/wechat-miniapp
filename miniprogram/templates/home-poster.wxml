@@ -1,0 +1,45 @@
+<template name="home-poster-slide">
+  <view wx:if="{{item.type==='text'}}" class="h-banner h-copy {{item.tone}}" data-id="{{item.id}}" bindtap="onBannerRead" role="button" aria-label="{{item.title || item.body}}">
+    <image class="h-art" src="/assets/home/{{item.tone}}.svg" mode="aspectFit" aria-hidden="true"/>
+    <view class="h-words">
+      <view class="h-head {{item.longTitle?'compact':''}}" wx:if="{{item.title}}">{{item.title}}</view>
+      <view class="h-body {{item.title?'':'lead'}}">{{item.body}}</view>
+      <view class="h-actions" wx:if="{{item.keyword || item.extended}}">
+        <view class="h-link" wx:if="{{item.keyword}}" data-id="{{item.id}}" catchtap="onBannerSearch" role="button">
+          看相关现货<image src="/assets/icons/ui-arrow-{{item.tone==='plain'?'white':'ink'}}.svg" class="h-arrow"/>
+        </view>
+        <text wx:if="{{item.extended}}" class="h-more">展开全文</text>
+      </view>
+    </view>
+  </view>
+  <view wx:else class="h-banner h-image">
+    <image wx:if="{{item.imageUrl}}" class="h-img" src="{{item.imageUrl}}" mode="{{item.fit==='cover'?'aspectFill':'aspectFit'}}"
+      data-id="{{item.id}}" data-url="{{item.imageUrl}}" bindtap="onBlockImage" binderror="onBannerError" aria-label="{{item.caption || '查看海报'}}"/>
+    <view class="h-media-row" wx:if="{{item.caption || item.keyword}}">
+      <text class="h-caption" data-id="{{item.id}}" bindtap="onBlockImage">{{item.caption}}</text>
+      <view class="h-link" wx:if="{{item.keyword}}" data-id="{{item.id}}" catchtap="onBannerSearch" role="button">
+        看相关现货<image src="/assets/icons/ui-arrow-white.svg" class="h-arrow"/>
+      </view>
+    </view>
+  </view>
+</template>
+
+<template name="home-poster-letter">
+  <block wx:if="{{readingBanner}}">
+    <view class="h-veil" bindtap="onCloseBanner" catchtouchmove="onBannerHold"/>
+    <view class="h-letter">
+      <view class="h-letter-title">
+        <text>{{readingBanner.title || '门店消息'}}</text>
+        <view class="h-x" role="button" aria-label="关闭" bindtap="onCloseBanner">
+          <image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/>
+        </view>
+      </view>
+      <scroll-view class="h-paper" scroll-y="{{true}}">
+        <text class="h-prose" user-select="{{true}}">{{readingBanner.body}}</text>
+      </scroll-view>
+      <view wx:if="{{readingBanner.keyword}}" class="h-letter-go" bindtap="onBannerSearch" data-id="{{readingBanner.id}}" role="button">
+        查看“{{readingBanner.keyword}}”相关现货
+      </view>
+    </view>
+  </block>
+</template>

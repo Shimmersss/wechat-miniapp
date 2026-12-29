@@ -1,0 +1,23 @@
+<view class="ct-shade" bindtap="onClosePanel" catchtouchmove="onHold"></view>
+<view class="ct-sheet ct-info">
+  <view class="ct-sheet-head row"><text class="ct-h">盘点详情</text>
+    <view class="ct-touch" bindtap="onClosePanel" aria-role="button" aria-label="关闭"><image class="ct-ico" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+  </view>
+  <scroll-view class="ct-scroll" scroll-y="{{true}}">
+    <view class="ct-inside">
+      <view class="ct-spec">{{summary.title}} · 单号 {{summary.suffix}}</view>
+      <view class="ct-caption">{{summary.states || '按原清单'}}</view>
+      <view class="ct-sub" wx:if="{{summary.note}}">{{summary.note}}</view>
+      <view class="ct-meta row gap-sm"><text class="ct-caption">开盘</text><text>{{summary.operator}} · {{summary.started || '未记录时间'}}</text></view>
+      <view class="ct-meta row gap-sm" wx:if="{{summary.closedAt}}"><text class="ct-caption">{{summary.status==='closed'?'结盘':'作废'}}</text><text>{{summary.closer}} · {{summary.stamp}}</text></view>
+      <view class="ct-caption" wx:if="{{summary.cancelReason}}">作废说明 · {{summary.cancelReason}}</view>
+      <view class="ct-meta row"><text>编号与金额遮挡</text><view class="ct-link" bindtap="togglePrivacy">{{privacy?'已开启 · 关闭':'已关闭 · 开启'}}</view></view>
+      <view class="ct-label mt" wx:if="{{summary.contributors.length}}">已盘设备分工</view>
+      <view class="row ct-assigned" wx:for="{{summary.contributors}}" wx:key="index"><text>{{item.name}}</text><text>{{item.count}} 台</text></view>
+    </view>
+  </scroll-view>
+  <view class="ct-sheet-end">
+    <view wx:if="{{open}}" class="ct-link ct-danger" data-value="cancel" bindtap="onCancelSession">作废盘点单</view>
+    <button class="btn btn-soft" disabled="{{saving}}" bindtap="onClosePanel">返回清单</button>
+  </view>
+</view>

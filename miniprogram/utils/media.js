@@ -11,7 +11,7 @@ const PROFILES = {
 };
 
 function purposeProfile(purpose) {
-  if (purpose === 'unit' || purpose === 'unit_poster') return PROFILES.unit;
+  if (purpose === 'unit' || purpose === 'unit_poster' || purpose === 'shop_home') return PROFILES.unit;
   if (purpose === 'repair_appearance' || purpose.startsWith('loan')) return PROFILES.appearance;
   return PROFILES.receipt;
 }
@@ -53,7 +53,7 @@ async function jpegFromPng(src, width, height, quality) {
 function discard(file) {
   if (file?.managed) wx.getFileSystemManager().unlink({
     filePath: file.filePath,
-    fail: error => console.warn('[media] failed to remove temporary JPEG', error.errMsg),
+    fail: () => console.warn('[media] failed to remove temporary JPEG'),
   });
 }
 
@@ -86,7 +86,7 @@ async function compressImage(original, purpose) {
     }
   } catch (error) {
     discard(candidate);
-    console.warn('[media] image compression unavailable', error.errMsg || error.message);
+    console.warn('[media] image compression unavailable');
   }
   return best;
 }
@@ -106,7 +106,7 @@ async function compressVideo(original) {
     const outputMp4 = isMp4(extension(tempFilePath));
     if (size && outputMp4 && (!best || size < best.size)) best = { ...original, filePath: tempFilePath, size };
   } catch (error) {
-    console.warn('[media] video compression unavailable', error.errMsg || error.message);
+    console.warn('[media] video compression unavailable');
   }
   if (!best) throw new Error('该视频无法转为 MP4，请直接拍摄或换一段视频');
   if (best.size > 20 * MB) throw new Error(VIDEO_TOO_LARGE);
@@ -132,7 +132,7 @@ async function prepareFile(item, mediaType, purpose) {
         'unit_poster'
       );
     } catch (error) {
-      console.warn('[media] video poster unavailable', error.errMsg || error.message);
+      console.warn('[media] video poster unavailable');
     }
   }
   return file;
@@ -312,6 +312,8 @@ async function processAndUpload(
   return results.filter(Boolean);
 }
 
+const leave = require('./leave-guard');
+
 // 所有业务入口共享一个前台队列，避免多个页面同时把大量媒体读入内存。
 let active = false;
 async function pickAndUpload({ purpose, count, allowVideo = false, scope = 'internal' }) {
@@ -321,8 +323,9 @@ async function pickAndUpload({ purpose, count, allowVideo = false, scope = 'inte
     title: total > 1 ? '上传中 ' + done + '/' + total : '上传中',
     mask: true,
   });
+  let finish;
   try {
-    wx.enableAlertBeforeUnload?.({ message: '还有文件未上传完成，确定离开？' });
+    finish = leave.uploading();
     const { tempFiles, type } = await invoke(wx.chooseMedia, {
       count,
       mediaType: allowVideo ? ['image', 'video'] : ['image'],
@@ -354,7 +357,7 @@ async function pickAndUpload({ purpose, count, allowVideo = false, scope = 'inte
     });
   } finally {
     wx.hideLoading();
-    wx.disableAlertBeforeUnload?.();
+    finish?.();
     active = false;
   }
 }

@@ -1,46 +1,105 @@
-<theme-shell>
-<view class="container">
-  <view wx:if="{{selecting}}" class="notice mb">选择标准型号，使用所属分类的入库模板和该型号的规格选项。</view>
-  <view wx:else class="row gap-sm mb"><button class="btn btn-soft btn-sm add-category" bindtap="onAddCategory">新增分类</button><button class="btn btn-line btn-sm" bindtap="onRenameCategory">修改分类名</button><button class="btn btn-primary btn-sm add-model" bindtap="onAddModel" disabled="{{loading}}">新增型号</button></view>
-  <scroll-view scroll-x class="mb"><view class="chips nowrap"><view wx:for="{{filters}}" wx:key="value" class="chip {{activeFilter === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onFilterTap">{{item.label}}</view></view></scroll-view>
-  <view class="search-bar model-search"><image lazy-load="{{true}}" class="search-icon" src="/assets/icons/search-gray.svg" /><input class="flex-1" value="{{keyword}}" placeholder="搜索型号或系列，如 Mate 60" confirm-type="search" bindinput="onKeywordInput" /><text wx:if="{{keyword}}" class="small muted" bindtap="onClearKeyword">清除</text></view>
-  <scroll-view wx:if="{{brands.length && !keyword}}" scroll-x class="mb"><view class="chips nowrap"><view wx:for="{{brands}}" wx:key="brand" class="chip {{activeBrand === item.brand ? 'active' : ''}}" data-brand="{{item.brand}}" bindtap="onBrandTap">{{item.brandLabel}} {{item.count}}</view></view></scroll-view>
-  <text wx:if="{{searching}}" class="tiny muted">正在加载型号…</text>
-  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm" bindtap="onRetry">重试</button></view><text wx:if="{{loading}}" class="muted">加载中…</text>
-  <view wx:if="{{!selecting && categoryTemplate}}" class="card template-card" bindtap="onTemplateTap"><view class="row"><text class="h3 flex-1">{{categoryTemplate.name}}</text><text class="small">v{{categoryTemplate.version}} · 配置字段 ›</text></view><view class="tiny muted mt-sm">本分类所有型号共用这套入库模板，共 {{categoryTemplate.fields.length}} 个字段。发布新版本后对之后入库生效，已入库设备保留入库时的快照。容量和颜色在各型号里单独配置。</view></view>
-  <section-card wx:for="{{tree}}" wx:key="id" title="{{item.name}}"><view wx:for="{{item.series}}" wx:for-item="series" wx:key="name"><view class="small muted mt">{{series.name}}</view><view wx:for="{{series.models}}" wx:for-item="model" wx:key="id" class="list-item" data-id="{{model.id}}" bindtap="onSelectModel"><view class="flex-1"><view>{{model.name}}</view><view wx:if="{{model.specText}}" class="tiny muted">{{model.specText}}</view></view><text class="gold">{{selecting ? '选择' : '编辑型号'}} ›</text></view></view></section-card>
-  <empty-state wx:if="{{!loading && !searching && !error && !tree.length}}" title="{{keyword ? '没有找到匹配的型号' : '该分类暂无型号'}}" text="{{keyword ? '换个关键词试试，或由管理员新增型号' : '管理员可新增型号，并配置该型号的规格选项'}}" />
-  <view wx:if="{{categoryEditor || modelEditor}}" class="catalog-mask"><scroll-view scroll-y class="catalog-panel">
-    <block wx:if="{{categoryEditor}}"><view class="h2 mb">{{categoryEditor.id ? '修改分类' : '新增分类'}}</view><input class="input category-name" placeholder="如 游戏掌机、数码配件" value="{{categoryEditor.label}}" bindinput="onCategoryInput" maxlength="50" disabled="{{saving}}" /><view wx:if="{{!categoryEditor.id}}" class="field mt"><view class="field-label required">复制哪套模板作为起点</view><picker range="{{baseTemplates}}" range-key="name" value="{{categoryEditor.baseIndex}}" bindchange="onBasePick" disabled="{{saving}}"><view class="input">{{baseTemplates[categoryEditor.baseIndex].name}} ▾</view></picker><view class="tiny muted mt-sm">新分类会得到一份独立的分类模板，之后可以在模板里增删字段，不影响原分类。</view></view><view class="field mt"><view class="field-label required">入库串码方式</view><picker range="{{identifierModes}}" range-key="label" value="{{categoryEditor.modeIndex}}" bindchange="onModePick" disabled="{{saving || categoryEditor.locked}}"><view class="input">{{identifierModes[categoryEditor.modeIndex].label}} ▾</view></picker><view class="tiny muted mt-sm">{{categoryEditor.locked ? '该分类下已有设备，不能修改串码方式。' : '手机按 IMEI 入库；其他设备推荐填序列号，没有时说明原因。'}}</view></view><view class="row gap-sm mt"><button class="btn btn-line" bindtap="onCloseEditor" disabled="{{saving}}">取消</button><button class="btn btn-primary save-category" bindtap="onSaveCategory" loading="{{saving}}" disabled="{{saving}}">保存分类</button></view></block>
-    <block wx:if="{{modelEditor}}"><view class="h2 mb">{{modelEditor.id ? '编辑型号' : '新增型号'}}</view>
-      <view class="field"><view class="field-label required">分类</view><picker range="{{filters}}" range-key="label" value="{{categoryIndex}}" bindchange="onCategoryPick" disabled="{{saving || modelOptionsLoading}}"><view class="input">{{filters[categoryIndex].label}} ▾</view></picker></view>
-      <view class="field">
-        <view class="field-label required">品牌</view>
-        <picker range="{{brandOptions}}" range-key="brandLabel" value="{{modelEditor.brandIndex}}" bindchange="onModelBrandPick" disabled="{{saving || modelOptionsLoading}}">
-          <view class="input">{{brandOptions[modelEditor.brandIndex].brandLabel}} ▾</view>
-        </picker>
-        <input wx:if="{{!modelEditor.brandId}}" class="input mt-sm" value="{{modelEditor.brandLabel}}" data-field="brandLabel" bindinput="onModelInput" placeholder="输入新品牌名称" maxlength="50" disabled="{{saving || modelOptionsLoading}}" />
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="container catalog">
+    <view class="catalog-top">
+      <view class="query">
+        <image class="glyph" src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg"/>
+        <input class="query-input" value="{{keyword}}" maxlength="80" placeholder="搜索品牌、型号或容量" confirm-type="search" bindinput="onKeywordInput" bindconfirm="onSearch"/>
+        <view class="clear" wx:if="{{keyword}}" aria-label="清空搜索" aria-role="button" bindtap="onClearKeyword"><image class="glyph" src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg"/></view>
       </view>
-      <view class="field">
-        <view class="field-label required">系列</view>
-        <picker wx:if="{{modelEditor.brandId && seriesOptions.length > 1}}" range="{{seriesOptions}}" value="{{modelEditor.seriesIndex}}" bindchange="onModelSeriesPick" disabled="{{saving || modelOptionsLoading}}">
-          <view class="input">{{seriesOptions[modelEditor.seriesIndex]}} ▾</view>
-        </picker>
-        <input wx:if="{{!modelEditor.seriesIndex}}" class="input {{seriesOptions.length > 1 ? 'mt-sm' : ''}}" value="{{modelEditor.series}}" data-field="series" bindinput="onModelInput" placeholder="{{modelOptionsLoading ? '正在加载系列…' : '输入新系列名称'}}" maxlength="50" disabled="{{saving || modelOptionsLoading}}" />
+      <scroll-view class="category-list" scroll-x="{{true}}" scroll-into-view="tab-{{category || 'all'}}">
+        <view class="h-scroll">
+          <view wx:for="{{categories}}" wx:key="value" id="tab-{{item.value || 'all'}}" class="category-tab {{item.value === category ? 'selected' : ''}}" data-value="{{item.value}}" bindtap="onCategory" aria-role="button">{{item.label}}</view>
+        </view>
+      </scroll-view>
+    </view>
+    <view wx:if="{{!selecting && categoryInfo && categoryInfo.templateId}}" class="template-tile">
+      <view class="tile-upper" bindtap="onTemplateTap" aria-role="button">
+        <view class="grow">
+          <view class="tile-name">{{categoryInfo.label}}模板 <text class="edition num">v{{categoryInfo.templateVersion}}</text></view>
+          <view class="tile-caption">{{categoryInfo.fieldCount}} 个字段 · {{categoryInfo.count}} 个型号 · {{modes[categoryInfo.identifierMode]}}</view>
+        </view>
+        <image class="light-arrow" src="/assets/icons/ui-chevron-white.svg" />
       </view>
-      <view wx:if="{{modelOptionsError}}" class="row gap-sm mb"><text class="small flex-1">{{modelOptionsError}}</text><button class="btn btn-line btn-sm" bindtap="onReloadModelOptions" disabled="{{saving || modelOptionsLoading}}">重试</button></view>
-      <view class="field"><view class="field-label required">标准型号</view><input class="input" value="{{modelEditor.name}}" data-field="name" bindinput="onModelInput" maxlength="50" disabled="{{saving}}" /></view>
-      <view class="field"><view class="field-label">存储容量选项（每行一个，如 256G）</view><textarea class="textarea spec-text" value="{{modelEditor.storageText}}" data-field="storageText" bindinput="onModelInput" maxlength="600" disabled="{{saving}}" /></view>
-      <view wx:if="{{modelEditor.ramSupported}}" class="field"><view class="field-label">运行内存选项（每行一个，如 8GB）</view><textarea class="textarea spec-text" value="{{modelEditor.ramText}}" data-field="ramText" bindinput="onModelInput" placeholder="留空沿用分类模板选项" maxlength="600" disabled="{{saving}}" /></view>
-      <view class="field"><view class="field-label">颜色选项（每行一个，如 深蓝色）</view><textarea class="textarea spec-text" value="{{modelEditor.colorText}}" data-field="colorText" bindinput="onModelInput" maxlength="600" disabled="{{saving}}" /><view class="tiny muted mt-sm">入库使用该型号的规格选项，留空的项目沿用分类模板。</view></view>
-      <view class="field"><view class="field-label">已核验 TAC（IMEI 前 8 位，每行一个，选填）</view><textarea class="textarea" value="{{modelEditor.tacsText}}" data-field="tacsText" bindinput="onModelInput" maxlength="1000" disabled="{{saving}}" /><view class="tiny muted mt-sm">只填写已核验的数据。留空不影响手动选择型号，不会自动从历史入库学习型号。</view></view>
-      <view class="field"><view class="field-label">核验来源（填写 TAC 时必填）</view><input class="input" value="{{modelEditor.tacSource}}" data-field="tacSource" bindinput="onModelInput" maxlength="200" disabled="{{saving}}" /></view>
-      <view class="row gap-sm">
-        <button wx:if="{{modelEditor.id}}" class="btn btn-danger" bindtap="onDeleteModel" disabled="{{saving}}">删除型号</button>
-        <button class="btn btn-line" bindtap="onCloseEditor" disabled="{{saving}}">取消</button>
-        <button class="btn btn-primary save-model" bindtap="onSaveModel" loading="{{saving}}" disabled="{{saving || modelOptionsLoading}}">保存型号</button>
+      <view class="tile-actions">
+        <button class="tile-button" bindtap="onTemplateTap">字段与版本</button>
+        <button class="tile-button secondary" bindtap="onRenameCategory">分类设置</button>
       </view>
-    </block>
-  </scroll-view></view>
-</view>
+    </view>
+    <view wx:if="{{brands.length}}" class="scope-box">
+      <view class="scope-head">
+        <view class="scope-title">{{activeBrand ? activeBrand.brandLabel : '全部品牌'}}
+          <text class="hint num">{{activeBrand ? activeBrand.count + ' 款' : brands.length + ' 个'}}</text>
+        </view>
+        <button class="catalog-link" data-kind="brand" bindtap="onChooser">选择品牌<image class="angle" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg"/></button>
+      </view>
+      <scroll-view scroll-x="{{true}}" class="brand-list" scroll-into-view="{{brandAnchor}}">
+        <view class="h-scroll">
+          <view class="brand-chip {{!brand ? 'chosen' : ''}}" data-brand="" bindtap="onBrand" id="brand-all" aria-role="button">全部</view>
+          <view class="brand-chip {{item.brand === brand ? 'chosen' : ''}}" wx:for="{{brands}}" wx:key="brand" id="brand-{{index}}" data-brand="{{item.brand}}" bindtap="onBrand" aria-role="button">{{item.brandLabel}}</view>
+        </view>
+      </scroll-view>
+      <view class="series-row" wx:if="{{brand && seriesOptions.length > 1}}" data-kind="series" bindtap="onChooser" aria-role="button">
+        <text class="hint">系列</text><text class="grow">{{series || '全部系列'}}</text>
+        <image class="angle" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg"/>
+      </view>
+    </view>
+    <view class="result-meta">
+      <view>{{searching || (loading && !page) ? '查找中' : (keyword ? '搜索结果' : '型号目录')}} <text wx:if="{{page}}" class="num">{{total}}</text></view>
+      <button wx:if="{{brand || (category && keyword)}}" class="catalog-link" bindtap="onAll">{{keyword ? '在全部分类中搜' : '清空筛选'}}</button>
+      <text wx:elif="{{page}}" class="hint">{{selecting ? '点击选用' : '点击编辑'}}</text>
+    </view>
+    <view class="list-card" wx:if="{{list.length}}">
+      <block wx:for="{{list}}" wx:key="id">
+        <view wx:if="{{item.showGroup}}" class="group-title">
+          <text>{{item.brandLabel}} · {{item.series}}</text><text wx:if="{{!category}}" class="category-label">{{item.categoryName}}</text>
+        </view>
+        <view class="result-row" data-index="{{index}}" data-id="{{item.id}}" bindtap="onSelectModel" aria-role="button" hover-class="result-press">
+          <view class="grow">
+            <view class="model-name">{{item.name}}</view>
+            <view class="specs" wx:if="{{item.specLine !== item.series}}">{{item.specLine}}</view>
+          </view>
+          <image class="glyph" src="/assets/icons/ui-{{selecting ? 'chevron' : 'edit'}}{{dark ? '-light' : ''}}.svg"/>
+        </view>
+      </block>
+    </view>
+    <view wx:if="{{error}}" class="empty-card">
+      <view class="error-text">{{error}}</view>
+      <button class="btn btn-soft btn-sm" bindtap="onRetry">重新加载</button>
+    </view>
+    <view wx:elif="{{loading || searching}}" class="loading">{{page ? '正在获取更多型号' : '正在读取型号库'}}</view>
+    <view wx:elif="{{!list.length}}" class="empty-card">
+      <image class="empty-icon" src="../dashboard/tools/template.svg"/>
+      <view class="empty-title">{{keyword || brand ? '没有匹配的型号' : '这个分类还没有型号'}}</view>
+      <view class="hint">{{keyword || brand ? '换个关键词，或扩大搜索范围。' : mayManage ? '可添加型号并选用这个分类的模板。' : '请联系模板管理员添加型号。'}}</view>
+      <button wx:if="{{category || brand}}" class="btn btn-soft btn-sm" bindtap="onAll">查看全部分类</button>
+    </view>
+    <button wx:elif="{{more}}" class="catalog-link more" bindtap="onMore">继续加载 · {{list.length}} / {{total}}</button>
+    <view wx:else class="loading">已显示全部 {{list.length}} 款</view>
+    <view wx:if="{{mayManage && (!selecting || (!loading && !searching && !list.length && !error))}}" class="footer-space">
+      <view class="footer-bar">
+        <button wx:if="{{!selecting}}" class="btn btn-soft" bindtap="onAddCategory" disabled="{{loading || !filters.length}}">新建分类</button>
+        <button class="btn btn-primary" bindtap="onAddModel" disabled="{{loading || !filters.length}}">新建型号</button>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{profileLoading}}" class="read-profile">读取型号资料</view>
+  <block wx:if="{{chooser}}">
+    <view class="shade" bindtap="onDismissChooser" catchtouchmove="onBlockTouch"></view>
+    <view class="catalog-sheet selector">
+      <view class="sheet-head">
+        <text class="sheet-title">选择{{chooser === 'brand' ? '品牌' : '系列'}}</text>
+        <button class="catalog-link" bindtap="onDismissChooser">关闭</button>
+      </view>
+      <input class="sheet-input option-search" placeholder="输入名称查找" value="{{chooserText}}" bindinput="onFilterOptions" maxlength="50"/>
+      <scroll-view class="choices-panel" scroll-y="{{true}}">
+        <view class="options-grid">
+          <view wx:for="{{chooserOptions}}" wx:key="value" data-value="{{item.value}}" bindtap="onPickFilter" aria-role="button"
+            class="option-cell {{(chooser === 'brand' ? brand : series) === item.value ? 'active' : ''}}">
+            <text>{{item.name}}</text><text class="count num" wx:if="{{item.count}}">{{item.count}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </block>
+  <block wx:if="{{categoryEditor || modelEditor}}"><include src="./editor-sheet.wxml"/></block>
 </theme-shell>

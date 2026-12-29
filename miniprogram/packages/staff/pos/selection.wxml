@@ -1,0 +1,119 @@
+<block wx:if="{{!cart.length}}">
+  <view class="till-hero" aria-role="button" bindtap="onScan" hover-class="press">
+    <image class="terminal" src="./terminal.svg" mode="aspectFit"/>
+    <view class="till-copy">
+      <view class="hero-heading">{{loading?'正在核对设备':scanning?'正在扫码':'扫码开单'}}</view>
+      <view class="caption">扫设备加购，扫小票查原单</view>
+      <view class="scan-start"><image src="/assets/icons/ui-scan-ink.svg"/>添加设备</view>
+    </view>
+  </view>
+  <view class="entry {{canPick?'':'full'}}">
+    <view wx:if="{{canPick}}" class="entry-item" bindtap="onPick" hover-class="press" aria-role="button">
+      <image src="/assets/icons/ui-box{{dark?'-light':''}}.svg"/>
+      <view class="entry-label">库存选机</view><view class="caption">可跨页多选</view>
+    </view>
+    <view class="entry-item" bindtap="onManual" hover-class="press" aria-role="button">
+      <image src="/assets/icons/ui-edit{{dark?'-light':''}}.svg"/>
+      <view class="entry-label">输入串码</view><view class="caption">支持批量粘贴</view>
+    </view>
+  </view>
+  <view wx:if="{{referral.pickAtCounter && (referral.appointment || referral.message)}}" class="till-card visit-summary">
+    <view class="row gap-sm">
+      <view class="name flex-1">{{referral.appointment || '顾客咨询'}}</view>
+      <view class="text-link" wx:if="{{referral.message && !privacy}}" bindtap="onMessage" aria-role="button">{{messageOpen?'收起留言':'查看留言'}}</view>
+    </view>
+    <view wx:if="{{!privacy && messageOpen}}" class="visit-message">{{referral.message}}</view>
+    <view wx:else class="caption">请核对原意向和实际选机，提交前不会占用库存。</view>
+  </view>
+  <block wx:if="{{!referral}}">
+  <block wx:if="{{holds.length}}">
+    <view class="group-title">待取挂单<text class="count">{{holds.length}}</text></view>
+    <view class="till-card">
+      <view class="held" wx:for="{{holds}}" wx:key="id">
+        <view class="row gap-sm">
+          <view class="name flex-1 ellipsis">挂单 {{item.id}} · {{item.name}}</view>
+          <view class="hold-price num">{{item.total===null?'待核价':f.currency(item.total,privacy)}}</view>
+        </view>
+        <view class="row gap-sm">
+          <view class="caption flex-1">{{item.time}} · {{item.count}} 台</view>
+          <view class="text-link" bindtap="onDiscard" data-id="{{item.id}}" aria-role="button">移除</view>
+          <button class="btn btn-soft btn-sm" bindtap="onRestore" data-id="{{item.id}}">取回</button>
+        </view>
+      </view>
+    </view>
+  </block>
+  <view wx:if="{{recent.length || recentError}}" class="row group-title">我最近的销售<text class="caption">原单净收</text></view>
+  <view class="till-card" wx:if="{{recent.length}}">
+    <view wx:for="{{recent}}" wx:key="orderId" class="row recent-row" data-id="{{item.orderId}}" bindtap="onRecent" hover-class="press" aria-role="button">
+      <view class="flex-1">
+        <view class="name ellipsis">{{item.name}}</view>
+        <view class="caption num">{{item.time}} · {{item.payMethod}} · {{item.quantity}} 台</view>
+      </view>
+      <view class="recent-amt num">
+        <view>{{f.currency(item.net,privacy)}}</view>
+        <view class="caption returned" wx:if="{{item.refund}}">已退 {{f.currency(item.refund,privacy)}}</view>
+      </view>
+      <image class="arrow" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+    </view>
+  </view>
+  <view wx:elif="{{recentError}}" class="text-link" bindtap="loadRecent" aria-role="button">最近销售读取失败，点此重试</view>
+  </block>
+</block>
+<block wx:else>
+  <view class="quick {{canPick?'':'duo'}}">
+    <view class="scan-more" aria-role="button" bindtap="onScan" hover-class="press"><image src="/assets/icons/ui-scan-white.svg"/>扫码</view>
+    <view wx:if="{{canPick}}" aria-role="button" bindtap="onPick" hover-class="press"><image src="/assets/icons/ui-box{{dark?'-light':''}}.svg"/>选机</view>
+    <view aria-role="button" bindtap="onManual" hover-class="press"><image src="/assets/icons/ui-edit{{dark?'-light':''}}.svg"/>输码</view>
+  </view>
+  <view class="row group-title chosen">
+    <view>已选设备<text class="count">{{cart.length}}</text></view>
+    <view class="row-start batch-options">
+      <view wx:if="{{cart.length>1 && !privacy && !matches && quote.canSwitch}}" class="text-link" bindtap="onPriceOptions" aria-role="button">整单选价</view>
+      <view class="text-link" bindtap="onRefresh" aria-role="button">{{loading?'核对中':'更新价格'}}</view>
+    </view>
+  </view>
+  <view class="row blocked-review" wx:if="{{blockedCount}}">
+    <view class="text-link" bindtap="onOnlyBlocked" aria-role="button" aria-pressed="{{onlyBlocked}}">{{onlyBlocked?'查看全部 '+cart.length+' 台':'只看不可售 '+blockedCount+' 台'}}</view>
+    <view class="text-link" bindtap="onDropBlocked" aria-role="button" wx:if="{{onlyBlocked && removableCount>1 && removableCount<cart.length && !offline}}">移除 {{removableCount}} 台不可售</view>
+  </view>
+  <view wx:if="{{cart.length>=6 && !onlyBlocked}}" class="cart-filter row">
+    <image src="/assets/icons/ui-search{{dark?'-light':''}}.svg"/>
+    <input class="flex-1" value="{{filter}}" bindinput="onFilter" maxlength="60" placeholder="在单内找型号、颜色、编号尾号" confirm-type="search"/>
+    <view wx:if="{{matches}}" class="text-link" bindtap="onClearFilter" aria-role="button">清除</view>
+  </view>
+  <view wx:if="{{matches}}" class="filter-tip">找到 {{found}} 台，{{blockedCount?'仍需核对不可售设备':'仍按整单 '+cart.length+' 台结算'}}</view>
+  <view class="till-card">
+    <block wx:for="{{cart}}" wx:key="id">
+    <view wx:if="{{onlyBlocked ? item.unavailable : !matches || matches[item.id]}}" class="chosen-unit {{item.unavailable?'unavailable':''}}">
+      <view class="row gap-sm">
+        <text class="serial num">{{index+1}}</text>
+        <view class="flex-1">
+          <view class="name">{{item.name}}</view>
+          <view wx:if="{{item.spec}}" class="caption">{{item.spec}}</view>
+        </view>
+        <view wx:if="{{item.id!==referral.unitId}}" class="remove" aria-role="button" aria-label="移除第 {{index+1}} 台" bindtap="onRemove" data-id="{{item.id}}">
+          <image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/>
+        </view>
+        <text wx:else class="locked">{{item.channel==='agent'?'代理锁定':'意向设备'}}</text>
+      </view>
+      <view class="code-info num">{{f.code(item)}} · 编号尾 {{item.tail}}</view>
+      <view wx:if="{{item.unavailable}}" class="blocked">已不可售</view>
+      <view wx:else class="row line-end">
+        <view>
+          <text class="way {{item.channel}}">{{item.channel==='agent'?'代理价':item.channel==='wholesale'?'同行价':'零售价'}}</text>
+          <text wx:if="{{item.stale}}" class="refresh-tag">已更新</text>
+          <text wx:elif="{{quote && item.changed}}" class="refresh-tag">已改价</text>
+        </view>
+        <view class="line-price" bindtap="onEdit" data-id="{{item.id}}" aria-role="button">
+          <view class="num price-pair">
+            <view class="caption" wx:if="{{quote && item.repriced && !privacy}}">上次 <text class="source-price">{{f.currency(item.previousPrice,privacy)}}</text></view>
+            <view class="source-price" wx:elif="{{quote && item.changed && !privacy}}">{{f.currency(item.base,privacy)}}</view>
+            <view>{{quote?f.currency(item.quoted,privacy):'待核价'}}</view>
+          </view>
+          <image wx:if="{{item.channel!=='agent' && (canPrice || item.wholesale!=null)}}" src="/assets/icons/ui-edit{{dark?'-light':''}}.svg"/>
+        </view>
+      </view>
+    </view>
+    </block>
+  </view>
+</block>

@@ -1,0 +1,25 @@
+<import src="../sales/unit-item.wxml" />
+<view class="row">
+  <view class="heading">逐台成交</view>
+  <picker mode="date" value="{{salesDay}}" end="{{today}}" bindchange="onChangeSalesDay">
+    <view class="soft-link num">{{salesDay}}<image class="down" src="/assets/icons/ui-chevron{{dark ? '-light' : '-ink'}}.svg" /></view>
+  </picker>
+</view>
+<view wx:if="{{salesSummary}}" class="figures balance-line">
+  <view><view class="tip">成交</view><view class="measure">{{f.currency(salesSummary.gross,privacy)}}</view></view>
+  <view><view class="tip">已退</view><view class="measure">{{f.currency(salesSummary.refund,privacy)}}</view></view>
+  <view><view class="tip">净收</view><view class="measure">{{f.currency(salesSummary.net,privacy)}}</view></view>
+</view>
+<view class="tip leading">按成交日汇总 {{salesTotal}} 台次，含后续退款。查看当日实际进出账，请核对当天收退款。</view>
+<view class="row">
+  <view class="soft-link" bindtap="onCashDay">当天收退款<image src="/assets/icons/ui-arrow{{dark ? '-light' : '-ink'}}.svg" /></view>
+  <view class="soft-link" bindtap="onSalesList">当天销售单<image src="/assets/icons/ui-arrow{{dark ? '-light' : '-ink'}}.svg" /></view>
+</view>
+<block wx:for="{{salesUnits}}" wx:key="id">
+  <template is="sale-unit-item" data="{{item:item,privacy:privacy,dark:dark}}" />
+</block>
+<view wx:if="{{salesError}}" class="row error"><text class="flex-1">{{salesError}}</text><view class="retry" bindtap="onReloadSalesDay">重试</view></view>
+<view wx:elif="{{salesLoading}}" class="loading">读取成交明细…</view>
+<view wx:elif="{{!salesUnits.length}}" class="tip center leading">当天没有成交设备</view>
+<view wx:elif="{{salesUnits.length < salesTotal}}" class="more" bindtap="onMoreSalesUnits">继续查看 · 已加载 {{salesUnits.length}} / {{salesTotal}}</view>
+<view class="more" bindtap="onToggleSalesDay" aria-role="button">收起逐台成交</view>

@@ -1,0 +1,65 @@
+<template name="staff-pending">
+  <view class="tm-alert" wx:if="{{pending || pendingIssue}}">
+    <view class="row gap-sm" wx:if="{{pending}}">
+      <view class="flex-1">
+        <view class="tm-bold">{{pending.label}}结果待核对</view>
+        <view class="tiny">{{pending.time}} 提交，只查询原操作。</view>
+      </view>
+      <button class="btn btn-line btn-sm" loading="{{saving}}" disabled="{{saving}}" bindtap="onResolve">核对结果</button>
+    </view>
+    <view class="tiny" wx:if="{{pendingIssue}}">{{pendingIssue}}</view>
+  </view>
+</template>
+<template name="staff-impact">
+  <view class="tm-review">
+    <view class="tm-heading">{{review.job?'核对权限变更':'核对'+review.title}}</view>
+    <view class="tm-card">
+      <block wx:if="{{review.job}}">
+        <view class="row gap-sm"><text class="tm-name flex-1">{{review.roleLabel}}</text><text class="tm-badge">岗位权限</text></view>
+        <view class="tm-metrics">
+          <view><view class="num">{{review.affected}}</view>在职员工</view>
+          <view><view class="num">{{review.bound}}</view>已绑定</view>
+          <view><view class="num">{{review.activeSessions}}</view>有效会话</view>
+        </view>
+        <view class="tm-chips tm-rule" wx:if="{{review.sample.length}}">
+          <view wx:for="{{review.sample}}" wx:key="suffix" class="tm-member">{{item.name}} · {{item.suffix}}</view>
+          <text class="tm-sub" wx:if="{{review.affected>review.sample.length}}">等 {{review.affected}} 人</text>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="row gap-sm">
+          <text class="tm-name flex-1">{{review.name}}</text>
+          <text class="tm-badge">{{review.roleLabel}}</text>
+        </view>
+        <view class="row tm-line gap-sm" wx:if="{{review.changedName}}"><text class="tm-sub">原姓名</text><text class="flex-1 tm-end">{{review.priorName}}</text></view>
+        <view class="row tm-line" wx:if="{{review.changedRole}}"><text class="tm-sub">原岗位</text><text>{{review.priorRole}}</text></view>
+        <view class="row tm-line" wx:if="{{review.changedStatus}}"><text class="tm-sub">变更后</text><text>{{review.status==='active'?'在职':'停用'}}</text></view>
+        <view class="row tm-line" wx:if="{{review.phoneTail || review.changedPhone}}">
+          <text class="tm-sub">{{review.changedPhone?'变更后手机号':'手机号'}}</text><text>{{review.phoneTail?'尾号 '+review.phoneTail:'移除号码'}}</text>
+        </view>
+        <view class="row tm-line">
+          <text class="tm-sub">{{review.operation==='unbind'?'将解绑微信':'微信绑定'}}</text>
+          <text>{{review.bindingTail?'编号末六位 '+review.bindingTail:'待绑定'}}</text>
+        </view>
+        <view class="row tm-line" wx:if="{{review.activeSessions}}"><text class="tm-sub">当前有效员工会话</text><text>{{review.activeSessions}} 个</text></view>
+        <view class="tm-rule" wx:if="{{review.repairs}}">
+          <view class="tm-bold">在修工单 · {{review.repairs}} 张</view>
+          <view class="tm-text mt-sm">{{review.handoffLabel || '保留原分派，请安排后续跟进'}}{{review.handoffTail?' · '+review.handoffTail:''}}</view>
+        </view>
+      </block>
+    </view>
+    <view class="tm-card" wx:if="{{review.delta.length}}">
+      <view class="tm-title">{{!review.job && review.status==='active' && !review.bound?'绑定后可用的权限':'本次权限变化'}}</view>
+      <view class="tm-rule" wx:for="{{review.delta}}" wx:key="title">
+        <view class="tm-bold tm-{{item.tone}}">{{item.title}}</view>
+        <view class="tm-text mt-sm">{{item.value}}</view>
+      </view>
+    </view>
+    <view class="{{review.caution?'tm-alert':'tm-note'}}">{{review.warning}}</view>
+    <view class="footer-space"/>
+    <view class="footer-bar">
+      <view class="tm-back" bindtap="onRevise">返回</view>
+      <button class="btn {{review.caution?'btn-danger':'btn-primary'}}" bindtap="onApprove" disabled="{{busy || saving}}" loading="{{saving}}">{{review.job?'确认调整权限':'确认'+review.title}}</button>
+    </view>
+  </view>
+</template>

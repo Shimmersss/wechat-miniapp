@@ -1,5 +1,5 @@
 /**
- * 主题管理：浅色 / 深色 / 跟随系统
+ * 主题管理：浅色 / 深色 / 零售绿
  *
  * 为什么需要这个模块：小程序的 <page> 无法动态加 class，
  * 所以不能用 `page {}` 上的 CSS 变量做主题切换。
@@ -7,7 +7,7 @@
  * 换主题 = 换容器的类名，页面其余样式一行都不用改。
  *
  * 对外接口：
- *   get()          当前生效的 'light' | 'dark'
+ *   get()          当前生效的 'light' | 'dark' | 'retail'
  *   getPreference() 用户偏好 'light' | 'dark' | 'retail'
  *   set(pref)      切换，广播 'theme:changed'
  *   toggle()       在 light / dark 之间直接切
@@ -21,7 +21,9 @@ const DEFAULT = 'light';         // 默认浅色（不再提供「跟随系统�
 /** 用户偏好：light / dark / retail（零售绿） */
 const NAMED = ['light', 'dark', 'retail'];
 
+let temporary;
 function getPreference() {
+  if (temporary) return temporary;
   try {
     const v = wx.getStorageSync(KEY);
     // 旧版本存过 'system'，升级后统一回落到浅色，避免出现无法识别的值
@@ -57,12 +59,13 @@ function set(pref) {
   const before = get();
   try {
     wx.setStorageSync(KEY, next);
+    temporary = undefined;
   } catch (e) {
-    // 存储失败不影响本次切换，只是下次启动会回到默认
+    temporary = next;
   }
   const after = get();
   syncNativeChrome(after);
-  if (before !== after || next !== getPreference()) {
+  if (before !== after) {
     events.emit('theme:changed', { theme: after, preference: next });
   }
   return after;
@@ -85,8 +88,8 @@ function onChange(fn) {
 function syncNativeChrome(theme) {
   const dark = theme === 'dark';
   const retail = theme === 'retail';
-  const bg = dark ? '#0B0C0F' : retail ? '#F7F8F7' : '#F2F3F5';
-  const fg = dark ? '#F5F6F8' : retail ? '#1C2B20' : '#111215';
+  const bg = dark ? '#0C1418' : retail ? '#F3F6EE' : '#F4F6F6';
+  const fg = dark ? '#F2F8F7' : retail ? '#193523' : '#102328';
 
   try {
     wx.setBackgroundColor({ backgroundColor: bg, backgroundColorTop: bg, backgroundColorBottom: bg });
@@ -102,7 +105,7 @@ function syncNativeChrome(theme) {
 
   try {
     wx.setTabBarStyle({
-      color: dark ? '#828792' : '#9599A1',
+      color: dark ? '#A0B1B6' : '#607076',
       selectedColor: fg,
       backgroundColor: bg,
       borderStyle: dark ? 'black' : 'white'

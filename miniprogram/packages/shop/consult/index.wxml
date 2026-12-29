@@ -1,19 +1,123 @@
 <wxs src="../../../utils/filters.wxs" module="f" />
-<theme-shell>
-<view class="container">
- <view wx:if="{{error}}" class="notice">{{error}}<button wx:if="{{!options && !saving}}" class="btn btn-line mt" bindtap="load">重新加载</button></view>
- <button wx:if="{{error && !pending && !saving}}" class="btn btn-line btn-block mt mb" bindtap="onBrowseShop">回店铺重新选择</button>
- <view wx:if="{{result}}" class="card"><view class="h2">{{result.kind === 'appointment' ? '预约意向已提交' : result.kind === 'order' ? '下单成功，已为你锁定' : '咨询已提交'}}</view><view wx:if="{{result.kind === 'order'}}" class="row mt"><text class="small muted">成交价</text><price-tag value="{{result.agentOrder.sharePrice}}" /></view><view class="muted mt">{{result.kind === 'order' ? '门店会尽快联系你确认并收款；锁定到期未成交将自动释放。' : '门店确认后可在记录中查看进度。'}}</view><button class="btn btn-primary mt" bindtap="onDetail">查看进度</button></view>
- <block wx:else>
-  <view class="chips mb"><view wx:if="{{agent}}" class="chip {{mode === 'order' ? 'active' : ''}}" data-value="order" bindtap="onMode">立即下单</view><view class="chip {{mode === 'consult' ? 'active' : ''}}" data-value="consult" bindtap="onMode">商品咨询</view><view class="chip {{mode === 'appointment' ? 'active' : ''}}" data-value="appointment" bindtap="onMode">预约到店</view></view>
-  <view wx:if="{{unit}}" class="card"><view class="h3">{{unit.name}} {{unit.storage}}<text wx:if="{{unit.ram}}"> · 运行内存 {{unit.ram}}</text> {{unit.color}}</view><view wx:if="{{mode === 'order'}}" class="row mt-sm"><text class="small muted">代理价</text><price-tag value="{{unit.price}}" /></view><view class="tiny muted mt-sm">{{f.code(unit) ? f.code(unit) + ' · ' : ''}}{{mode === 'order' ? '下单后短时锁定这台，门店确认后成交' : '提交不锁价、不锁库存'}}</view></view>
-  <view class="card"><view class="field"><view class="field-label {{mode === 'consult' ? '' : 'required'}}">{{mode === 'consult' ? '称呼（选填）' : '称呼'}}</view><input class="input" value="{{form.name}}" data-field="name" bindinput="onInput" maxlength="100" disabled="{{saving || pending}}" /></view><view class="field"><view class="field-label required">联系手机号</view><input class="input" type="number" value="{{form.phone}}" data-field="phone" bindinput="onInput" maxlength="11" placeholder="便于门店回复本次咨询/预约" disabled="{{saving || pending}}" /></view><view class="field"><view class="field-label">{{mode === 'appointment' ? '到店需求（选填）' : mode === 'order' ? '备注（选填）' : '咨询内容（必填）'}}</view><textarea class="textarea" value="{{form.content}}" data-field="content" bindinput="onInput" maxlength="2000" placeholder="想了解的机况、配置或其他需求" disabled="{{saving || pending}}" /></view>
-   <block wx:if="{{mode === 'appointment' && options}}"><view class="field"><view class="field-label required">预约日期</view><picker mode="date" start="{{options.minDate}}" end="{{options.maxDate}}" value="{{form.date}}" data-field="date" bindchange="onInput" disabled="{{saving || pending}}"><view class="picker">{{form.date || '选择日期'}}</view></picker></view><view class="field"><view class="field-label required">意向时段</view><picker range="{{options.timeSlots}}" value="{{slotIndex < 0 ? 0 : slotIndex}}" bindchange="onSlot" disabled="{{saving || pending}}"><view class="picker">{{form.timeSlot || '选择时段'}}</view></picker></view></block>
+<theme-shell network-text="{{pending?'保留原提交，联网后核对结果':'请联网核对价格和可约时间'}}">
+  <view class="container contact">
+    <view wx:if="{{result}}" class="card completed">
+      <view class="done-mark"><image src="/assets/icons/ui-check-on{{dark ? '-light' : ''}}.svg" /></view>
+      <view class="h2">{{result.title}}</view>
+      <view class="body-note">{{result.note}}</view>
+      <view class="confirmation">
+        <view wx:if="{{result.device}}" class="row gap-sm"><text>设备</text><text class="answer">{{result.device}}</text></view>
+        <view wx:if="{{result.when}}" class="row gap-sm"><text>意向时间</text><text class="answer">{{result.when}}</text></view>
+        <view wx:if="{{result.sharePrice !== undefined}}" class="row gap-sm"><text>分享价</text><text class="answer">¥{{f.money(result.sharePrice)}}</text></view>
+        <view wx:if="{{result.deadline}}" class="row gap-sm"><text>保留至</text><text class="answer">{{result.deadline}}</text></view>
+        <view wx:if="{{result.time}}" class="row gap-sm"><text>提交时间</text><text class="answer">{{result.time}}</text></view>
+        <view class="row gap-sm"><text>记录尾号</text><text class="answer num">{{result.shortNo}}</text></view>
+      </view>
+      <button class="btn btn-primary btn-block" bindtap="onDetail">查看进度</button>
+      <view class="return" bindtap="onBrowseShop">继续逛店铺</view>
+    </view>
+
+    <view wx:elif="{{pending}}" class="card completed">
+      <image class="pending-icon" src="/assets/account/record.svg" />
+      <view class="h2">核对上次提交</view>
+      <view class="muted mt-sm">{{pending.label}} · {{pending.time}}</view>
+      <view class="body-note">还没有收到完整回执。核对后会打开原记录，如果门店未收到，你可以再决定是否提交。</view>
+      <view wx:if="{{error}}" class="problem">{{error}}</view>
+      <button class="btn btn-block btn-primary" disabled="{{checking || offline}}" loading="{{checking}}" bindtap="onCheck">{{offline?'联网后核对':'核对原提交'}}</button>
+      <view class="return" bindtap="onHistory">查看我的记录</view>
+    </view>
+
+    <block wx:else>
+      <view class="row contact-top">
+        <view class="row-start tab-group">
+          <view wx:for="{{tabs}}" wx:key="value" class="mode {{mode === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="onMode">{{item.label}}</view>
+        </view>
+        <text class="history" bindtap="onHistory">我的记录</text>
+      </view>
+      <view wx:if="{{error}}" class="problem">{{error}}</view>
+      <view wx:if="{{problem}}" class="card unavailable">
+        <view class="h3">{{problem}}</view>
+        <view class="row gap-sm mt">
+          <button class="btn btn-soft btn-sm" bindtap="onBrowseShop">回店铺选购</button>
+          <button class="btn btn-primary btn-sm" bindtap="load">重新加载</button>
+        </view>
+      </view>
+      <view wx:elif="{{unitId && !unit}}" class="placeholder">正在核对设备信息…</view>
+      <block wx:else>
+        <view wx:if="{{unit}}" id="field-unit" class="row gap-sm card device">
+          <image class="cover" mode="aspectFill" src="{{!brokenImage && unit.cover ? unit.cover : '/assets/images/device-placeholder.png'}}" binderror="onCoverError" />
+          <view class="flex-1">
+            <view class="h3 ellipsis">{{unit.name}}</view>
+            <view wx:if="{{specs}}" class="tiny muted ellipsis">{{specs}}</view>
+            <view class="row offer">
+              <view class="row-start"><text class="price num">¥{{f.money(unit.price)}}</text><text class="tiny muted">{{priceLabel}}</text></view>
+              <text wx:if="{{f.code(unit)}}" class="tiny muted ellipsis">{{f.code(unit)}}</text>
+            </view>
+          </view>
+        </view>
+        <view wx:else class="intro row">
+          <view class="flex-1">
+            <view class="intro-title">{{mode === 'appointment' ? '哪天方便到店？' : '想了解些什么？'}}</view>
+            <view class="intro-note">{{mode === 'appointment' ? '选好意向时段，等门店确认。' : '选购、试机或售后都可以问。'}}</view>
+          </view>
+          <image class="balloons" src="./contact.svg" mode="aspectFit" />
+        </view>
+        <view wx:if="{{changed}}" class="problem">设备价格或渠道已更新，请核对上方信息。</view>
+        <view wx:if="{{mode === 'appointment' && !options}}" id="field-date" class="problem row gap-sm">
+          <text class="flex-1">{{loading ? '正在获取预约时间…' : optionsError}}</text>
+          <text wx:if="{{!loading}}" bindtap="load">重试</text>
+        </view>
+        <view wx:if="{{mode === 'appointment' && options}}" class="card form-block">
+          <view class="row gap-sm" id="field-date">
+            <text class="h3">到店日期</text>
+            <picker mode="date" start="{{options.minDate}}" end="{{options.maxDate}}" value="{{form.date || options.minDate}}" bindchange="onDate" disabled="{{saving}}">
+              <view class="row-start date-picker">{{form.date || '选择其他日期'}}<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+            </picker>
+          </view>
+          <view class="days">
+            <view wx:for="{{days}}" wx:key="value" class="day {{form.date === item.value ? 'selected' : ''}}" bindtap="onDate" data-date="{{item.value}}">
+              <view>{{item.label}}</view><view class="day-number num">{{item.day}}</view>
+            </view>
+          </view>
+          <view class="field-error" wx:if="{{alerts.date}}">{{alerts.date}}</view>
+          <view class="row slot-title" id="field-timeSlot">
+            <text class="h3">意向时段</text><text class="tiny muted">{{slotNote}}</text>
+          </view>
+          <view class="slots">
+            <view wx:for="{{slots}}" wx:key="value" data-index="{{index}}" bindtap="onSlot" class="slot {{form.timeSlot === item.value ? 'selected' : ''}}">{{item.label}}</view>
+          </view>
+          <view class="field-error" wx:if="{{alerts.timeSlot}}">{{alerts.timeSlot}}</view>
+        </view>
+        <view class="card form-block">
+          <view id="field-name" class="row-start contact-line">
+            <text class="line-label">称呼</text>
+            <input class="flex-1" value="{{form.name}}" data-field="name" bindinput="onInput" maxlength="100" placeholder="{{mode === 'consult' ? '怎么称呼你（选填）' : '怎么称呼你'}}" placeholder-class="muted" disabled="{{saving}}" />
+          </view>
+          <view class="field-error" wx:if="{{alerts.name}}">{{alerts.name}}</view>
+          <view id="field-phone" class="row-start contact-line second-line">
+            <text class="line-label">手机号</text>
+            <input class="flex-1 num" type="number" value="{{form.phone}}" data-field="phone" bindinput="onInput" maxlength="11" placeholder="便于门店与你联系" placeholder-class="muted" disabled="{{saving}}" />
+          </view>
+          <view class="field-error" wx:if="{{alerts.phone}}">{{alerts.phone}}</view>
+        </view>
+        <view class="card form-block" id="field-content">
+          <view class="row question-heading">
+            <text class="h3">{{mode === 'consult' ? '咨询内容' : mode === 'appointment' ? '到店需求（选填）' : '备注（选填）'}}</text>
+            <text class="tiny muted">{{form.content.length}} / 2000</text>
+          </view>
+          <view wx:if="{{mode === 'consult'}}" class="questions">
+            <view wx:for="{{presets}}" wx:key="label" class="question {{item.selected ? 'asked' : ''}}" data-index="{{index}}" bindtap="onPreset">{{item.label}}</view>
+          </view>
+          <textarea class="message" value="{{form.content}}" data-field="content" bindinput="onInput" maxlength="2000" cursor-spacing="112" show-confirm-bar="{{true}}" placeholder="{{mode === 'consult' ? '写下问题，或点上方标签快速填写' : '例如想试用的功能、方便联系的时间'}}" placeholder-class="muted" disabled="{{saving}}" />
+          <view class="field-error" wx:if="{{alerts.content}}">{{alerts.content}}</view>
+        </view>
+        <view class="explain">{{mode === 'order' ? '门店联系你确认并收款，下单不会直接扣款。未成交时到期自动释放。' : mode === 'appointment' ? options.notice : '提交咨询不锁定库存或价格，门店将通过预留手机号联系你。'}}</view>
+        <view class="footer-space"></view>
+      </block>
+    </block>
   </view>
-  <view wx:if="{{mode === 'order'}}" class="notice">此价格来自代理分享，下单即锁定这台设备，门店确认收款后成交；未成交到期自动释放，不产生任何费用。</view><view wx:elif="{{options}}" class="notice">{{options.notice}}</view>
-  <view wx:if="{{pending}}" class="notice">提交结果尚未确认，保留原内容重试，避免重复提交。<button class="btn btn-primary mt" loading="{{saving}}" disabled="{{saving}}" bindtap="onRetry">原样重试</button></view>
-  <button wx:else class="btn btn-primary" loading="{{saving}}" disabled="{{loading || saving || !options}}" bindtap="onSubmit">{{mode === 'appointment' ? '提交预约意向' : mode === 'order' ? '确认下单' : '提交咨询'}}</button>
- </block>
- <button class="btn btn-line mt" bindtap="onHistory">我的咨询、预约与订单</button>
-</view>
+  <view wx:if="{{!problem && !pending && !result && (!unitId || unit)}}" class="footer-bar">
+    <view wx:if="{{mode === 'order' && options.lockMinutes}}" class="minutes">保留 {{options.lockMinutes}} 分钟</view>
+    <button class="btn btn-primary" loading="{{saving}}" disabled="{{offline || saving || loading || (mode === 'appointment' && !options)}}" bindtap="onSubmit">{{offline ? '等待联网' : mode === 'appointment' ? '提交预约意向' : mode === 'order' ? '确认下单' : '提交咨询'}}</button>
+  </view>
 </theme-shell>

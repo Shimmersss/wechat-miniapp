@@ -1,13 +1,30 @@
-<view class="card" bindtap="onTap">
-  <image wx:if="{{(unit.thumbUrl || unit.posterUrl) && !imageFailed}}" class="cover" src="{{unit.thumbUrl || unit.posterUrl}}" binderror="onImageError" mode="aspectFill" lazy-load="{{true}}" />
-  <view wx:else class="cover placeholder"><image lazy-load="{{true}}" class="placeholder-img" src="{{placeholder}}" mode="aspectFit" /><text class="placeholder-text">暂无实拍</text></view>
-  <view class="body">
-    <view class="name ellipsis">{{unit.name}}</view>
-    <view class="spec">{{unit.storage}}<text wx:if="{{unit.ram}}"> · 运行内存 {{unit.ram}}</text>  {{unit.color}}</view>
-    <view class="info-tags"><text wx:if="{{unit.grade}}">{{unit.grade}}</text><text wx:if="{{batteryLabel}}">电池 {{batteryLabel}}</text><text wx:if="{{unit.storage}}">{{unit.storage}}</text></view>
-    <view class="foot">
-      <price-tag value="{{unit.price}}" size="md" />
-      <text wx:if="{{unit.lotCount > 1}}" class="grade">余 {{unit.lotCount}} 件</text>
+<wxs module="label" src="./labels.wxs" />
+<template name="card-spec">
+  <view wx:if="{{spec || batteryLabel}}" class="spec">
+    <text class="spec-text">{{spec}}</text>
+    <view wx:if="{{batteryLabel}}" class="battery"><image class="battery-icon" src="/assets/icons/ui-battery{{dark ? '-light' : ''}}.svg" />{{batteryLabel}}</view>
+  </view>
+</template>
+<view class="product" role="button" hover-class="pressed" bindtap="onTap">
+  <view class="media">
+    <offer-cover class="cover" unit-id="{{unit.id}}" src="{{unit.thumbUrl || unit.posterUrl || unit.cover || ''}}" kind="{{unit.mediaKind || ''}}" />
+    <view wx:if="{{unit.grade || unit.condition === 'new'}}" class="grade">{{unit.condition === 'new' ? '全新' : unit.grade}}</view>
+    <view wx:if="{{unit.lotCount > 1}}" class="remaining">余 {{unit.lotCount}} 件</view>
+    <view wx:if="{{actions}}" class="favorite" catchtap="onFavorite" aria-role="button" aria-label="{{unit.favorite ? '取消收藏' : '收藏'}}{{unit.name}}">
+      <view class="heart"><image class="heart-icon" src="/assets/icons/ui-heart{{unit.favorite ? '-saved' : '-ink'}}.svg" /></view>
     </view>
+  </view>
+  <view class="content">
+    <view class="name">{{unit.name}}</view>
+    <template is="card-spec" data="{{spec:label.spec(unit.ram,unit.storage,unit.color),batteryLabel:label.battery(unit.battery),dark}}" />
+    <view class="foot">
+      <price-tag value="{{unit.price}}" size="{{unit.price >= 100000 ? 'sm' : 'md'}}" />
+      <text wx:if="{{unit.priceType === 'wholesale' && !actions}}" class="price-note">同行价</text>
+      <view wx:if="{{actions}}" class="compare {{comparing ? 'chosen' : ''}}" catchtap="onCompare" aria-role="button" aria-label="{{comparing ? '移出对比' : '加入对比'}}{{unit.name}}">
+        <image class="compare-icon" src="/assets/icons/ui-{{comparing ? 'check-on' : 'compare'}}{{dark ? '-light' : ''}}.svg" />
+        <text>{{comparing ? '已选' : pair ? '与本机比' : '对比'}}</text>
+      </view>
+    </view>
+    <view wx:if="{{actions && unit.priceType === 'wholesale'}}" class="price-note">同行价</view>
   </view>
 </view>

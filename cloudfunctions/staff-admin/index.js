@@ -3,7 +3,15 @@ const { createHandler, rpc, fail } = require("./shared/gateway");
 const { requireUser } = require("./shared/identity");
 const { prepare, rules } = require("./shared/staff-input");
 const { view } = require("./shared/staff-view");
+const { directory } = require("./directory");
 const routes = [
+  ["GET", "/staff/directory", "directory"],
+  ["GET", "/staff/:id/profile", "profile"],
+  ["GET", "/staff/:id/contact", "contact"],
+  ["GET", "/roles/matrix", "matrix"],
+  ["POST", "/staff/changes/preview", "preview"],
+  ["POST", "/staff/changes", "apply"],
+  ["POST", "/staff/changes/reconcile", "reconcile"],
   ["GET", "/staff", "list"],
   ["POST", "/staff", "create"],
   ["PATCH", "/staff/:id", "update"],
@@ -21,6 +29,8 @@ exports.main = require("./shared/startup-timing")(
         const u = await requireUser(ctx);
         if (!u.staffNo || !u.permissions.includes("staff:manage"))
           fail(403, "仅有员工管理权限的员工可操作");
+        if (["directory", "matrix", "profile", "contact", "preview", "apply", "reconcile"].includes(a))
+          return directory(a, ctx, u);
         if (a === "roles.update" && u.role !== "boss")
           fail(403, "仅老板可调整角色权限");
         const { d, p } = prepare(a, ctx.data, ctx.params);

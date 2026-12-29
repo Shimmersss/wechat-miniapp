@@ -2,7 +2,7 @@
 const TYPES = ['text', 'number', 'select', 'boolean', 'ref', 'image', 'date'];
 const TYPE_LABELS = { text: '文本', number: '数字', select: '单选', boolean: '开关', ref: '引用', image: '图片', date: '日期' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const isDate = v => typeof v === 'string' && DATE.test(v) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
+const isDate = v => typeof v === 'string' && DATE.test(v) && Number.isFinite(Date.parse(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
 const INTERNAL_KEYS = ['supplier', 'receipt', 'internalNote'];
 function validateFields(fields) {
   if (!Array.isArray(fields) || !fields.length || fields.length > 50) return '模板需包含 1～50 个字段';
@@ -10,15 +10,18 @@ function validateFields(fields) {
   for (const f of fields) {
     if (!f || typeof f !== 'object') return '字段格式无效';
     if (!/^[a-z][a-zA-Z0-9_]{0,39}$/.test(f.key || '')) return '字段标识须以小写字母开头，限 40 位字母、数字或下划线';
-    if (['constructor', 'prototype', '__proto__', 'imei1', 'imei2', 'cost', 'retail', 'wholesale', 'agentBase', 'flags'].includes(f.key)) return '字段标识为系统保留名称';
+    if (['constructor', 'prototype', '__proto__', 'imei1', 'imei2', 'imei', 'serialNo', 'noSerialReason', 'fullImei', 'supplierId', 'receiptImages', 'publicImages', 'cost', 'profit', 'retail', 'wholesale', 'wholesalePrice', 'agentBase', 'flags'].includes(f.key)) return '字段标识为系统保留名称';
     if (keys.has(f.key)) return '字段标识不能重复';
     keys.add(f.key);
     if (typeof f.label !== 'string' || !f.label.trim() || f.label.length > 30) return '字段名称需为 1～30 个字符';
     if (!TYPES.includes(f.type)) return '不支持的字段类型';
     if (typeof f.required !== 'boolean' || typeof f.filterable !== 'boolean') return '请设置必填与筛选规则';
     if (!Array.isArray(f.visibility) || !f.visibility.length || f.visibility.some(v => !['customer', 'peer', 'internal'].includes(v))) return '请选择有效的可见范围';
+    if (new Set(f.visibility).size !== f.visibility.length) return '可见范围不能重复';
     if (f.visibility.includes('internal') && f.visibility.length > 1) return '仅内部字段不能同时对外展示';
     if (INTERNAL_KEYS.includes(f.key) && (f.visibility.length !== 1 || f.visibility[0] !== 'internal')) return '供应商、凭证、内部备注只能内部可见';
+    if (f.key === 'supplier' && f.type !== 'ref') return '供应商须使用关联文本';
+    if (f.key === 'receipt' && f.type !== 'image') return '收货凭证须使用图片';
     if (f.allowCustom !== undefined && (f.type !== 'select' || typeof f.allowCustom !== 'boolean')) return '允许自定义仅适用于单选字段';
     if (f.type === 'select' && (!Array.isArray(f.options) || !f.options.length || f.options.length > 50 || f.options.some(v => typeof v !== 'string' || !v.trim()) || new Set(f.options).size !== f.options.length)) return '选项需为 1～50 个不重复的非空文本';
     if (f.type === 'number' && (['min', 'max'].some(k => f[k] !== undefined && (typeof f[k] !== 'number' || !Number.isFinite(f[k]))) || (f.min !== undefined && f.max !== undefined && f.min > f.max))) return '数字范围无效';

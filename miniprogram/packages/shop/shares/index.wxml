@@ -1,0 +1,42 @@
+<theme-shell>
+<view class="container history">
+  <view class="summary">
+    <image class="wave" src="/assets/account/wave.svg" aria-hidden="{{true}}" />
+    <view class="scope {{scope === item.key ? 'current' : ''}}" wx:for="{{scopes}}" wx:key="key" data-scope="{{item.key}}" bindtap="onFilter" aria-role="button">
+      <view class="num">{{counts ? counts[item.key || 'all'] : '—'}}</view>
+      <view>{{item.label}}</view>
+    </view>
+  </view>
+  <view class="sticky">
+    <view class="lookup">
+      <image src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+      <input class="flex-1" value="{{keyword}}" placeholder="搜型号或分享尾号" placeholder-class="placeholder" maxlength="100" confirm-type="search" bindinput="onKeyword" bindconfirm="search" />
+      <view wx:if="{{keyword}}" class="clear" bindtap="onClearKeyword" aria-label="清空搜索" aria-role="button"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+      <view class="action" bindtap="search" aria-role="button">搜索</view>
+    </view>
+    <view class="tabs">
+      <view class="tab {{channel === item.key ? 'current' : ''}}" wx:for="{{channels}}" wx:key="key" data-channel="{{item.key}}" bindtap="onFilter" aria-role="button">{{item.label}}</view>
+    </view>
+  </view>
+  <view class="entry" wx:for="{{list}}" wx:key="id">
+    <view class="row meta">
+      <text class="kind">{{item.label}}</text>
+      <text class="ref num flex-1">尾号 {{item.tail}}</text>
+      <text class="state {{item.state === 'active' ? 'valid' : ''}}">{{item.status}}</text>
+    </view>
+    <view class="heading">{{item.title}}</view>
+    <view class="when">{{item.state === 'active' ? '有效至 ' + item.expires : item.created + ' 生成'}}</view>
+    <view class="stats">
+      <view>访客<text>{{item.visitors}}</text></view><view>浏览<text>{{item.views}}</text></view><view>意向<text>{{item.requests}}</text></view>
+    </view>
+    <view wx:if="{{item.canRevoke}}" class="controls">
+      <button class="btn btn-sm cancel" data-id="{{item.id}}" bindtap="onRevoke" disabled="{{!!busy}}" loading="{{busy === item.id}}">撤销分享</button>
+      <button wx:if="{{item.state === 'active'}}" class="btn btn-sm open" data-id="{{item.id}}" bindtap="onOpen">查看与转发</button>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="failure row"><text class="flex-1">{{error}}</text><text class="action" bindtap="begin">重试</text></view>
+  <view wx:elif="{{loading}}" class="hint end">正在核对分享状态…</view>
+  <empty-state wx:elif="{{!list.length}}" text="{{keyword || scope || channel ? '没有符合筛选条件的分享' : '还没有生成过分享'}}" action-text="{{keyword || scope || channel ? '清空筛选' : ''}}" bind:action="onClear" />
+  <view wx:elif="{{!hasMore}}" class="hint end">意向统计通过本链接提交的咨询、预约和订单</view>
+</view>
+</theme-shell>

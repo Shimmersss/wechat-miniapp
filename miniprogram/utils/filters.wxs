@@ -22,6 +22,12 @@ function maskMoney(n, privacy, digits) {
   return privacy ? '••••' : money(n, digits);
 }
 
+function currency(n, privacy, digits) {
+  if (privacy) return '¥••••';
+  if (n === null || n === undefined || n === '') return '—';
+  return n < 0 ? '−¥' + money(-n, digits) : '¥' + money(n, digits);
+}
+
 function percent(n, privacy) {
   if (privacy) return '••';
   if (n === null || n === undefined) return '--';
@@ -68,9 +74,19 @@ function tone(map, key) {
   return (map && map[key] && map[key].tone) || 'gray';
 }
 
+function battery(value) {
+  if (value === undefined || value === null || value === '') return '';
+  var s = value + '';
+  var end = s.slice(-1);
+  if (end === '%' || end === '％') s = s.slice(0, -1);
+  return s + '%';
+}
+
 module.exports = {
+  battery: battery,
   money: money,
   maskMoney: maskMoney,
+  currency: currency,
   percent: percent,
   maskImei: maskImei,
   code: code,

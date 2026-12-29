@@ -1,115 +1,188 @@
 const { createPage } = require('../../../utils/page');
-const api = require('../../../api/index');
-const { PERM } = require('../../../constants/roles');
-const { ROUTES } = require('../../../utils/router');
-const { UNIT_STATUS } = require('../../../constants/status');
-const { scan, unitCode } = require('../../../utils/scan');
+const { ROUTES, redirect } = require('../../../utils/router');
 const { confirmSensitive } = require('../../../utils/confirm');
-const { date } = require('../../../utils/format');
-const TONE = { matched: 'green', duplicate: 'gray', out_of_scope: 'red', unknown: 'red', error: 'red' };
-/** 扫码盘点：每扫一台立即比对应盘清单并保存，显示进度；待盘/已盘/异常三张清单 */
-createPage({
-  requireStaff: true, permission: PERM.STOCKTAKE,
-  data: {
-    id: '', session: null, input: '', last: null, scanning: false, busy: false, error: '', statusMap: UNIT_STATUS,
-    tab: 'pending', tabs: [{ value: 'pending', label: '待盘' }, { value: 'scanned', label: '已盘' }, { value: 'extra', label: '异常' }],
-    list: [], page: 0, more: true, listLoading: false
+const { scan, unitCode, serialValue } = require('../../../utils/scan');
+const api = require('../../../api/index');
+const { pageOptions } = require('./count-list');
+const { statusText } = require('./count-common');
+
+const marks = {
+  matched: { label: '已盘到', tone: 'green' }, duplicate: { label: '重复扫码', tone: 'gray' },
+  out_of_scope: { label: '范围外', tone: 'orange' }, unknown: { label: '未知编号', tone: 'orange' }
+};
+function parse(raw) {
+  const lines = String(raw || '').split(/\r\n?|\n/).map(v => v.trim()).filter(Boolean);
+  if (lines.length < 1 || lines.length > 100) throw Error('每次请输入 1～100 行编号');
+  return lines.map((v, i) => {
+    const code = unitCode(/^(S\/N|SN[\s:：#]|SERIAL(?:\s*NO\.?)?[\s:：#])/i.test(v) ? serialValue(v) : v);
+    if (!/^[a-z0-9-]{1,80}$/i.test(code)) throw Error('第 ' + (i + 1) + ' 行无法识别，请核实标签或串码');
+    return code;
+  });
+}
+function signal(result) {
+  try {
+    if (result === 'matched') wx.vibrateShort?.({ type: 'light' });
+    else if (result === 'duplicate') wx.vibrateShort?.({ type: 'medium' });
+    else wx.vibrateLong?.();
+  } catch (_) {}
+}
+
+const methods = {
+  ready() { return this.idle() && this.data.open && !this.data.loading && !this.data.error; },
+  onResult() {
+    const id = this.data.summary?.reportId;
+    if (this.idle() && id) redirect(ROUTES.STOCKTAKE_RESULT, { id });
   },
-  onLoad(query) { this.setData({ id: query.id }); return this.refresh(); },
-  onShow() { if (this.loaded && !this.data.scanning) return this.refresh(); },
-  onPullDownRefresh() { return this.refresh().finally(() => wx.stopPullDownRefresh()); },
-  onReachBottom() { if (this.data.more && !this.data.listLoading) return this.loadList(false); },
-  async refresh() {
-    try { this.setData({ session: await api.inventory.stocktakeSession(this.data.id), error: '' }); } catch (e) { return this.setData({ error: e.message }); }
-    this.loaded = true;
-    return this.loadList(true);
+  onManual() {
+    if (this.ready()) this.setData({ panel: 'manual', issue: '', message: '' });
   },
-  async loadList(reset) {
-    const revision = this.listRevision = (this.listRevision || 0) + 1, page = reset ? 1 : this.data.page + 1;
-    this.setData({ listLoading: true, ...(reset ? { list: [], more: true } : {}) });
+  onInput(e) {
+    if (this.data.saving || this.data.pending) return;
+    const input = e.detail.value;
+    this.setData({ input, count: input.split(/\r\n?|\n/).filter(v => v.trim()).length, issue: '' });
+  },
+  onReceipt() {
+    if (this.idle() && this.data.last) this.setData({ panel: 'feedback', issue: '' });
+  },
+  presentScans(receipt) {
+    const feedback = receipt.list.map((x, index) => ({
+      index, ...x, ...marks[x.result], statusText: statusText(x.status),
+      info: x.previousScanner ? x.previousScanner + ' 已登记，本次不重复计数' : x.message
+    }));
+    const summary = [
+      ['matched','盘到'], ['duplicate','重复'], ['unknown','未知'], ['out_of_scope','范围外']
+    ].map(([key, label]) => {
+      const n = feedback.filter(x => x.result === key).length;
+      return n ? label + ' ' + n : '';
+    }).filter(Boolean).join(' · ');
+    const count = feedback.length;
+    const last = count === 1 ? feedback[0] : {
+      label: '本批 ' + count + ' 条', tone: feedback.every(x => x.result === 'matched') ? 'green' : 'orange', info: summary
+    };
+    this.setData({ feedback, last, input: '', count: 0, message: '', issue: '', panel: count > 1 ? 'feedback' : '' });
+    signal(last.result || (last.tone === 'green' ? 'matched' : 'unknown'));
+  },
+  async sendCodes(codes) {
+    const receipt = await this.execute('sessions.scan', request =>
+      api.inventory.scanStocktake(this.data.id, { codes, ...request }));
+    if (!receipt) return null;
+    this.presentScans(receipt);
+    return receipt;
+  },
+  async onSubmitCodes() {
+    if (!this.ready() || this.data.panel !== 'manual') return;
+    let codes;
+    try { codes = parse(this.data.input); }
+    catch (error) { this.setData({ issue: error.message }); return; }
+    this.setData({ saving: true, issue: '' });
     try {
-      const res = await api.inventory.stocktakeUnits(this.data.id, { state: this.data.tab, page, pageSize: 20 });
-      if (revision !== this.listRevision) return;
-      const rows = res.list.map(r => ({ ...r, timeText: date(r.scannedAt, 'MM-DD HH:mm') })), list = reset ? rows : this.data.list.concat(rows);
-      this.setData({ list, page, more: list.length < res.total });
-    } catch (e) { if (revision === this.listRevision) this.setData({ error: e.message }); }
-    finally { if (revision === this.listRevision) this.setData({ listLoading: false }); }
-  },
-  onTab(e) { if (e.currentTarget.dataset.value !== this.data.tab) { this.setData({ tab: e.currentTarget.dataset.value }); return this.loadList(true); } },
-  onInput(e) { this.setData({ input: e.detail.value }); },
-  open() { return this.data.session && this.data.session.status === 'open'; },
-  onAdd() {
-    const code = unitCode(this.data.input);
-    if (!code || code.length > 80) return this.$toast('请输入有效设备编号或串码');
-    return this.submit(code, true);
-  },
-  /** 提交一个编号；返回服务端比对结果，失败返回 null */
-  async submit(code, reload) {
-    if (this.data.busy || !this.open()) return null;
-    this.setData({ busy: true, error: '' });
-    try {
-      const r = await api.inventory.scanStocktake(this.data.id, { code });
-      const { result, message, unit, expectedCount, scannedCount, extraCount } = r;
-      this.setData({ input: '', last: { result, message, code: r.code, name: unit ? unit.name : '', imeiMasked: unit ? unit.imeiMasked : '', tone: TONE[result] }, session: { ...this.data.session, expectedCount, scannedCount, extraCount } });
-      try { if (result === 'matched') wx.vibrateShort({ type: 'light' }); else if (result !== 'duplicate') wx.vibrateLong(); } catch (_) { /* 无震动能力时忽略 */ }
-      if (reload) this.loadList(true);
-      return r;
-    } catch (e) {
-      this.setData({ last: { result: 'error', message: e.message, code, tone: 'red' } });
-      return null;
-    } finally { this.setData({ busy: false }); }
-  },
-  async onScan() {
-    if (!this.open()) return;
-    let raw;
-    try { raw = await scan(); } catch (_) { return; }
-    return this.submit(unitCode(raw), true);
-  },
-  /** 连续扫码：每扫一台自动保存并再次打开扫码框，取消扫码即停止 */
-  async onScanLoop() {
-    if (!this.open() || this.data.scanning) return;
-    this.setData({ scanning: true });
-    try {
-      for (;;) {
-        let raw;
-        try { raw = await scan(); } catch (_) { break; }
-        if (!(await this.submit(unitCode(raw), false))) break;
+      const result = await this.sendCodes(codes);
+      if (result) await this.afterScan();
+    } catch (error) {
+      if (this.__authOk) {
+        this.setData({ issue: error.message });
+        if (Number(error.code) === 409) await this.load();
       }
+    } finally { if (this.__authOk) this.setData({ saving: false }); }
+  },
+  async afterScan() {
+    await this.load();
+    if (this.__authOk && this.__visible) wx.pageScrollTo({ scrollTop: 0, duration: 120 });
+  },
+  onScan() { return this.readCamera(false); },
+  onScanLoop() { return this.readCamera(true); },
+  async readCamera(continuous) {
+    if (!this.ready() || this.data.panel) return;
+    this.setData({ scanning: true, message: '' });
+    let refresh = false;
+    try {
+      do {
+        let raw;
+        try { raw = await scan(); }
+        catch (error) {
+          if (!String(error.errMsg || error.message || '').includes('cancel') && this.__authOk)
+            this.setData({ message: '相机无法读取，可检查相机权限或手动录入' });
+          break;
+        }
+        if (!this.__authOk) break;
+        if (!this.__visible) { this.resumeInput = raw; break; }
+        const codes = parse(raw);
+        if (codes.length !== 1) throw Error('一次只扫一张标签，多台请用批量录入');
+        const receipt = await this.sendCodes(codes);
+        if (!receipt) break;
+        refresh = true;
+        if (!continuous || receipt.list[0].result !== 'matched' || receipt.scannedCount >= receipt.expectedCount) break;
+        this.$toast('已盘 ' + receipt.scannedCount + ' / ' + receipt.expectedCount);
+      } while (this.__authOk && this.__visible);
+    } catch (error) {
+      if (this.__authOk) this.setData({ message: error.message || '扫码未完成' });
+      refresh = true;
     } finally {
-      this.setData({ scanning: false });
-      this.loadList(true);
+      if (this.__authOk) {
+        this.setData({ scanning: false });
+        if (refresh && this.__visible && !this.data.pending) await this.afterScan();
+      }
     }
   },
-  onUnit(e) { if (e.currentTarget.dataset.id) this.$go(ROUTES.INVENTORY_DETAIL, { id: e.currentTarget.dataset.id }); },
-  onClose() {
-    const s = this.data.session;
-    if (!this.open() || this.data.busy) return;
-    const rest = s.expectedCount - s.scannedCount;
-    wx.showModal({
-      title: '结束盘点',
-      content: `应盘 ${s.expectedCount} 台，已盘 ${s.scannedCount} 台。` + (rest ? `未盘的 ${rest} 台将记为缺失（盘点期间已售出、出借的单独列出）。` : '') + '结束后不能继续扫码。',
-      confirmText: '结束盘点',
-      success: r => { if (r.confirm) this.close(); }
-    });
-  },
-  /** 结束接口可重复调用：已结束的单返回同一结果 */
-  async close() {
-    this.setData({ busy: true, error: '' });
+  async undoEntry(e) {
+    const scanId = e.currentTarget.dataset.id;
+    const source = this.data.panel === 'feedback' ? this.data.feedback : this.data.list;
+    const row = source.find(x => x.scanId === scanId && (x.canUndo || x.result && x.result !== 'duplicate' && !x.reversed));
+    if (!this.ready() || !row) return;
+    this.setData({ saving: true, message: '', issue: '' });
     try {
-      const result = await api.inventory.closeStocktake(this.data.id);
-      this.setData({ session: { ...this.data.session, status: 'closed', stocktakeId: result.id } });
-      this.$go(ROUTES.STOCKTAKE_RESULT, { id: result.id });
-    } catch (e) { this.setData({ error: e.message }); } finally { this.setData({ busy: false }); }
+      const { confirmed, reason } = await confirmSensitive({
+        title: '撤销本次扫码', confirmText: '撤销', needReason: true,
+        content: (row.name || '异常编号') + (row.code && !this.data.privacy ? ' · ' + row.code : '') +
+          ' 将从已盘或异常清单移除。保留撤销记录，可以重新扫码。'
+      });
+      if (!confirmed || !this.__authOk || !this.__visible) return;
+      const outcome = await this.execute('sessions.undo', request =>
+        api.inventory.undoStocktake(this.data.id, { scanId, reason, ...request }));
+      if (!outcome) return;
+      this.setData({ last: null, feedback: [], panel: '' });
+      this.$toast('已撤销这一笔', 'success');
+      await this.load();
+    } catch (error) { await this.onFailure(error); }
+    finally { if (this.__authOk) this.setData({ saving: false }); }
   },
-  onResult() { if (this.data.session && this.data.session.stocktakeId) this.$go(ROUTES.STOCKTAKE_RESULT, { id: this.data.session.stocktakeId }); },
-  async onCancel() {
-    if (!this.open() || this.data.busy) return;
-    const confirmation = await confirmSensitive({ title: '作废盘点单', content: '请填写作废原因，扫码记录不会生成盘点结果', needReason: true, confirmText: '作废' });
-    if (!confirmation.confirmed) return;
-    this.setData({ busy: true, error: '' });
+  async onReview() {
+    if (!this.ready()) return;
+    this.setData({ saving: true, issue: '', message: '', review: null, panel: 'review' });
     try {
-      this.setData({ session: await api.inventory.cancelStocktake(this.data.id, { reason: confirmation.reason }) });
-      this.$toast('已作废');
-    } catch (e) { this.setData({ error: e.message }); } finally { this.setData({ busy: false }); }
+      const review = await api.inventory.reviewStocktake(this.data.id);
+      if (this.__authOk) this.setData({ review });
+    } catch (error) { await this.onFailure(error); }
+    finally { if (this.__authOk) this.setData({ saving: false }); }
+  },
+  async onFinish(e) {
+    const cancel = e.currentTarget.dataset.value === 'cancel';
+    const { summary, review, panel, id } = this.data;
+    if (!this.ready() || (cancel ? panel !== 'info' : panel !== 'review' || !review)) return;
+    this.setData({ saving: true, issue: '', message: '' });
+    try {
+      const { confirmed, reason } = await confirmSensitive({
+        title: cancel ? '作废盘点单' : '确认结束盘点', confirmText: cancel ? '作废' : '结束盘点', needReason: cancel,
+        content: cancel ? '已盘 ' + summary.scannedCount + ' 台，作废后不能再扫，不生成盘点结果。原扫码记录保留。' :
+          '盘到 ' + review.scannedCount + ' 台，缺失 ' + review.missingCount + ' 台，异常 ' + review.extraCount +
+          ' 项。结束后不能再扫，差异待处理，库存保持不变。'
+      });
+      if (!confirmed || !this.__authOk || !this.__visible) return;
+      const result = cancel ? await this.execute('sessions.cancel', request =>
+        api.inventory.cancelStocktake(id, { reason, revision: summary.revision, ...request }))
+        : await this.execute('sessions.close', request => api.inventory.closeStocktake(id, { version: review.version, ...request }));
+      if (!result) return;
+      this.setData({ panel: '', last: null, feedback: [], open: false, input: '' });
+      if (result.reportId) redirect(ROUTES.STOCKTAKE_RESULT, { id: result.reportId });
+      else { this.$toast('已作废'); await this.load(); }
+    } catch (error) { await this.onFailure(error); }
+    finally { if (this.__authOk) this.setData({ saving: false }); }
+  },
+  async onFailure(error) {
+    if (!this.__authOk) return;
+    this.setData({ panel: '', message: error.message || '操作未完成，请刷新核对' },
+      () => wx.pageScrollTo({ scrollTop: 0, duration: 120 }));
+    if (Number(error.code) === 409) await this.load();
   }
-});
+};
+createPage(pageOptions(false, { data: { review: null, last: null, feedback: [], input: '', count: 0 }, methods }));

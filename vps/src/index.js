@@ -1,32 +1,47 @@
-const fs = require("node:fs");
 const { runtime } = require("./runtime");
 const { createApp } = require("./app");
+const { readTls, publicProblem } = require("./config");
+const { requireReady } = require("./readiness");
 
-(async () => {
-  const { TLS_CERT_FILE, TLS_KEY_FILE } = process.env;
-  if (!!TLS_CERT_FILE !== !!TLS_KEY_FILE) throw new Error("需同时配置 TLS 证书和私钥");
-  if (TLS_CERT_FILE && /^http:/.test(process.env.PUBLIC_ORIGIN || "")) throw new Error("PUBLIC_ORIGIN 为 HTTP 时不要配置 TLS 证书");
-  const https = TLS_CERT_FILE ? { cert: fs.readFileSync(TLS_CERT_FILE), key: fs.readFileSync(TLS_KEY_FILE) } : undefined;
+async function start() {
   const system = runtime();
-  system.pool.on("error", (error) => console.error("[pg] idle connection", error.code));
+  const { config, pool, release } = system;
+  pool.on("error", error => console.error("[pg] idle connection", error.code));
   let app;
   try {
-    const initialized = await system.pool.query("SELECT role_key FROM roles WHERE role_key = 'boss'");
-    if (!initialized.rowCount) throw new Error("数据库尚未初始化，请先执行 VPS 迁移");
+    const https = readTls();
+    await requireReady(pool, release);
     app = await createApp({ ...system, https, logger: true });
-    await app.listen({ host: process.env.HOST || "127.0.0.1", port: Number(process.env.PORT || 3000) });
+    await app.listen({ host: config.host, port: config.port });
+    app.log.info({ release: release.source.slice(0, 12), routes: release.routes }, "ready");
+    for (const warning of config.warnings) app.log.warn(warning);
   } catch (error) {
-    await system.pool.end();
+    if (app) await app.close().catch(() => {});
+    await pool.end();
     throw error;
   }
-  async function stop() {
-    await app.close();
-    await system.pool.end();
+
+  let draining;
+  function stop() {
+    if (!draining) draining = (async () => {
+      const timer = setTimeout(() => app.server.closeAllConnections(), 30000);
+      timer.unref();
+      try {
+        await app.close();
+      } finally {
+        clearTimeout(timer);
+        await pool.end();
+      }
+    })();
+    return draining;
   }
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
-    stop().catch((error) => { console.error(error.message); process.exitCode = 1; });
+    stop().catch(error => { console.error(publicProblem(error)); process.exitCode = 1; });
   });
-})().catch((error) => {
-  console.error(error.message);
+  return { app, stop };
+}
+if (require.main === module) start().catch(error => {
+  console.error(publicProblem(error));
   process.exitCode = 1;
 });
+module.exports = { start };

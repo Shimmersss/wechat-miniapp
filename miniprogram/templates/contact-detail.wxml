@@ -1,0 +1,112 @@
+<view class="container follow-page">
+  <view wx:if="{{notice}}" class="receipt-row">{{notice}}</view>
+  <view wx:if="{{pending && !saving}}" class="row gap-sm card retry">
+    <text class="small flex-1">{{pending.type === 'note' ? '跟进备注' : '进度变更'}}等待回执</text>
+    <button class="btn btn-primary btn-sm" bindtap="onRetry">原样重试</button>
+  </view>
+  <view wx:if="{{error}}" class="service-error row gap-sm">
+    <text class="flex-1">{{error}}</text><text bindtap="onRetryRead">重新读取</text>
+  </view>
+  <view wx:if="{{loading && !detail}}" class="more">正在核对服务进度…</view>
+  <block wx:if="{{detail}}">
+    <view class="service-banner">
+      <image class="ribbon" src="/assets/account/wave.svg" mode="aspectFill" />
+      <view class="progress">
+        <view class="row">
+          <text>{{detail.kindLabel}} · 尾号 {{detail.shortNo}}</text>
+          <view wx:if="{{internal && detail.unit}}" class="privacy-button" role="button" aria-label="{{privacy ? '显示金额' : '隐藏金额'}}" bindtap="togglePrivacy">
+            <image src="/assets/icons/ui-{{privacy ? 'hidden' : 'visible'}}-white.svg" />
+          </view>
+        </view>
+        <view class="progress-title">{{detail.label}}</view>
+        <view class="progress-note">{{detail.description}}</view>
+      </view>
+    </view>
+    <view wx:if="{{detail.date}}" class="card appointment row gap-sm">
+      <image class="calendar" src="/assets/account/calendar.svg" />
+      <view class="flex-1">
+        <view class="muted tiny">{{detail.status === 'new' ? '意向到店时间' : '预约时间'}} · 北京时间</view>
+        <view class="slot">{{detail.date}} · {{detail.slot}}</view>
+      </view>
+    </view>
+    <view class="card follow-card">
+      <view wx:if="{{detail.unit}}" class="row-start product-line">
+        <image class="item-cover" mode="aspectFill" wx:if="{{!coverError && detail.unit.cover}}" src="{{detail.unit.cover}}" bindtap="onPreview" binderror="onPhotoError" />
+        <image wx:else class="type-icon" src="/assets/account/record.svg" />
+        <view class="flex-1">
+          <view class="h3 user-copy">{{detail.title}}</view>
+          <view wx:if="{{detail.specs}}" class="small muted user-copy">{{detail.specs}}</view>
+          <view wx:if="{{f.code(detail.unit)}}" class="tiny muted">{{f.code(detail.unit)}}</view>
+        </view>
+      </view>
+      <view wx:if="{{detail.unit}}" class="row gap-sm snapshot">
+        <text class="small muted">{{detail.priceLabel}}{{detail.saleRecorded ? ' · 成交以小票为准' : detail.kind === 'order' ? '' : ' · 不锁价'}}</text>
+        <price-tag size="sm" value="{{detail.amount}}" privacy="{{internal && privacy}}" />
+      </view>
+      <view wx:if="{{detail.content}}" class="request-text user-copy">{{detail.content}}</view>
+      <view class="row gap-sm info-line"><text class="muted">称呼</text><text class="flex-1 user-copy">{{detail.name || '未填写'}}</text></view>
+      <view class="row gap-sm info-line">
+        <text class="muted">联系手机</text>
+        <text class="flex-1 num" bindtap="onReveal">{{phoneOpen ? detail.phone : detail.phoneMasked}}</text>
+        <text class="service-link" bindtap="onReveal">{{phoneOpen ? '收起' : '查看'}}</text>
+        <button wx:if="{{internal && detail.phone}}" class="btn btn-soft btn-sm" bindtap="onCall">拨打</button>
+      </view>
+      <view wx:if="{{internal}}" class="row gap-sm info-line">
+        <text class="muted">来源</text>
+        <text class="flex-1 user-copy">{{detail.sourceLabel}}{{detail.agentOrder.agentName || detail.shareOwnerName ? ' · ' + (detail.agentOrder.agentName || detail.shareOwnerName) : ''}}</text>
+      </view>
+      <view wx:if="{{internal && detail.agentOrder && detail.agentOrder.markup !== undefined}}" class="row gap-sm info-line">
+        <text class="muted">代理加价</text><text class="flex-1 num">¥{{f.maskMoney(detail.agentOrder.markup, privacy)}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{internal}}" class="card follow-card" id="follow-note">
+      <view class="row">
+        <view class="h3">跟进备注<text wx:if="{{notesTotal}}" class="note-qty">{{notesTotal}}</text></view>
+        <text wx:if="{{!pending}}" class="service-link" bindtap="onNote">{{noteOpen ? '收起' : draft ? '继续编辑' : '新增备注'}}</text>
+      </view>
+      <view class="tiny muted">仅有跟进权限的员工可见，不改变顾客进度。</view>
+      <view wx:if="{{noteOpen}}" class="note-editor">
+        <textarea class="note-content" placeholder="记录已沟通的内容和下一步安排" placeholder-class="muted" value="{{draft}}" maxlength="1000" cursor-spacing="112" disabled="{{saving || !!pending}}" bindinput="onDraft" />
+        <view wx:if="{{problem}}" class="small note-error">{{problem}}</view>
+        <view class="row mt-sm">
+          <text class="tiny muted">{{draft.length}} / 1000</text>
+          <button class="btn btn-primary btn-sm" bindtap="onAddNote" loading="{{saving}}" disabled="{{loading || saving || !!pending || !draft}}">保存备注</button>
+        </view>
+      </view>
+      <view wx:for="{{notes}}" wx:key="id" class="note">
+        <view class="row gap-sm muted tiny"><text class="flex-1 ellipsis">{{item.operator}}</text><text>{{item.time}}</text></view>
+        <view class="user-copy note-body">{{item.content}}</view>
+      </view>
+      <view wx:if="{{notesError}}" class="service-error row gap-sm mt"><text class="flex-1">{{notesError}}</text><text bindtap="onOlderNotes">重试</text></view>
+      <view wx:elif="{{notesLoading || notes.length < notesTotal}}" class="more" bindtap="onOlderNotes">{{notesLoading ? '加载中…' : '查看较早备注'}}</view>
+    </view>
+
+    <view class="card follow-card">
+      <view class="h3">服务进度</view>
+      <view class="timeline">
+        <view wx:for="{{detail.timeline}}" wx:key="id" class="stage {{index === 0 ? 'latest' : ''}}">
+          <view class="dot"></view>
+          <view class="row gap-sm"><text class="stage-event flex-1">{{item.label}}</text><text class="num tiny muted">{{item.time}}</text></view>
+          <view class="small muted user-copy">{{item.actor}}{{item.note ? ' · ' + item.note : ''}}</view>
+        </view>
+      </view>
+    </view>
+    <block wx:if="{{!pending && !noteOpen && !undo}}">
+      <view wx:if="{{internal && others.length}}" class="row secondary-actions">
+        <text wx:for="{{others}}" wx:key="value" data-value="{{item.value}}" bindtap="onChange">{{item.label}}</text>
+      </view>
+      <view wx:if="{{!internal && detail.canCancel}}" class="secondary-actions" bindtap="onChange">{{cancelText}}</view>
+    </block>
+    <view wx:if="{{undo || (internal && !noteOpen && (primary || detail.canStartSale || detail.salesOrderId))}}" class="footer-space"></view>
+  </block>
+</view>
+<view wx:if="{{undo}}" class="footer-bar">
+  <text class="small flex-1 undo-label">已更新为“已联系”</text>
+  <button class="btn btn-soft" bindtap="onUndo" disabled="{{saving || loading}}">撤销</button>
+</view>
+<view wx:elif="{{internal && detail && !pending && !noteOpen && (primary || detail.canStartSale || detail.salesOrderId)}}" class="footer-bar">
+  <button wx:if="{{primary}}" class="btn {{detail.canStartSale ? 'btn-soft' : 'btn-primary'}}" bindtap="onChange" data-value="{{primary.value}}" disabled="{{loading || saving}}">{{primary.label}}</button>
+  <button wx:if="{{detail.canStartSale}}" class="btn btn-primary" bindtap="onSale" disabled="{{loading || saving}}">{{detail.agentOrder ? '按分享价开单' : detail.pickAtCounter ? '到店选机开单' : '按现价开单'}}</button>
+  <button wx:elif="{{detail.salesOrderId}}" class="btn btn-primary" bindtap="onOrder" disabled="{{loading || saving}}">查看关联销售单</button>
+</view>

@@ -1,0 +1,29 @@
+.ln-page { padding: 0 var(--gutter) calc(36rpx + env(safe-area-inset-bottom)); color: var(--c-ink); }
+.ln-card { border-radius: var(--radius-lg); padding: 28rpx; margin-bottom: 20rpx; background: var(--c-surface); box-shadow: var(--e1); }
+.ln-title { font-size: 32rpx; line-height: 1.36; font-weight: 710; word-break: break-all; }
+.ln-heading { font-size: 36rpx; font-weight: 730; line-height: 1.4; }
+.ln-bold { font-size: 28rpx; font-weight: 650; word-break: break-all; }
+.ln-sub { margin-top: 6rpx; font-size: 24rpx; line-height: 1.52; color: var(--c-muted); }
+.ln-hint { color: var(--c-muted); font-size: 25rpx; line-height: 1.6; }
+.ln-alert,.ln-issue { margin-bottom: 20rpx; padding: 22rpx 26rpx; border-radius: var(--radius); background: var(--c-orange-soft); color: var(--c-orange); font-size: 26rpx; line-height: 1.55; }
+.ln-issue { color: var(--c-red); background: var(--c-red-soft); word-break: break-all; }
+.ln-direction { flex: none; width: 80rpx; height: 80rpx; }
+.ln-flag { padding: 8rpx 17rpx; font-size: 24rpx; font-weight: 650; color: var(--c-accent); background: var(--c-accent-soft); border-radius: var(--radius-sm); }
+.ln-flag.late { color: var(--c-red); background: var(--c-red-soft); }
+.ln-flag.due { color: var(--c-orange); background: var(--c-orange-soft); }
+.ln-flag.done { color: var(--c-muted); background: var(--c-well); }
+.ln-link { display: flex; align-items: center; justify-content: center; min-height: 68rpx; color: var(--c-accent); font-size: 26rpx; font-weight: 650; }
+.ln-icon { width: 36rpx; height: 36rpx; flex: none; }
+.ln-chevron { width: 30rpx; height: 30rpx; flex: none; }
+.ln-meta { color: var(--c-ink-2); font-size: 26rpx; line-height: 1.6; word-break: break-all; }
+.ln-touch { display: flex; align-items: center; justify-content: center; width: 76rpx; height: 80rpx; flex: none; }
+.ln-foot { padding: 24rpx 0; text-align: center; color: var(--c-muted); font-size: 24rpx; }
+.ln-touched { opacity: .72; }
+.ln-tabs { width: 100%; white-space: nowrap; }
+.ln-tab { display: inline-flex; align-items: center; padding: 0 26rpx; margin-right: 12rpx; border-radius: var(--radius-pill); height: 70rpx; background: var(--c-surface); color: var(--c-ink-2); font-size: 26rpx; font-weight: 580; }
+.ln-tab:last-child { margin-right: 0; }
+.ln-tab.on { background: var(--c-selected); color: var(--c-on-selected); font-weight: 670; }
+.ln-tab text { margin-left: 10rpx; font-variant-numeric: tabular-nums; }
+.ln-footer button.btn-primary { flex: 1.4; }
+.ln-footer button.btn-soft { flex: .85; }
+.ln-footer .ln-link { min-width: 132rpx; }

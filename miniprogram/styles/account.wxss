@@ -1,0 +1,28 @@
+.account { display: flex; flex-direction: column; gap: var(--gap); }
+.identity {
+  position: relative; overflow: hidden; display: flex; gap: 24rpx; align-items: center;
+  padding: 42rpx 30rpx; min-height: 188rpx; color: var(--hero-ink);
+  background: var(--hero-bg); box-shadow: var(--e2); border-radius: var(--radius-lg);
+}
+.identity .wave { pointer-events: none; position: absolute; right: 0; bottom: 0; width: 320rpx; height: 222rpx; }
+.identity .avatar { width: 100rpx; height: 100rpx; padding: 5rpx; border: 2rpx solid var(--hero-chip); border-radius: var(--radius-pill); box-sizing: border-box; flex: none; }
+.identity .info { position: relative; flex: 1; min-width: 0; }
+.identity .name { font-size: 38rpx; font-weight: 740; line-height: 1.3; }
+.identity .caption { display: flex; align-items: center; gap: 12rpx; color: var(--hero-ink-2); font-size: 25rpx; margin-top: 12rpx; }
+.identity .role { flex-shrink: 0; padding: 3rpx 14rpx; border-radius: var(--radius-pill); background: var(--hero-chip); font-weight: 600; color: var(--hero-ink); }
+.identity .entry { flex-shrink: 0; position: relative; padding: 0 24rpx; height: 72rpx; line-height: 72rpx; color: var(--c-on-lime); background: var(--c-lime); border-radius: var(--radius-pill); font-size: 26rpx; }
+.account-section { background: var(--c-surface); border-radius: var(--radius-lg); box-shadow: var(--e1); padding: 0 28rpx; }
+.account-line { display: flex; align-items: center; position: relative; gap: 21rpx; min-height: 110rpx; padding: 16rpx 0; }
+.account-line + .account-line::before { content: ""; position: absolute; left: 83rpx; top: 0; right: 0; height: 1rpx; background: var(--c-line); }
+.account-icon { flex: none; width: 62rpx; height: 62rpx; }
+.account-title { flex: 1; min-width: 0; font-size: 29rpx; font-weight: 580; }
+.account-meta { color: var(--c-muted); font-size: 25rpx; }
+.account-chevron { width: 30rpx; height: 30rpx; flex: none; }
+.account-press { opacity: .63; }
+.account button.sign-out { color: var(--c-red); background: var(--c-surface); font-size: 28rpx; border-radius: var(--radius-lg); box-shadow: var(--e1); }
+.account-warning { background: var(--c-red-soft); padding: 20rpx 24rpx; border-radius: var(--radius); font-size: 26rpx; color: var(--c-red); line-height: 1.6; }
+@media (max-width: 345px) {
+  .identity { padding: 36rpx 24rpx; gap: 18rpx; }
+  .identity .avatar { width: 88rpx; height: 88rpx; }
+  .identity .entry { padding: 0 19rpx; }
+}

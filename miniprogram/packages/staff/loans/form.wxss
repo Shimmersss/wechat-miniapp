@@ -1,0 +1,27 @@
+.ln-field { margin-top: 28rpx; }
+.ln-label { font-size: 26rpx; font-weight: 600; margin-bottom: 12rpx; color: var(--c-ink-2); }
+.ln-star { color: var(--c-red); }
+.ln-input,.ln-text,.ln-box,.ln-with-scan { background: var(--c-well); width: 100%; border-radius: var(--radius); padding: 0 22rpx; font-size: 28rpx; height: 88rpx; line-height: 88rpx; }
+.ln-text { padding: 20rpx 22rpx; height: 162rpx; line-height: 1.55; }
+.ln-with-scan { padding-right: 0; }
+.ln-with-scan input { font-size: 28rpx; height: 80rpx; line-height: 80rpx; }
+.ln-with-scan .ln-touch { width: 90rpx; height: 88rpx; }
+.ln-with-scan .ln-icon { width: 44rpx; height: 44rpx; }
+.ln-mode { padding: 7rpx; background: var(--c-well); border-radius: var(--radius-pill); }
+.ln-mode view { padding: 12rpx 38rpx; font-size: 26rpx; font-weight: 620; color: var(--c-muted); border-radius: var(--radius-pill); }
+.ln-mode .chosen { background: var(--c-surface); box-shadow: var(--e1); color: var(--c-accent); }
+.ln-presets { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 14rpx; }
+.ln-presets view { padding: 0 24rpx; line-height: 64rpx; color: var(--c-ink-2); background: var(--c-well); border-radius: var(--radius-pill); font-size: 25rpx; font-weight: 560; }
+.ln-presets .chosen { background: var(--c-accent-soft); color: var(--c-accent); font-weight: 680; }
+.ln-images { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16rpx; margin-top: 18rpx; }
+.ln-img,.ln-add { text-align: center; color: var(--c-ink-2); font-size: 23rpx; height: 144rpx; border-radius: var(--radius); overflow: hidden; background: var(--c-well); }
+.ln-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8rpx; }
+.ln-img image { display: block; width: 100%; height: 92rpx; }
+.ln-delete-photo { height: 52rpx; line-height: 52rpx; }
+.ln-device { display: flex; gap: 18rpx; padding: 24rpx 0; border-top: 1rpx solid var(--c-line); }
+.ln-device:first-child { padding-top: 0; border: 0; }
+.ln-device:last-child { padding-bottom: 0; }
+.ln-count { display: flex; align-items: center; justify-content: center; height: 44rpx; width: 44rpx; flex: none; background: var(--c-well); border-radius: var(--radius-sm); font-size: 24rpx; font-weight: 620; color: var(--c-ink-2); }
+.ln-device .ln-meta { margin-top: 4rpx; font-variant-numeric: tabular-nums; }
+.ln-device .ln-touch { margin-right: -20rpx; }
+.ln-again { margin-left: 14rpx; font-size: 24rpx; color: var(--c-accent); font-weight: 600; }

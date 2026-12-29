@@ -1,8 +1,12 @@
 const { runtime } = require("./runtime");
+const { requireReady } = require("./readiness");
+const { publicProblem, SetupError } = require("./config");
 
 (async () => {
-  const { pool, rpc } = runtime();
+  const { pool, rpc, release } = runtime();
   try {
+    if (!process.env.MAINTENANCE_KEY) throw new SetupError("维护任务需要独立的维护密钥");
+    await requireReady(pool, release);
     await rpc("agent_release_expired", {});
     const maintenance = require("../.runtime/shared/maintenance-runtime");
     const result = await maintenance.run({
@@ -16,6 +20,6 @@ const { runtime } = require("./runtime");
     await pool.end();
   }
 })().catch((error) => {
-  console.error(error.message);
+  console.error(publicProblem(error));
   process.exitCode = 1;
 });

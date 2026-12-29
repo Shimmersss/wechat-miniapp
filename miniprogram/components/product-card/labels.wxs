@@ -1,0 +1,15 @@
+// 商品卡直接在视图层拼接公开规格，避免每张卡挂载时再回写一次 setData。
+function spec(ram, storage, color) {
+  var memory = ram && storage ? ram + '+' + storage : ram || storage || '';
+  return memory && color ? memory + ' · ' + color : memory || color || '';
+}
+
+function battery(value) {
+  if (value === null || value === undefined) return '';
+  var s = (value + '').trim();
+  if (s.slice(-1) === '%') s = s.slice(0, -1);
+  var n = s * 1;
+  return !s || isNaN(n) || n === Infinity || n === -Infinity ? '' : s + '%';
+}
+
+module.exports = { spec: spec, battery: battery };

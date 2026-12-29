@@ -1,0 +1,51 @@
+<view class="box">
+  <view class="row">
+    <view class="heading">销售与退款</view>
+    <view class="soft-link" bindtap="onDisclosure" aria-role="button">统计口径<image class="{{showDefinition ? 'up' : 'down'}}" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+  </view>
+  <view wx:if="{{showDefinition}}" class="notes leading">
+    <view>按北京时间的实际收退款日统计。退货冲回原成本，退差价只减收入。</view>
+    <view>期内净收除以成交单数得到客单价。均台毛利按期内销售台次计算。</view>
+    <view wx:if="{{overview.openingStock !== undefined}}">动销率为销售台次除以期初可售库存，期初为 {{overview.openingStock}} 台。期内补货后可能超过 100%。</view>
+  </view>
+  <view class="figures financials {{!privacy && (overview.profit >= 100000 || overview.profit <= -100000 || overview.avgOrder >= 100000 || overview.avgOrder <= -100000 || overview.avgProfit >= 100000 || overview.avgProfit <= -100000) ? 'wide' : ''}}">
+    <view><view class="tip">成交单数</view><view class="measure">{{overview.orders}}</view></view>
+    <view><view class="tip">客单价</view><view class="measure">{{overview.orders ? f.currency(overview.avgOrder,privacy) : '—'}}</view></view>
+    <view><view class="tip">动销率</view><view class="measure {{overview.sellThrough === undefined ? 'limited' : ''}}">{{overview.sellThrough === undefined ? '无权限查看' : overview.sellThrough === null ? '—' : f.percent(overview.sellThrough,privacy)}}</view></view>
+    <view><view class="tip">净毛利</view><view class="measure {{overview.profit === undefined ? 'limited' : ''}}">{{overview.profit === undefined ? '无权限查看' : f.currency(overview.profit,privacy)}}</view></view>
+    <view><view class="tip">均台毛利</view><view class="measure {{overview.avgProfit === undefined ? 'limited' : ''}}">{{overview.avgProfit === undefined ? '无权限查看' : overview.qty ? f.currency(overview.avgProfit,privacy,2) : '—'}}</view></view>
+    <view><view class="tip">毛利率</view><view class="measure {{overview.margin === undefined ? 'limited' : ''}}">{{overview.margin === undefined ? '无权限查看' : overview.amount > 0 ? f.percent(overview.margin,privacy) : '—'}}</view></view>
+  </view>
+  <view class="row detail-link" wx:if="{{canInventory && canSalesUnits}}" bindtap="onSoldUnits">
+    <text>{{salesOpen ? '该日成交的已售设备' : '本期成交的已售设备'}}</text>
+    <image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+  </view>
+</view>
+<view class="box">
+  <view class="row">
+    <view class="heading">净收排行</view>
+    <view class="row-start tabs">
+      <view wx:for="{{dimensions}}" wx:key="value" class="tab {{dimension === item.value ? 'picked' : ''}}" data-value="{{item.value}}" bindtap="onDimension" aria-role="button">{{item.label}}</view>
+    </view>
+  </view>
+  <view class="error" wx:if="{{rankError}}">{{rankError}}</view>
+  <view class="loading" wx:if="{{switching}}">正在切换…</view>
+  <empty-state wx:elif="{{!rankTotal}}" text="这段时间没有成交或退款" />
+  <block wx:else>
+  <view wx:for="{{ranks}}" wx:key="key" class="rank" bindtap="onSeller" data-id="{{item.key}}">
+    <view class="row gap-sm">
+      <text class="position num">{{index + 1}}</text>
+      <text class="flex-1 ellipsis unit-name">{{item.label}}</text>
+      <text class="measure num {{item.amount < 0 ? 'negative' : ''}}">{{f.currency(item.amount,privacy)}}</text>
+      <image wx:if="{{dimension === 'staff' && canSalesUnits}}" class="small-icon" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+    </view>
+    <view class="track" wx:if="{{!privacy}}"><view style="width: {{item.width}}%" class="fill {{item.amount < 0 ? 'loss' : ''}}"></view></view>
+    <view class="row tip">
+      <text>成交 {{item.qty}} 台次 · 退货 {{item.returnedQty}} 台</text>
+      <text>毛利 {{item.profit !== undefined ? f.currency(item.profit,privacy) : '无权限查看'}}</text>
+    </view>
+  </view>
+  </block>
+  <view wx:if="{{rankTotal > 5}}" class="more" bindtap="onToggleRanks" aria-role="button">{{expanded ? '收起' : '查看全部 ' + rankTotal + ' 项'}}</view>
+</view>
+<view class="refresh-note">北京时间 · {{asOfText}} 更新</view>

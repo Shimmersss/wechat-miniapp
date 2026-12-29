@@ -1,0 +1,83 @@
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="levels">
+    <view class="level-hero">
+      <view class="row between">
+        <view class="hero-title">{{keyword ? '匹配型号的现货缺口' : '现货缺口'}}</view>
+        <view class="how" bindtap="onExplain" aria-role="button">{{explaining ? '收起说明' : '怎么算'}}</view>
+      </view>
+      <view class="hero-row">
+        <view class="big num">{{counts ? counts.shortage : '—'}}<text> 台</text></view>
+        <view class="hero-small"><view>待补货</view><text class="num">{{counts ? counts.alerts : '—'}} 款</text></view>
+        <view class="hero-small"><view>无现货</view><text class="num">{{counts ? counts.empty : '—'}} 款</text></view>
+      </view>
+      <view class="explain" wx:if="{{explaining}}">
+        <view>按型号合并全部规格。可售数量低于该型号的最低量时，差额计入缺口。未设置的型号不统计。</view>
+        <view>锁定、借出、复检和维修中的设备不计入可售量。未验收的采购数量单独列出。</view>
+      </view>
+    </view>
+    <view class="bar">
+      <view class="find">
+        <image src="/assets/icons/ui-search{{dark?'-light':''}}.svg" />
+        <input class="flex-1" placeholder-class="placeholder" placeholder="搜品牌、型号或分类" maxlength="80" value="{{search}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" />
+        <view wx:if="{{search}}" class="touch" bindtap="onClear" aria-label="清空搜索" aria-role="button"><image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+      </view>
+      <view class="buckets">
+        <view wx:for="{{tabs}}" wx:key="key" class="tab {{filter===item.key?'current':''}}" data-key="{{item.key}}" bindtap="onBucket" aria-role="button">
+          <view class="num">{{counts ? counts[item.key] : '—'}}</view>{{item.label}}
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{list.length}}" class="help">仅统计可售现货<text wx:if="{{canEdit}}"> · 点最低量可修改提醒</text></view>
+    <view wx:for="{{list}}" wx:key="id" class="level {{item.state}}">
+      <view class="row between">
+        <view class="device flex-1" data-id="{{item.id}}" bindtap="onStock" aria-role="button">{{item.name}}</view>
+        <view class="flag">{{item.state==='off'?'未设置':item.state==='ok'?'已达标':item.state==='empty'?'无现货':'缺 '+item.shortage+' 台'}}</view>
+      </view>
+      <view wx:if="{{item.minimum}}" class="track"><view style="width:{{item.percent}}%"></view></view>
+      <view class="numbers">
+        <view class="metric" bindtap="onStock" data-id="{{item.id}}" aria-role="button">
+          <view>可售</view><view class="amount num">{{item.available}}<image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+        </view>
+        <view class="metric" bindtap="onEdit" data-id="{{item.id}}">
+          <view>最低量</view>
+          <view class="amount num {{canEdit?'link':''}}">{{item.minimum || (canEdit?'去设置':'—')}}<image wx:if="{{canEdit}}" src="/assets/icons/ui-edit{{dark?'-light':''}}.svg"/></view>
+        </view>
+        <view class="metric" wx:if="{{item.incoming!==undefined}}"><view>采购未验</view><view class="amount num">{{item.incoming}}</view></view>
+        <view class="metric" wx:if="{{item.uncovered!==undefined}}"><view>仍需补</view><view class="amount num {{item.uncovered?'warning':''}}">{{item.minimum ? item.uncovered : '—'}}</view></view>
+      </view>
+      <view class="act" wx:if="{{item.shortage>0 && item.incoming!==undefined && (item.incoming || canCreate)}}">
+        <text class="flex-1">{{item.uncovered===0?'待验收数量已覆盖缺口':item.incoming?'已扣除采购未验数量':'暂无在途或待验收的采购'}}</text>
+        <button class="btn btn-soft btn-sm" wx:if="{{canCreate && item.uncovered}}" data-id="{{item.id}}" bindtap="onPurchase">新建采购单</button>
+      </view>
+    </view>
+    <view class="problem" wx:if="{{error}}"><text>{{error}}</text><view class="link" bindtap="onRetry">重新加载</view></view>
+    <view class="empty-level" wx:elif="{{!list.length && !loading}}">
+      <image src="../dashboard/tools/{{filter==='alerts' && counts.watch?'done':'levels'}}.svg" />
+      <view class="device">{{keyword?'没有匹配的型号':!counts.watch?'还没设置提醒':filter==='empty'?'关注的型号都有现货':'目前无需补货'}}</view>
+      <view class="help">{{keyword?'换个词或查看全部型号':!counts.watch?(canEdit?'选择一个型号，设置最低可售数量。':'老板设置最低可售数后，这里会列出需要补货的型号。'):'库存变化后会自动更新提醒。'}}</view>
+      <button wx:if="{{keyword || canEdit}}" class="btn btn-soft btn-sm" bindtap="onShowAll">{{!counts.watch && canEdit && !keyword?'选型号设置':'查看全部型号'}}</button>
+    </view>
+    <view wx:elif="{{list.length || loading}}" class="end">{{loading?'正在读取库存…':more?'上拉继续查看':'共 '+total+' 款'}}</view>
+  </view>
+  <block wx:if="{{editor}}">
+    <view class="cover" bindtap="onCancel"></view>
+    <view class="panel">
+      <view class="row between"><view class="panel-name">设置补货提醒</view><view class="touch" aria-label="关闭" aria-role="button" bindtap="onCancel"><image src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view></view>
+      <view class="device">{{editor.name}}</view>
+      <view class="help">可售 {{editor.available}} 台 · {{editor.minimum ? '当前最低量 '+editor.minimum+' 台' : '尚未设置'}}</view>
+      <view class="control">
+        <view class="step" bindtap="onStep" data-by="-1" aria-role="button" aria-label="减少一台"><view class="minus"></view></view>
+        <input class="num" type="number" disabled="{{saving || review}}" maxlength="4" cursor-spacing="140" value="{{minimum}}" bindinput="onInput" placeholder="最低量" placeholder-class="placeholder" />
+        <view class="step" bindtap="onStep" data-by="1" aria-role="button" aria-label="增加一台"><image src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/></view>
+      </view>
+      <view class="help">所有规格合计，少于这个数量时提醒。不会自动下单。</view>
+      <view class="issue" wx:if="{{issue}}">{{issue}}</view>
+      <view class="buttons">
+        <button class="btn btn-soft" wx:if="{{editor.minimum && !review}}" disabled="{{saving}}" bindtap="onDisable">关闭提醒</button>
+        <button class="btn btn-primary flex-1" wx:if="{{review}}" loading="{{saving}}" disabled="{{saving}}" bindtap="onReadLatest">读取最新值</button>
+        <button class="btn btn-primary flex-1" wx:else loading="{{saving}}" disabled="{{saving}}" bindtap="onSave">保存设置</button>
+      </view>
+    </view>
+  </block>
+</theme-shell>

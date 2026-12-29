@@ -1,27 +1,95 @@
-<theme-shell>
-<view class="container">
-  <view class="row gap-sm mb"><input class="search-bar flex-1" placeholder="搜索供应商名称" value="{{keyword}}" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" /><button class="btn btn-soft btn-sm" bindtap="onSearch">搜索</button></view>
-  <view wx:if="{{selecting}}" class="notice">点选有效供应商，将带回采购单。</view>
-  <button wx:if="{{canManage}}" class="btn btn-primary btn-block mb-strong" bindtap="onAdd">＋ 新增供应商</button>
-  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm mt-sm" bindtap="onSearch">重试</button></view>
-  <view wx:for="{{list}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="onSelect">
-    <view class="row"><text class="h3 flex-1">{{item.name}}</text><status-pill text="{{item.active ? (selecting ? '选择' : '启用') : '已停用'}}" tone="{{item.active ? 'green' : 'gray'}}" /></view>
-    <view class="small muted mt-sm">{{item.contact || '未填联系人'}} {{item.phone}}</view>
-    <view wx:if="{{item.settle}}" class="small mt-sm">结算：{{item.settle}}</view>
-    <view wx:if="{{item.note}}" class="small muted mt-sm">{{item.note}}</view>
-    <view class="row-start gap-sm mt"><button wx:if="{{canManage}}" class="btn btn-soft btn-sm" data-id="{{item.id}}" catchtap="onEdit">编辑档案</button><button class="btn btn-line btn-sm" data-id="{{item.id}}" catchtap="onOrders">采购记录</button></view>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="po-page">
+    <view class="po-strip">
+      <view class="po-find">
+        <image class="ico" src="/assets/icons/ui-search{{dark?'-light':''}}.svg" />
+        <input class="flex-1" value="{{search}}" placeholder="供应商名称、联系人或电话" placeholder-class="muted" maxlength="80" bindinput="onKeyword" bindconfirm="onSearch" confirm-type="search" />
+        <view wx:if="{{search}}" class="po-touch" bindtap="onClear" aria-label="清空搜索"><image class="ico" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+      </view>
+      <view wx:if="{{!selecting}}" class="po-filter-row">
+        <view wx:for="{{tabs}}" wx:key="key" class="po-filter {{filter===item.key?'picked':''}}" bindtap="onFilter" data-key="{{item.key}}">{{item.label}}<text wx:if="{{counts}}" class="num"> {{counts[item.key]}}</text></view>
+      </view>
+    </view>
+    <view class="po-content">
+      <view class="row dir-title">
+        <text class="po-section">{{selecting?'选择合作供应商':'供应商名录'}}</text>
+        <text class="muted small" wx:if="{{total!==null}}">{{total}} 家</text>
+      </view>
+      <view class="po-panel directory" wx:if="{{list.length}}">
+        <view class="supplier row-start" wx:for="{{list}}" wx:key="id" data-id="{{item.id}}" bindtap="onSelect" hover-class="po-touched">
+          <view class="mark hue{{item.hue}} {{item.active?'':'inactive'}}">{{item.letter}}</view>
+          <view class="flex-1">
+            <view class="supplier-title">{{item.name}}</view>
+            <view class="supplier-sub">{{item.contact || '未登记联系人'}}{{item.phoneTail?' · 尾号 '+item.phoneTail:''}}{{item.settle?' · '+item.settle:''}}</view>
+            <view class="tiny muted" wx:if="{{item.last && !selecting}}">最近采购 {{item.last}}</view>
+          </view>
+          <text class="tiny muted" wx:if="{{requesting===item.id}}">读取中</text>
+          <text class="po-link" wx:elif="{{selecting && highlighted===item.id}}">已选</text>
+          <text class="off" wx:elif="{{!item.active}}">已停用</text>
+          <text class="ongoing" wx:elif="{{item.inProgress && !selecting}}">{{item.inProgress}} 单进行中</text>
+          <image class="dir-arrow" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/>
+        </view>
+      </view>
+      <view wx:if="{{error}}" class="po-alert row"><text class="flex-1">{{error}}</text><text class="po-link" bindtap="onRetry">重试</text></view>
+      <view wx:elif="{{loading}}" class="po-end">正在读取名录…</view>
+      <view wx:elif="{{!list.length}}" class="po-empty"><empty-state text="{{keyword?'没有匹配的供应商':'暂无供应商'}}"/><button wx:if="{{keyword}}" class="btn btn-soft btn-sm" bindtap="onClear">清空搜索</button></view>
+      <view wx:elif="{{!more}}" class="po-end">已显示全部 {{total}} 家</view>
+      <view wx:if="{{canCreate}}" class="footer-space"></view>
+    </view>
+    <view class="footer-bar" wx:if="{{canCreate}}"><button class="btn btn-primary" bindtap="onAdd">新增供应商</button></view>
+    <block wx:if="{{profile || editor}}">
+      <view class="po-shade" bindtap="onClose"></view>
+      <view class="po-sheet {{editor?'editor':'profile'}}">
+        <view class="po-sheet-head row"><text class="po-section">{{editor?(editor.id?'编辑资料':'新增供应商'):'供应商档案'}}</text><view class="po-touch" aria-label="关闭" bindtap="onClose"><image class="ico" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view></view>
+        <scroll-view class="po-sheet-scroll" scroll-y="{{true}}" wx:if="{{editor}}">
+          <view class="po-sheet-main">
+            <view class="field"><view class="field-label required">供应商名称</view>
+              <input class="input" placeholder="公司或门店全称" maxlength="100" value="{{editor.name}}" bindinput="onEditorInput" data-field="name" disabled="{{saving}}" /></view>
+            <view class="contacts">
+              <view class="field"><view class="field-label">联系人</view><input class="input" placeholder="姓名" maxlength="100" value="{{editor.contact}}" bindinput="onEditorInput" data-field="contact" disabled="{{saving}}" /></view>
+              <view class="field"><view class="field-label">电话</view><input class="input" placeholder="手机或座机" maxlength="30" value="{{editor.phone}}" bindinput="onEditorInput" data-field="phone" disabled="{{saving}}" /></view>
+            </view>
+            <view class="field"><view class="field-label">结算方式</view>
+              <view class="po-blocks presets"><view wx:for="{{settles}}" wx:key="*this" class="po-block {{item===editor.settle?'active':''}}" bindtap="onSettle" data-value="{{item}}">{{item}}</view></view>
+              <input class="input" placeholder="选择上方选项或自行填写" maxlength="100" value="{{editor.settle}}" bindinput="onEditorInput" data-field="settle" disabled="{{saving}}" /></view>
+            <view wx:if="{{canReadNotes}}" class="field"><view class="field-label">内部备注</view><textarea class="textarea" maxlength="1000" placeholder="如收货、对账注意事项" value="{{editor.note}}" data-field="note" bindinput="onEditorInput" disabled="{{saving}}" cursor-spacing="100"/></view>
+            <view class="row" wx:if="{{!selecting}}">
+              <view class="flex-1"><view class="h3">启用合作</view><view class="small muted">停用后不能在新采购或入库时选择</view></view>
+              <theme-switch label="启用合作" bindchange="onEditorInput" data-field="active" checked="{{editor.active}}" disabled="{{saving}}"/>
+            </view>
+          </view>
+        </scroll-view>
+        <scroll-view wx:else class="po-sheet-scroll" scroll-y="{{true}}">
+          <view class="po-sheet-main">
+            <view class="row-start profile-name">
+              <view class="mark hue{{profile.hue}}">{{profile.letter}}</view>
+              <view class="flex-1"><view class="po-section">{{profile.name}}</view><text class="muted small">{{profile.active?'合作中':'已停用'}} · {{profile.settle || '未约定结算方式'}}</text></view>
+            </view>
+            <view wx:if="{{profile.summary}}" class="archive row" bindtap="onOrders">
+              <view class="flex-1"><view>累计采购 <text class="num">{{profile.summary.orders}}</text> 单</view><view class="small">{{profile.last?'最近采购 '+profile.last:'查看采购单'}}</view></view>
+              <view class="archive-live">{{profile.summary.inProgress}} 单进行中</view><image class="dir-arrow" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/>
+            </view>
+            <view class="list-item"><text class="muted">联系人</text><text class="value">{{profile.contact || '未登记'}}</text></view>
+            <view class="list-item">
+              <text class="muted">联系电话</text>
+              <text wx:if="{{profile.phone}}" class="value" bindtap="onShowPhone">{{showPhone?profile.phone:'点击查看'}}</text>
+              <text wx:else>未登记</text>
+              <text class="po-link" wx:if="{{showPhone && profile.dialable}}" bindtap="onDial">拨打</text>
+            </view>
+            <view wx:if="{{profile.note}}" class="notes"><view class="small muted">内部备注</view><text>{{profile.note}}</text></view>
+            <view wx:if="{{boss && canCreate}}" class="delete po-danger" bindtap="onDelete">删除供应商</view>
+          </view>
+        </scroll-view>
+        <view wx:if="{{issue}}" class="po-alert error">{{issue}}</view>
+        <view class="po-sheet-end" wx:if="{{editor}}">
+          <button class="btn btn-soft" bindtap="onClose" disabled="{{saving}}">取消</button>
+          <button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{saving}}">{{selecting?'保存并选用':'保存资料'}}</button>
+        </view>
+        <view class="po-sheet-end" wx:elif="{{canCreate}}">
+          <button class="btn btn-soft" bindtap="onEdit" disabled="{{saving || requesting}}">编辑资料</button>
+          <button class="btn btn-primary" wx:if="{{profile.active}}" bindtap="onOrder" disabled="{{saving || requesting}}">新建采购单</button>
+        </view>
+      </view>
+    </block>
   </view>
-  <empty-state wx:if="{{!loading && !error && !list.length}}" text="暂无供应商，先新增档案" />
-  <view wx:if="{{loading}}" class="muted small">加载中…</view>
-  <view wx:if="{{editor}}" class="card" id="supplier-editor">
-    <view class="h2 mb">{{editor.id ? '编辑供应商' : '新增供应商'}}</view>
-    <view class="field"><view class="field-label required">名称</view><input class="input" value="{{editor.name}}" maxlength="100" data-field="name" bindinput="onEditorInput" disabled="{{saving}}" /></view>
-    <view class="field"><view class="field-label">联系人</view><input class="input" value="{{editor.contact}}" maxlength="100" data-field="contact" bindinput="onEditorInput" disabled="{{saving}}" /></view>
-    <view class="field"><view class="field-label">联系电话</view><input class="input" value="{{editor.phone}}" maxlength="30" data-field="phone" bindinput="onEditorInput" disabled="{{saving}}" /></view>
-    <view class="field"><view class="field-label">结算方式</view><input class="input" value="{{editor.settle}}" maxlength="100" data-field="settle" bindinput="onEditorInput" disabled="{{saving}}" /></view>
-    <view class="field"><view class="field-label">备注</view><textarea class="textarea" value="{{editor.note}}" maxlength="1000" data-field="note" bindinput="onEditorInput" disabled="{{saving}}" /></view>
-    <view class="row mb"><text>启用（停用后不可新建采购）</text><switch checked="{{editor.active}}" data-field="active" bindchange="onEditorInput" disabled="{{saving}}" /></view>
-    <view class="row gap-sm"><button class="btn btn-line" bindtap="onClose" disabled="{{saving}}">取消</button><button class="btn btn-primary" bindtap="onSave" loading="{{saving}}" disabled="{{saving}}">保存档案</button></view>
-  </view>
-</view>
 </theme-shell>

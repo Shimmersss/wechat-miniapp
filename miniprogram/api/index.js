@@ -1,26 +1,27 @@
 /**
  * API 聚合入口：页面统一 `const api = require('/api/index')` 后按域调用，如 api.shop.units()
  * 新增接口时在 modules/ 下对应文件添加，并实现对应的服务端路由。
+ * 保留字面量路径供微信识别依赖。按需读取，由 require 缓存模块，工作台等业务只在首次使用时订阅事件。
  */
 module.exports = {
-  file: require('./modules/file'),
-  auth: require('./modules/auth'),
-  shop: require('./modules/shop'),
-  customerRequest: require('./modules/customer-request'),
-  share: require('./modules/share'),
-  agent: require('./modules/agent'),
-  visit: require('./modules/visit'),
-  dashboard: require('./modules/dashboard'),
-  purchase: require('./modules/purchase'),
-  supplier: require('./modules/supplier'),
-  inbound: require('./modules/inbound'),
-  template: require('./modules/template'),
-  inventory: require('./modules/inventory'),
-  sales: require('./modules/sales'),
-  repair: require('./modules/repair'),
-  loan: require('./modules/loan'),
-  adminAgent: require('./modules/admin-agent'),
-  stats: require('./modules/stats'),
-  staff: require('./modules/staff'),
-  audit: require('./modules/audit')
+  get file() { return require('./modules/file'); },
+  get auth() { return require('./modules/auth'); },
+  get shop() { return require('./modules/shop'); },
+  get customerRequest() { return require('./modules/customer-request'); },
+  get share() { return require('./modules/share'); },
+  get agent() { return require('./modules/agent'); },
+  get visit() { return require('./modules/visit'); },
+  get dashboard() { return require('./modules/dashboard'); },
+  get purchase() { return require('./modules/purchase'); },
+  get supplier() { return require('./modules/supplier'); },
+  get inbound() { return require('./modules/inbound'); },
+  get template() { return require('./modules/template'); },
+  get inventory() { return require('./modules/inventory'); },
+  get sales() { return require('./modules/sales'); },
+  get repair() { return require('./modules/repair'); },
+  get loan() { return require('./modules/loan'); },
+  get adminAgent() { return require('./modules/admin-agent'); },
+  get stats() { return require('./modules/stats'); },
+  get staff() { return require('./modules/staff'); },
+  get audit() { return require('./modules/audit'); }
 };

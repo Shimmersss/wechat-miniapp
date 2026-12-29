@@ -1,63 +1,118 @@
-<wxs src="../../../utils/filters.wxs" module="f" />
-<theme-shell>
-<view class="container">
-  <view wx:if="{{result}}" class="card">
-    <view class="h2">{{result.type === 'loan_out' ? '出借单' : '借入单'}}已保存</view>
-    <view class="small muted mt-sm">{{result.no}} · {{result.items.length}} 台</view>
-    <button class="btn btn-primary btn-block mt" bindtap="onDetail">查看单据</button>
-  </view>
-  <block wx:else>
-    <view class="segment mb">
-      <view class="seg {{form.type === 'loan_out' ? 'on' : ''}}" data-type="loan_out" bindtap="onType">出借给同行</view>
-      <view class="seg {{form.type === 'borrow_in' ? 'on' : ''}}" data-type="borrow_in" bindtap="onType">从同行借入</view>
-    </view>
-    <view class="notice">{{form.type === 'loan_out' ? '出借算业务出库，不计销售；设备关闭分享，归还后须复检才能恢复可售。' : '借入设备为外部货权，登记为借入在库，不可销售或分享，归还后冲销。'}}首期不收押金、逾期费和损坏赔偿。</view>
-    <view wx:if="{{error}}" class="notice error">{{error}}</view>
-
-    <section-card wx:if="{{form.type === 'loan_out'}}" title="出借设备" subtitle="{{units.length}} 台">
-      <view class="row gap-sm"><input class="input flex-1" value="{{code}}" bindinput="onCode" bindconfirm="onAddCode" placeholder="设备编号 / 完整 IMEI" disabled="{{pending || saving || loading}}" /><button class="btn btn-soft btn-sm" bindtap="onAddCode" disabled="{{pending || saving || loading}}">添加</button><button class="btn btn-line btn-sm" bindtap="onScanUnit" disabled="{{pending || saving || loading}}">扫码</button></view>
-      <button class="btn btn-line btn-block mt" bindtap="onPickUnits" disabled="{{pending || saving || loading}}">从库存选择（可多选）</button>
-      <view wx:for="{{units}}" wx:key="id" class="list-item">
-        <view class="flex-1"><view class="h3 ellipsis">{{item.name}} {{item.storage}}<text wx:if="{{item.ram}}"> · 运行内存 {{item.ram}}</text></view><view class="tiny muted">{{f.code(item)}} · {{item.color}}</view></view>
-        <button class="btn btn-line btn-sm" data-id="{{item.id}}" bindtap="onRemoveUnit" disabled="{{pending || saving}}">移除</button>
+<import src="./widgets.wxml"/>
+<import src="./loan-device.wxml"/>
+<import src="./loan-photos.wxml"/>
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="ln-page ln-create">
+    <template is="loan-receipt" data="{{pending,pendingIssue,saving}}"/>
+    <view class="ln-issue" wx:if="{{forbidden}}">出借设备需要查看库存权限，请联系管理员。</view>
+    <template wx:elif="{{editor}}" is="loan-editor" data="{{editor,index,count:items.length,dark,busy,scanning,pending,pendingIssue,error}}"/>
+    <block wx:else>
+      <view class="issue-steps">
+        <view wx:for="{{steps}}" wx:key="*this" class="issue-step {{step>=index?'reached':''}}">
+          <text>{{index+1}}</text>{{item}}
+        </view>
       </view>
-      <view id="field-units"><empty-state wx:if="{{!units.length}}" text="还没有选择设备" /><view wx:if="{{errors.units}}" class="field-error">{{errors.units}}</view></view>
-    </section-card>
-
-    <section-card wx:else title="借入设备" subtitle="{{devices.length}} 台">
-      <view wx:for="{{devices}}" wx:key="key" class="device">
-        <view class="row mb"><text class="h3">第 {{index + 1}} 台</text><text wx:if="{{devices.length > 1}}" class="small muted" data-index="{{index}}" bindtap="onRemoveDevice">删除</text></view>
-        <view id="field-device-{{index}}-model" class="field"><view class="field-label required">型号</view><button class="btn btn-line btn-block" data-index="{{index}}" bindtap="onChooseModel" disabled="{{pending || saving}}">{{item.model ? item.model.name : '从型号库选择'}}</button><view wx:if="{{errors['device-' + index + '-model']}}" class="field-error">{{errors['device-' + index + '-model']}}</view></view>
-        <view wx:if="{{item.identifierMode !== 'imei'}}" id="field-device-{{index}}-serialNo" class="field"><view class="field-label required">序列号（SN）</view><view class="row gap-sm"><input class="input flex-1" maxlength="40" value="{{item.serialNo}}" data-index="{{index}}" data-field="serialNo" bindinput="onDeviceInput" placeholder="借入设备须登记序列号，归还时核对" disabled="{{pending || saving}}" /><button class="btn btn-line btn-sm" data-index="{{index}}" data-field="serialNo" bindtap="onScanImei" disabled="{{pending || saving}}">扫码</button></view><view wx:if="{{errors['device-' + index + '-serialNo']}}" class="field-error">{{errors['device-' + index + '-serialNo']}}</view></view>
-        <block wx:else>
-        <view id="field-device-{{index}}-imei1" class="field"><view class="field-label required">IMEI1</view><view class="row gap-sm"><input class="input flex-1" type="number" maxlength="15" value="{{item.imei1}}" data-index="{{index}}" data-field="imei1" bindinput="onDeviceInput" disabled="{{pending || saving}}" /><button class="btn btn-line btn-sm" data-index="{{index}}" bindtap="onScanImei" disabled="{{pending || saving}}">扫码</button></view><view wx:if="{{errors['device-' + index + '-imei1']}}" class="field-error">{{errors['device-' + index + '-imei1']}}</view></view>
-        <view id="field-device-{{index}}-imei2" class="field"><view class="field-label">IMEI2（选填）</view><input class="input" type="number" maxlength="15" value="{{item.imei2}}" data-index="{{index}}" data-field="imei2" bindinput="onDeviceInput" disabled="{{pending || saving}}" /><view wx:if="{{errors['device-' + index + '-imei2']}}" class="field-error">{{errors['device-' + index + '-imei2']}}</view></view>
-        </block>
-        <view wx:if="{{item.ramOptions.length}}" class="field"><view class="field-label">运行内存（选填）</view><picker range="{{item.ramOptions}}" data-index="{{index}}" bindchange="onRamPick" disabled="{{pending || saving || loading}}"><view class="picker">{{item.ram || '未填写'}}</view></picker></view>
-        <view class="field"><view class="field-label">成色（选填）</view><input class="input" maxlength="60" value="{{item.condition}}" data-index="{{index}}" data-field="condition" bindinput="onDeviceInput" placeholder="如 99新" disabled="{{pending || saving}}" /></view>
-        <view class="field"><view class="field-label">外观与功能说明（选填）</view><textarea class="textarea" maxlength="1000" value="{{item.description}}" data-index="{{index}}" data-field="description" bindinput="onDeviceInput" disabled="{{pending || saving}}" /></view>
+      <view wx:if="{{step===0}}" class="issue-tools">
+        <image src="./devices.svg" class="issue-art" mode="aspectFit"/>
+        <view class="ln-heading">{{outgoing?'从库存选择设备':'登记外部设备'}}</view>
+        <view class="issue-intro">{{outgoing?'交接后暂停销售与分享':'借入期间单独管理，不可销售'}}</view>
+        <view class="row gap-sm issue-options" wx:if="{{outgoing}}">
+          <view class="issue-main" bindtap="onScanUnit"><image src="/assets/icons/ui-scan-ink.svg"/>扫码加入</view>
+          <view bindtap="onPickUnits">库存多选</view>
+          <view bindtap="onManual">{{manual?'收起':'手动输入'}}</view>
+        </view>
+        <view wx:else class="row-start gap-sm issue-options">
+          <view class="issue-main" bindtap="onChooseModel">选择型号</view>
+          <view wx:if="{{items.length}}" data-index="{{items.length-1}}" bindtap="onSame">再加同款</view>
+        </view>
+        <view wx:if="{{manual}}" class="issue-manual">
+          <textarea class="ln-text" placeholder-class="muted" placeholder="完整 IMEI、序列号或设备编号，每行一台" value="{{code}}" bindinput="onCode" maxlength="2600" cursor-spacing="100"/>
+          <button class="btn btn-line btn-block" bindtap="onAddCode" disabled="{{busy||!code}}" loading="{{busy}}">核对后加入清单</button>
+        </view>
       </view>
-      <button class="btn btn-soft btn-block" bindtap="onAddDevice" disabled="{{pending || saving || devices.length >= 50}}">＋ 再加一台</button>
-    </section-card>
-
-    <section-card title="对方与归还">
-      <view id="field-counterparty" class="field"><view class="field-label required">对方（同行 / 门店）</view><input class="input" maxlength="120" value="{{form.counterparty}}" data-field="counterparty" bindinput="onInput" disabled="{{pending || saving}}" /><view wx:if="{{errors.counterparty}}" class="field-error">{{errors.counterparty}}</view></view>
-      <view id="field-phone" class="field"><view class="field-label required">联系电话</view><input class="input" type="number" maxlength="11" value="{{form.phone}}" data-field="phone" bindinput="onInput" disabled="{{pending || saving}}" /><view wx:if="{{errors.phone}}" class="field-error">{{errors.phone}}</view></view>
-      <view id="field-dueAt" class="field"><view class="field-label required">应归还日期</view><picker mode="date" start="{{today}}" value="{{form.dueAt}}" data-field="dueAt" bindchange="onInput" disabled="{{pending || saving}}"><view class="picker">{{form.dueAt || '选择日期'}}</view></picker><view wx:if="{{errors.dueAt}}" class="field-error">{{errors.dueAt}}</view></view>
-      <view id="field-reason" class="field"><view class="field-label required">交接说明</view><textarea class="textarea" maxlength="500" value="{{form.reason}}" data-field="reason" bindinput="onInput" placeholder="如：同行急用，当面交接，外观无划痕" disabled="{{pending || saving}}" /><view wx:if="{{errors.reason}}" class="field-error">{{errors.reason}}</view></view>
-      <view class="field"><view class="field-label">备注（选填）</view><input class="input" maxlength="2000" value="{{form.remark}}" data-field="remark" bindinput="onInput" disabled="{{pending || saving}}" /></view>
-    </section-card>
-
-    <section-card title="交接照片" subtitle="选填 · 仅内部可见">
-      <view class="photos"><view wx:for="{{form.photos}}" wx:key="fileId" class="photo"><image lazy-load="{{true}}" src="{{item.url}}" mode="aspectFill" /><text class="tiny muted" data-index="{{index}}" bindtap="onRemovePhoto">移除</text></view></view>
-      <button class="btn btn-line btn-block mt" bindtap="onPhotos" loading="{{uploading}}" disabled="{{pending || saving || uploading || form.photos.length >= 9}}">添加交接照片</button>
-    </section-card>
-
+      <block wx:elif="{{step===1}}">
+        <view class="ln-card">
+          <view class="ln-title">{{outgoing?'交接给谁':'向谁借入'}}</view>
+          <view class="ln-field">
+            <view class="ln-label">{{outgoing?'借用人':'出借方'}}<text class="ln-star"> *</text></view>
+            <input class="ln-input" data-key="counterparty" bindinput="onInput" value="{{form.counterparty}}" placeholder-class="muted" placeholder="姓名或商户名称" maxlength="120"/>
+          </view>
+          <view class="ln-field">
+            <view class="ln-label">联系电话<text class="ln-star"> *</text></view>
+            <input class="ln-input" data-key="phone" bindinput="onInput" value="{{form.phone}}" placeholder="11 位手机号码" placeholder-class="muted" type="number" maxlength="11"/>
+          </view>
+          <view class="ln-field">
+            <view class="ln-label">预计归还日<text class="ln-star"> *</text></view>
+            <picker mode="date" start="{{today}}" value="{{form.dueAt || today}}" bindchange="onInput" data-key="dueAt">
+              <view class="ln-box row"><text class="{{!form.dueAt?'muted':''}}">{{form.dueAt||'选择归还日期'}}</text><image class="ln-chevron" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/></view>
+            </picker>
+            <view class="ln-presets">
+              <view wx:for="{{days}}" wx:key="day" class="{{form.dueAt===item.day?'chosen':''}}" bindtap="onInput" data-key="dueAt" data-value="{{item.day}}">{{item.label}}</view>
+            </view>
+          </view>
+        </view>
+        <view class="ln-card">
+          <view class="ln-title">交接内容</view>
+          <view class="ln-field">
+            <view class="ln-label">用途<text class="ln-star"> *</text></view>
+            <input class="ln-input" placeholder="选择下方用途或手填" placeholder-class="muted" bindinput="onInput" data-key="reason" value="{{form.reason}}" maxlength="500" cursor-spacing="100"/>
+            <view class="ln-presets ln-purpose">
+              <view class="{{form.reason===item?'chosen':''}}" wx:for="{{reasons}}" wx:key="*this" bindtap="onInput" data-key="reason" data-value="{{item}}">{{item}}</view>
+            </view>
+          </view>
+          <view class="ln-field">
+            <view class="ln-label">内部备注</view>
+            <textarea class="ln-text" placeholder="选填，交接地点、附带配件或归还约定" placeholder-class="muted" value="{{form.remark}}" data-key="remark" bindinput="onInput" maxlength="2000" cursor-spacing="90"/>
+          </view>
+          <view class="ln-field"><template is="loan-photos" data="{{photos,dark,uploading}}"/></view>
+        </view>
+      </block>
+      <view class="ln-card" wx:elif="{{step===2}}">
+        <view class="row gap-sm">
+          <image class="ln-direction" src="{{outgoing?'./out.svg':'./in.svg'}}"/>
+          <view class="flex-1">
+            <view class="ln-title">{{form.counterparty}}</view>
+            <view class="ln-sub">{{review.phone}}</view>
+          </view>
+          <view class="ln-link" bindtap="onPrevious">修改资料</view>
+        </view>
+        <view class="issue-pair"><text>预计归还</text><text>{{form.dueAt}}</text></view>
+        <view class="issue-pair"><text>交接用途</text><text>{{form.reason}}</text></view>
+        <view wx:if="{{form.remark}}" class="issue-pair"><text>内部备注</text><text>{{form.remark}}</text></view>
+        <view class="issue-pair"><text>交接照片</text><text>{{photos.length?photos.length+' 张':'未添加'}}</text></view>
+      </view>
+      <view class="ln-issue" wx:if="{{error}}">{{error}}</view>
+      <block wx:if="{{step!==1}}">
+        <view class="row issue-caption">
+          <view class="ln-title">{{outgoing?'出借':'借入'}}清单<text class="small muted"> · {{items.length}} / 50 台</text></view>
+          <text class="ln-hint" wx:if="{{busy}}">正在核对…</text>
+          <view wx:elif="{{step===2}}" class="ln-link" bindtap="onEditItems">修改设备</view>
+        </view>
+        <view class="ln-card" wx:if="{{items.length}}">
+          <view class="ln-device" wx:for="{{items}}" wx:key="key">
+            <view class="ln-count">{{index+1}}</view>
+            <view class="flex-1" data-index="{{index}}" bindtap="onEditDevice">
+              <view class="ln-bold">{{item.name}}</view>
+              <view class="ln-sub" wx:if="{{item.specs}}">{{item.specs}}</view>
+              <view class="ln-meta">{{f.code(item) || '设备编号尾号 '+item.tail}}<text class="ln-again" wx:if="{{item.repeat}}">再次借入</text></view>
+              <view wx:if="{{!outgoing&&step===0}}" class="issue-actions"><text>编辑资料</text><text catchtap="onSame" data-index="{{index}}">再加同款</text></view>
+            </view>
+            <view wx:if="{{step===0}}" class="ln-touch" data-index="{{index}}" bindtap="onRemove" aria-label="移除第 {{index+1}} 台"><image class="ln-icon" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view>
+          </view>
+        </view>
+        <view wx:elif="{{!busy}}" class="issue-empty">
+          <view class="ln-bold">尚未添加设备</view>
+          <view class="ln-hint">{{outgoing?'支持设备标签、主副卡 IMEI 或完整序列号。':'选择型号后，可连续添加同款，逐台核对串码。'}}</view>
+        </view>
+        <view class="ln-hint" wx:if="{{step===2}}">{{outgoing?'交接后暂停销售，归还后须复检通过才可重新上架。':'借入设备归对方所有，归还后冲销，不计进货或销售。'}}</view>
+      </block>
+      <view class="footer-bar ln-footer" wx:if="{{!pending&&!pendingIssue}}">
+        <view class="ln-link" wx:if="{{step>0}}" bindtap="onPrevious">上一步</view>
+        <button wx:if="{{step<2}}" class="btn btn-primary" bindtap="onNext" loading="{{busy}}" disabled="{{busy||scanning||uploading||!items.length}}">{{step===0?'填写交接资料':'核对交接清单'}}</button>
+        <button wx:else class="btn btn-primary" bindtap="onSubmit" disabled="{{saving}}" loading="{{saving}}">确认{{outgoing?'出借':'借入'}} {{items.length}} 台</button>
+      </view>
+    </block>
     <view class="footer-space"></view>
-    <view class="footer-bar">
-      <block wx:if="{{pending}}"><button class="btn btn-primary" bindtap="onRetry" loading="{{saving}}" disabled="{{saving}}">结果未确认，原样重试</button></block>
-      <button wx:else class="btn btn-primary" bindtap="onSubmit" loading="{{saving}}" disabled="{{loading || saving || uploading}}">{{form.type === 'loan_out' ? '确认出借' : '确认借入'}}</button>
-    </view>
-  </block>
-</view>
+  </view>
 </theme-shell>

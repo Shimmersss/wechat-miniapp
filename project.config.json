@@ -4,7 +4,7 @@
   "appid": "touristappid",
   "miniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",
-  "libVersion": "3.6.0",
+  "libVersion": "3.17.6",
   "setting": {
     "urlCheck": false,
     "es6": true,

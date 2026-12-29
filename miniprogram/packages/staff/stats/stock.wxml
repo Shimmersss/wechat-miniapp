@@ -1,0 +1,42 @@
+<view class="row error" wx:if="{{stockError}}"><text class="flex-1">{{stockError}}</text><view class="retry" bindtap="onRetryInventory">重试</view></view>
+<view class="loading" wx:if="{{!inventoryNow && stockLoading}}">正在读取库存…</view>
+<block wx:if="{{inventoryNow}}">
+  <view class="hero">
+    <view class="row hero-head">
+      <text>在库可售</text>
+      <view class="dates" bindtap="onRefreshInventory">{{stockLoading ? '更新中…' : stockTime + ' 更新'}}</view>
+    </view>
+    <view class="net num" bindtap="onStockList" data-status="in_stock">{{inventoryNow.inStock}}<text class="unit"> 台</text></view>
+    <view class="stock-value">在库成本 {{inventoryNow.stockCost === undefined ? '无权限查看' : f.currency(inventoryNow.stockCost,privacy)}}</view>
+    <view class="totals num" wx:if="{{canDashboard}}">
+      <view><view>今日入库</view><view class="money">{{inventoryNow.todayInbound}}</view></view>
+      <view><view>在途</view><view class="money">{{inventoryNow.inTransit}}</view></view>
+      <view><view>待验收</view><view class="money">{{inventoryNow.pendingAcceptance}}</view></view>
+    </view>
+  </view>
+  <view class="actions row" wx:if="{{canDashboard}}">
+    <view class="shortcut" bindtap="onStockList" data-status="recheck">待复检 {{inventoryNow.recheck}}<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+    <view class="shortcut" bindtap="onStockList" data-status="repairing">维修中 {{inventoryNow.repairing}}<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+    <view class="shortcut" bindtap="onStockList" data-status="loaned_out">出借中 {{inventoryNow.loanedOut}}<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+  </view>
+  <view class="box">
+    <view class="row">
+      <view class="heading">库龄预警</view>
+      <view class="soft-link" bindtap="onStockList" data-status="in_stock" data-age="{{true}}">{{ageingTotal}} 台设备<image src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" /></view>
+    </view>
+    <view class="row-start tabs">
+      <view wx:for="{{ageChoices}}" wx:key="*this" class="tab {{ageingDays === item ? 'picked' : ''}}" bindtap="onAgeChoice" data-days="{{item}}">{{item}} 天起</view>
+    </view>
+    <view wx:for="{{ageing}}" wx:key="id" class="row aged gap-sm" data-id="{{item.id}}" bindtap="onUnit">
+      <view class="flex-1">
+        <view class="unit-name ellipsis">{{item.name}}</view>
+        <view class="tip ellipsis">{{item.storage || ''}} {{item.ram || ''}} {{item.color || ''}} {{f.code(item)}}</view>
+      </view>
+      <view class="negative small">{{item.ageDays}} 天</view>
+      <image class="small-icon" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+    </view>
+    <view wx:if="{{stockLoading}}" class="loading">正在读取…</view>
+    <empty-state wx:elif="{{!ageing.length && !stockError}}" text="当前没有达到该库龄的可售设备" />
+    <view wx:elif="{{ageingMore}}" bindtap="onMoreAgeing" class="more">继续查看</view>
+  </view>
+</block>

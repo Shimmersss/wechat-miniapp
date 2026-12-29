@@ -1,3 +1,18 @@
 <view class="{{themeClass}}">
+  <view wx:if="{{sessionState}}" class="session" aria-role="alert">
+    <view class="session-icon">
+      <image class="session-lock" src="/assets/icons/ui-lock{{dark?'-light':''}}.svg" aria-hidden="{{true}}" />
+    </view>
+    <view class="session-title">{{sessionState === 'offline' ? '联网后继续' : sessionState === 'failed' ? '暂时无法核实身份' : '正在核实身份'}}</view>
+    <view class="session-info">核实当前账号和权限后，才能查看此页。<text class="session-retry-info" wx:if="{{sessionState !== 'checking'}}">重试不会重新提交。</text></view>
+    <view wx:if="{{sessionState !== 'checking'}}" class="session-action" bindtap="onVerify" aria-role="button">{{sessionState === 'offline' ? '检查连接' : '重新核实'}}</view>
+  </view>
+  <block wx:else>
+  <view wx:if="{{offline && !customNetwork}}" class="offline-strip" aria-role="alert">
+    <image class="offline-icon" src="/assets/icons/ui-offline{{dark?'-light':''}}.svg" aria-hidden="{{true}}" />
+    <view class="offline-info"><text class="offline-label">当前离线</text><text>{{networkText}}</text></view>
+    <view class="offline-action" bindtap="onCheckNetwork" aria-role="button">检查连接</view>
+  </view>
   <slot></slot>
+  </block>
 </view>

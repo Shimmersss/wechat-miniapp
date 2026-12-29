@@ -1,170 +1,182 @@
 const { createPage } = require('../../../utils/page');
 const api = require('../../../api/index');
-const config = require('../../../config/index');
 const { ROUTES } = require('../../../utils/router');
-const { CONDITION_TYPE, GRADE_OPTIONS } = require('../../../constants/status');
+const config = require('../../../config/index');
+const discover = require('./discovery');
+const { safe } = require('./saved');
+const live = require('../../../utils/shop-live');
+const selection = require('../../../utils/shop-selection');
+const { windowFor, cardPatch } = require('../../../utils/shop-page');
+const { render } = require('../../../utils/shop-render');
+const { EMPTY_FILTERS, toQuery, tagsFor, removeTag } = require('../../../utils/shop-filter');
 
-const HISTORY_KEY = config.storageKeys.searchHistory;
-const HISTORY_MAX = 10;
-const BATTERY_OPTIONS = [{ value: '', label: '不限' }, { value: '90', label: '90%以上' }, { value: '85', label: '85%以上' }, { value: '80', label: '80%以上' }];
-const decode = (v) => { try { return decodeURIComponent(v || ''); } catch (e) { return v || ''; } };
+const decode = value => {
+  try { return decodeURIComponent(value || ''); }
+  catch (_) { return value || ''; }
+};
 
-function readHistory() {
-  try { const list = wx.getStorageSync(HISTORY_KEY); return Array.isArray(list) ? list : []; } catch (e) { return []; }
+function readHistory(key) {
+  if (!key) return [];
+  try {
+    const history = wx.getStorageSync(key);
+    return Array.isArray(history) ? history.filter(v => safe(v)).slice(0, 10) : [];
+  } catch (_) { return []; }
 }
 
-/**
- * 搜索：按品牌/型号/内存/颜色搜索在售设备，只返回公开字段。
- * 成色/电池/价格筛选由服务端按当前渠道公开取值完成，前端只提交条件。
- */
 createPage({
+  ...selection.methods, ...discover.methods,
   data: {
-    keyword: '',
-    input: '',
-    modelId: '',
-    modelName: '',
-    condition: '',
-    grade: '',
-    batteryMin: '',
-    priceMin: '',
-    priceMax: '',
-    // 价格输入框草稿；点“确定”后才写入 priceMin/priceMax 参与查询
-    priceMinDraft: '',
-    priceMaxDraft: '',
-    showFilter: false,
-    filterCount: 0,
-    history: [],
-    conditionOptions: [{ value: '', label: '全部' }].concat(CONDITION_TYPE),
-    gradeOptions: GRADE_OPTIONS,
-    batteryOptions: BATTERY_OPTIONS,
-    list: [],
-    page: 1,
-    hasMore: true,
-    loading: false,
-    error: ''
+    ...discover.empty, stored:[], managing:false, canBookmark:false, bookmarked:false, restoreText:'',
+    ...selection.defaults, names: { category: '', brand: '' }, input: '', keyword: '', history: [], filters: EMPTY_FILTERS, tags: [],
+    list: [], page: 1, total: 0, hasMore: false, loading: true, error: '', filterVisible: false
   },
-
   onLoad(query) {
-    const q = query || {};
-    const keyword = decode(q.keyword).trim();
-    this.setData({
-      keyword,
-      input: keyword,
-      modelId: q.modelId || '',
-      modelName: decode(q.modelName),
-      condition: ['used', 'new'].includes(q.condition) ? q.condition : '',
-      history: readHistory()
-    });
-    this.syncFilterCount();
+    this.scope = selection.attach(this).key;
+    this.revision = 0;
+    const names = { category: decode(query.categoryName), brand: decode(query.brandName) };
+    const keyword = decode(query.keyword).trim().slice(0, 100);
+    const filters = { ...EMPTY_FILTERS, modelId: decode(query.modelId), modelName: decode(query.modelName), modelCategory: decode(query.modelCategory),
+      category: decode(query.category), brand: decode(query.brand),
+      condition: ['used', 'new'].includes(query.condition) ? query.condition : '' };
+    render(this, { keyword, input: keyword, filters, names, tags: tagsFor(filters, names), history: readHistory(this.historyKey()) });
+    this.readSaved();
     return this.load(true);
   },
-
-  onUnload() { this._revision = (this._revision || 0) + 1; },
-
-  onPullDownRefresh() {
-    return this.load(true).finally(() => wx.stopPullDownRefresh());
-  },
-
-  onRetry() { return this.load(true); },
-
-  onReachBottom() {
-    if (this.data.hasMore && !this.data.loading) this.load(false);
-  },
-
-  params() {
-    const d = this.data;
-    return { keyword: d.keyword, modelId: d.modelId, condition: d.condition, grade: d.grade, batteryMin: d.batteryMin, priceMin: d.priceMin, priceMax: d.priceMax };
-  },
-
-  async load(reset) {
-    const revision = this._revision = (this._revision || 0) + 1;
-    const page = reset ? 1 : this.data.page + 1;
-    this.setData({ loading: true, error: '', ...(reset ? { list: [], hasMore: true } : {}) });
-    try {
-      const query = this.params();
-      Object.keys(query).forEach((k) => { if (query[k] === '') delete query[k]; });
-      const res = await api.shop.units({ ...query, page, pageSize: 20 });
-      if (revision !== this._revision) return;
-      const list = reset ? res.list : this.data.list.concat(res.list);
-      this.setData({ list, page, hasMore: list.length < res.total });
-    } catch (e) {
-      if (revision === this._revision) this.setData({ error: e.message || '加载失败' });
-    } finally {
-      if (revision === this._revision) this.setData({ loading: false });
+  onShow() {
+    live.show(this);
+    if (this.scope !== selection.sync(this).key) return this.onShopIdentityChanged();
+    if (this.returning) {
+      this.returning = false;
+      this.readSaved();
+      return this.load(true, true);
     }
   },
-
-  onInput(e) { this.setData({ input: e.detail.value }); },
-
-  onSearch() {
+  onHide() {
+    clearTimeout(this.typing);
+    this.revision++;
+    live.hide(this);
+    this.returning = true;
+    this.selectComponent('#search-filter')?.close();
+  },
+  onUnload() {
+    clearTimeout(this.typing);
+    selection.detach(this);
+    live.hide(this);
+    this.revision++;
+  },
+  onShopIdentityChanged() {
+    this.selectComponent('#search-filter')?.close();
+    clearTimeout(this.typing);
+    this.scope = selection.identity();
+    this._listStamp = null;
+    this.revision++;
+    this.resetIdeas({ list: [], page: 1, total: 0, hasMore: false, history: readHistory(this.historyKey()),
+      input: '', keyword: '', names: {}, filters: EMPTY_FILTERS, tags: [] });
+    this.readSaved();
+    if (!this._shopHidden) return this.load(true);
+  },
+  onReconnect() { return this.load(true, true); },
+  onPullDownRefresh() { this.load(true).finally(() => wx.stopPullDownRefresh()); },
+  onReachBottom() { if (this.data.hasMore && !this.data.loading && !this.data.filterVisible && !this.data.error) this.load(false); },
+  onSelectionUnavailable() { return this.load(true, true); },
+  onRetry() { return this.load(this.retryReset); },
+  async load(reset, keepPosition = false, throughPage = this.data.page) {
+    clearTimeout(this.typing);
+    this.typing = null;
+    // 请求失败会停止轮询，保留列表自身的版本，供翻页重试时核对。
+    const oldStamp = this._listStamp;
+    const favoriteRevision = this._favoriteRevision;
+    live.stop(this);
+    const revision = ++this.revision;
     const keyword = this.data.input.trim();
-    if (keyword) this.saveHistory(keyword);
-    this.setData({ keyword });
+    const window = windowFor(throughPage, reset, keepPosition && this.data.keyword === keyword);
+    const clear = reset && (!keepPosition || this.data.keyword !== keyword);
+    // 上一轮已查到普通商城有货时，按预算逛可与本次无条件查询并行。首次直接进入、分享和空店仍先查列表。
+    const budgets = reset && !keyword && !this.data.tags.length && !this.data.scoped && this.data.total > 0;
+    render(this, { loading: true, error: '', keyword, ...(reset ? this.bookmark() : {}),
+      ...(clear ? { ...discover.empty, list: [], page: 1, total: 0, hasMore: false } : {}) });
+    try {
+      const feed = api.shop.units({ view: 'cards', ...toQuery(this.data.filters), keyword, ...window });
+      const facts = budgets ? api.shop.facets({}).catch(() => null) : null;
+      const result = await feed;
+      if (revision !== this.revision || this.scope !== selection.identity()) return;
+      if (favoriteRevision !== this._favoriteRevision || (!reset && oldStamp && oldStamp !== result.stamp)) {
+        if (!this._shopHidden) return this.load(true, true);
+        return;
+      }
+      const cards = cardPatch(this.data.list, result, window, reset);
+      if (!cards) return this.load(true, true, window.page);
+      this._listStamp = result.stamp;
+      if (this.data.filterVisible && oldStamp !== result.stamp) this.selectComponent('#search-filter')?.onRefreshStock();
+      live.watch(this, result.stamp, () => this.load(true, true));
+      render(this, { ...cards, loading: false });
+      if (reset) return this.discover(revision, facts);
+    } catch (error) {
+      if (revision !== this.revision) return;
+      this.retryReset = reset;
+      this.setData({ loading: false, error: error.message || '未能读取现货', ...(reset ? { list: [], total: 0, hasMore: false } : {}) });
+    }
+  },
+  onInput(e) {
+    clearTimeout(this.typing);
+    live.stop(this);
+    this.revision++;
+    const input = e.detail.value;
+    this.resetIdeas({ input, loading: true, error: '',
+      ...(input.trim() === this.data.keyword ? {} : { list: [], page: 1, total: 0, hasMore: false }) });
+    this.typing = setTimeout(() => this.load(true), 320);
+  },
+  onSearch() {
+    wx.hideKeyboard();
+    const keyword = this.data.input.trim();
+    this.saveHistory(keyword);
+    if (keyword === this.data.keyword && !this.data.error && !this.typing) return;
     return this.load(true);
   },
-
-  onClearInput() {
-    this.setData({ input: '', keyword: '' });
-    return this.load(true);
-  },
-
+  onClearInput() { this.resetIdeas({ input: '' }); return this.load(true); },
   onHistoryTap(e) {
     const keyword = e.currentTarget.dataset.value;
-    this.saveHistory(keyword);
-    this.setData({ input: keyword, keyword });
-    return this.load(true);
+    if (!this.historyKey() || !safe(keyword)) return;
+    this.resetIdeas({ input: keyword });
+    return this.onSearch();
   },
-
+  historyKey() {
+    if (this.data.scoped || this.scope !== selection.identity()) return '';
+    return [config.storageKeys.searchHistory, config.gatewayBaseUrl, this.data.user?.id || 'guest', this.data.user?.role || 'guest'].join(':');
+  },
   saveHistory(keyword) {
-    const history = [keyword].concat(this.data.history.filter((k) => k !== keyword)).slice(0, HISTORY_MAX);
+    const key = this.historyKey();
+    if (!keyword || !key || !safe(keyword)) return;
+    const history = [keyword, ...this.data.history.filter(value => value !== keyword)].slice(0, 10);
     this.setData({ history });
-    try { wx.setStorageSync(HISTORY_KEY, history); } catch (e) { /* 本地存储不可用时只保留本次会话 */ }
+    try { wx.setStorageSync(key, history); } catch (_) { /* 历史只用于方便再次查找。 */ }
   },
-
   onClearHistory() {
-    this.setData({ history: [] });
-    try { wx.removeStorageSync(HISTORY_KEY); } catch (e) { /* 忽略 */ }
+    const key = this.historyKey();
+    if (!key) return;
+    try {
+      wx.removeStorageSync(key);
+      if (wx.getStorageSync(key)?.length) throw Error();
+      this.setData({ history: [] });
+    } catch (_) { this.$toast('未能清空记录，请重试'); }
   },
-
-  onClearModel() {
-    this.setData({ modelId: '', modelName: '' });
+  onFilterOverlay(e) {
+    this.setData({ filterVisible: e.detail.open });
+    if (e.detail.open) wx.hideKeyboard();
+  },
+  setFilters(filters, keepQuery = false) {
+    const patch = { filters, tags: tagsFor(filters, this.data.names) };
+    if (keepQuery) render(this, patch);
+    else this.resetIdeas(patch);
+    wx.pageScrollTo?.({ scrollTop: 0, duration: 140 });
     return this.load(true);
   },
-
-  onToggleFilter() { this.setData({ showFilter: !this.data.showFilter }); },
-
-  /** 新旧、成色、电池为单选 chip，选中即生效 */
-  onPick(e) {
-    const { field, value } = e.currentTarget.dataset;
-    this.setData({ [field]: this.data[field] === value && field !== 'condition' ? '' : value });
-    this.syncFilterCount();
-    return this.load(true);
-  },
-
-  onPriceInput(e) { this.setData({ [e.currentTarget.dataset.field + 'Draft']: e.detail.value.trim() }); },
-
-  onApplyPrice() {
-    const { priceMinDraft: priceMin, priceMaxDraft: priceMax } = this.data;
-    const valid = (v) => v === '' || /^\d{1,9}(\.\d{1,2})?$/.test(v);
-    if (!valid(priceMin) || !valid(priceMax)) return this.$toast('请输入有效金额');
-    if (priceMin !== '' && priceMax !== '' && Number(priceMin) > Number(priceMax)) return this.$toast('最低价不能高于最高价');
-    this.setData({ priceMin, priceMax });
-    this.syncFilterCount();
-    return this.load(true);
-  },
-
-  onResetFilter() {
-    this.setData({ condition: '', grade: '', batteryMin: '', priceMin: '', priceMax: '', priceMinDraft: '', priceMaxDraft: '' });
-    this.syncFilterCount();
-    return this.load(true);
-  },
-
-  syncFilterCount() {
-    const d = this.data;
-    this.setData({ filterCount: [d.condition, d.grade, d.batteryMin, d.priceMin || d.priceMax].filter(Boolean).length });
-  },
-
+  onFilterChange(e) { return this.setFilters(e.detail); },
+  onRemoveTag(e) { return this.setFilters(removeTag(this.data.filters, e.currentTarget.dataset.key)); },
+  onResetFilter() { return this.setFilters({ ...EMPTY_FILTERS }); },
+  onResetAll() { this.setData({ input: '' }); return this.onResetFilter(); },
   onUnitSelect(e) {
+    this.saveHistory(this.data.keyword);
     this.$go(ROUTES.PRODUCT, { id: e.detail.id });
   }
 });

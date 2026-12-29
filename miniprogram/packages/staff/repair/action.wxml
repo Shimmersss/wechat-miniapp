@@ -1,0 +1,134 @@
+<import src="./fields.wxml"/>
+<wxs module="f" src="../../../utils/filters.wxs"/>
+
+<template name="repair-change">
+  <view class="rp-card">
+    <view class="rp-title">本次检修记录</view>
+    <view class="rp-sub mt-sm rp-copy" wx:if="{{order.diagnosis}}">上次 · {{order.diagnosis}}</view>
+    <textarea class="rp-area" data-field="diagnosis" value="{{form.diagnosis}}" bindinput="onInput" auto-height="{{true}}" cursor-spacing="96" maxlength="2000" placeholder="已完成的检查、处理和下一步安排" placeholder-class="muted"/>
+    <view class="rp-sub mt-sm">只写本次进展，请勿记录密码。</view>
+    <view class="row rp-rule gap-sm">
+      <view class="flex-1">
+        <view class="rp-bold">等待配件</view>
+        <view class="rp-sub">配件到齐后关闭，才能交机结单。</view>
+      </view>
+      <theme-switch label="等待配件" checked="{{form.waitingParts}}" data-field="waitingParts" bindchange="onInput" disabled="{{busy || saving}}"/>
+    </view>
+    <view class="rp-rule" wx:if="{{attachmentLimit>0}}">
+      <template is="repair-files" data="{{title:'补充检修照片',group:'photos',files:form.photos,limit:attachmentLimit,uploading,dark}}"/>
+    </view>
+    <view class="rp-rule rp-sub" wx:else>已登记 9 张检修照片。</view>
+  </view>
+  <template is="repair-plan" data="{{canAssign,form,engineers,engineerIndex,loadingOptions,optionsIssue,today,dates,dark}}"/>
+  <view class="rp-card">
+    <view class="row" bindtap="onFix">
+      <text class="rp-bold">{{canAssign && !order.inventory?'更正故障或联系人':'更正故障描述'}}</text>
+      <text class="rp-link">{{fixing?'收起':'展开'}}</text>
+    </view>
+    <block wx:if="{{fixing}}">
+      <template is="repair-fault" data="{{form}}"/>
+      <block wx:if="{{canAssign && !order.inventory}}">
+        <view class="rp-lab">联系人</view>
+        <input class="rp-input" data-field="customer" value="{{form.customer}}" maxlength="100" bindinput="onInput" cursor-spacing="96"/>
+        <view class="rp-lab">新手机号<text class="rp-sub"> · 仅变更时填写</text></view>
+        <input class="rp-input num" data-field="phone" value="{{form.phone}}" maxlength="11" type="number" bindinput="onInput" placeholder="保留尾号 {{order.phoneTail}} 的号码" placeholder-class="muted" cursor-spacing="96"/>
+      </block>
+    </block>
+  </view>
+</template>
+
+<template name="repair-amount">
+  <view class="ra-money row gap-sm">
+    <text>¥</text>
+    <input class="flex-1 num" type="digit" maxlength="15" cursor-spacing="96" placeholder="{{hint}}" placeholder-class="ra-ghost" data-field="{{field}}" value="{{value}}" bindinput="onInput"/>
+  </view>
+  <view class="row rp-rule">
+    <view class="rp-bold">{{methodLabel}}</view>
+    <picker range="{{methods}}" value="{{methodIndex}}" data-field="{{methodKey}}" bindchange="onMethod">
+      <view class="rp-pick row-start">{{method}}<image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/></view>
+    </picker>
+  </view>
+  <view class="rp-rule">
+    <template is="repair-files" data="{{title,group,files,limit,uploading,dark,hint:limit===0?'工单此类照片已满':'仅内部查看，选填'}}"/>
+  </view>
+</template>
+
+<template name="repair-close">
+  <view class="rp-note">这里只登记实际办理的收支，不会发起扣款或退款。</view>
+  <view class="rp-card" wx:if="{{!order.inventory}}">
+    <view class="rp-title">{{mode==='refund'?'本次已退金额':'本次新增实收'}}</view>
+    <view class="rp-sub mt-sm">{{mode==='refund'?'最多可退':'此前累计净收'}} {{f.currency(order.received,privacy,2)}}</view>
+    <template is="repair-amount" data="{{field:'amount',value:form.amount,methodLabel:mode==='refund'?'退款方式':'收款方式',methodKey:'method',method:form.method,methodIndex:form.methodIndex,methods,hint:mode==='refund'?'请输入已退金额':'没有新增收款请填 0',title:mode==='refund'?'退款凭证':'收款凭证',group:mode==='refund'?'proof':'paymentProof',files:mode==='refund'?form.proof:form.paymentProof,limit:paymentLimit,uploading,dark}}"/>
+  </view>
+  <block wx:if="{{mode==='close'}}">
+    <view class="rp-card" wx:if="{{order.canExpense}}">
+      <view class="row gap-sm">
+        <view class="flex-1">
+          <view class="rp-title">登记新增费用</view>
+          <view class="rp-sub mt-sm">此前累计成本 {{f.currency(order.totalCost,privacy,2)}}</view>
+        </view>
+        <theme-switch label="登记新增费用" checked="{{showCost}}" bindchange="onCost" disabled="{{busy || saving}}"/>
+      </view>
+      <view class="rp-sub mt-sm" wx:if="{{order.inventory}}">{{order.costPolicy==='capitalize'?'本单维修成本将计入设备成本。':'本单维修成本单独记账。'}}</view>
+      <template wx:if="{{showCost}}" is="repair-amount" data="{{field:'cost',value:form.cost,methodLabel:'费用支付方式',methodKey:'costMethod',method:form.costMethod,methodIndex:form.costMethodIndex,methods,hint:'本次新增费用',title:'费用凭证',group:'expenseProof',files:form.expenseProof,limit:expenseLimit,uploading,dark}}"/>
+    </view>
+    <view class="rp-card">
+      <view class="rp-title">维修结果与交接</view>
+      <textarea class="rp-area" data-field="note" value="{{form.note}}" placeholder="处理结果与交接情况，选填" placeholder-class="muted" maxlength="2000" auto-height="{{true}}" cursor-spacing="96" bindinput="onInput"/>
+      <view class="rp-sub mt-sm">留空保留上次检修记录。请勿记录密码。</view>
+      <view class="rp-lab">{{order.inventory?'接收人':'取机人'}}<text class="rp-sub"> · 选填</text></view>
+      <input class="rp-input" data-field="pickupName" value="{{form.pickupName}}" maxlength="100" placeholder="实际交接人" placeholder-class="muted" bindinput="onInput" cursor-spacing="96"/>
+      <view class="rp-lab">质保天数<text class="rp-sub"> · 未约定可留空</text></view>
+      <input class="rp-input" data-field="warrantyDays" type="number" value="{{form.warrantyDays}}" maxlength="4" placeholder="0 代表无质保，最多 3650 天" placeholder-class="muted" bindinput="onInput" cursor-spacing="96"/>
+      <view class="rp-choices">
+        <view wx:for="{{suggestedTerms}}" wx:key="value" data-value="{{item.value}}" bindtap="onTerm" class="{{form.warrantyDays===item.value?'on':''}}">{{item.label}}</view>
+      </view>
+      <view class="rp-rule">
+        <template is="repair-files" data="{{title:'交接凭证',group:'proof',files:form.proof,limit:pickupLimit,uploading,dark}}"/>
+      </view>
+    </view>
+  </block>
+</template>
+
+<template name="repair-verification">
+  <view class="rp-card" wx:if="{{mode==='cancel'}}">
+    <view class="rp-title">取消后工单将结束</view>
+    <view class="rp-copy mt-sm">{{order.fault}}</view>
+    <view class="rp-sub rp-rule">保留原检修记录和凭证。{{order.inventory?'设备需要复检才能恢复可售。':'不会发起退款。'}}</view>
+  </view>
+  <block wx:else>
+    <view class="rp-card">
+      <view class="rp-title">核对实际收支</view>
+      <block wx:if="{{!order.inventory}}">
+        <view class="row ra-line"><text>此前累计净收</text><text>{{f.currency(review.prior,privacy,2)}}</text></view>
+        <view class="row ra-line" wx:if="{{mode==='refund'}}"><text>已退款 · {{form.method}}</text><text class="ra-loss">{{f.currency(review.refund,privacy,2)}}</text></view>
+        <view class="row ra-line" wx:else><text>本次实收{{review.payment?' · '+form.method:''}}</text><text>{{f.currency(review.payment,privacy,2)}}</text></view>
+        <view class="row ra-line ra-total"><text>累计净收</text><text>{{f.currency(review.net,privacy,2)}}</text></view>
+      </block>
+      <view wx:else class="rp-sub mt-sm">本店自有设备，不登记对客收款。</view>
+      <block wx:if="{{review.hasCost}}">
+        <view class="row ra-line rp-rule" wx:if="{{review.expense>0}}"><text>新增费用 · {{form.costMethod}}</text><text>{{f.currency(review.expense,privacy,2)}}</text></view>
+        <view class="row ra-line"><text>本单总成本</text><text>{{f.currency(review.totalCost,privacy,2)}}</text></view>
+        <block wx:if="{{order.inventory}}">
+          <view class="row ra-line"><text>原设备成本</text><text>{{f.currency(review.oldUnitCost,privacy,2)}}</text></view>
+          <view class="row ra-line ra-total"><text>结单后设备成本</text><text>{{f.currency(review.newUnitCost,privacy,2)}}</text></view>
+          <view class="rp-sub mt-sm">{{review.policy==='capitalize'?'维修成本计入设备成本。':'维修成本单独记账。'}}</view>
+        </block>
+      </block>
+      <view class="row ra-line" wx:if="{{review.hasProfit}}"><text>结余</text><text>{{f.currency(review.profit,privacy,2)}}</text></view>
+    </view>
+    <view class="rp-card" wx:if="{{mode==='close'}}">
+      <view class="rp-title">交机信息</view>
+      <view class="rp-copy mt" wx:if="{{form.note}}">{{form.note}}</view>
+      <view class="row ra-line gap-sm"><text>交接人</text><text class="flex-1 ra-end">{{form.pickupName || '未填写'}}</text></view>
+      <view class="row ra-line gap-sm"><text>质保</text><text class="flex-1 ra-end">{{review.term}}</text></view>
+      <view wx:if="{{order.inventory}}" class="rp-sub rp-rule">结单后设备进入待复检，不会直接上架。</view>
+    </view>
+    <view class="rp-note" wx:if="{{form.paymentProof.length || form.expenseProof.length || form.proof.length}}">随本次提交的凭证
+      <text wx:if="{{form.paymentProof.length}}"> · 收款 {{form.paymentProof.length}} 张</text>
+      <text wx:if="{{form.expenseProof.length}}"> · 费用 {{form.expenseProof.length}} 张</text>
+      <text wx:if="{{form.proof.length}}"> · {{mode==='refund'?'退款':'交接'}} {{form.proof.length}} 张</text>
+    </view>
+    <view class="rp-note">核对后只登记已办理的收支，不会发起支付或退款。</view>
+  </block>
+</template>

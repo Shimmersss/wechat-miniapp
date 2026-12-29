@@ -1,0 +1,16 @@
+<template name="loan-photos">
+  <view class="row">
+    <view class="ln-bold">{{label || '交接照片'}}<text wx:if="{{required}}" class="ln-star"> *</text></view>
+    <text class="ln-hint">内部凭证 · {{photos.length}}/9</text>
+  </view>
+  <view class="ln-images">
+    <view wx:for="{{photos}}" wx:key="fileId" class="ln-img">
+      <image src="{{item.url}}" mode="aspectFill" bindtap="onPhoto" data-index="{{index}}"/>
+      <view class="ln-delete-photo" bindtap="onRemovePhoto" data-index="{{index}}">移除</view>
+    </view>
+    <view class="ln-add" wx:if="{{photos.length<9}}" bindtap="onAddPhoto">
+      <image class="ln-icon" src="/assets/icons/ui-plus{{dark?'-light':''}}.svg"/>
+      <view>{{uploading?'上传中':'添加照片'}}</view>
+    </view>
+  </view>
+</template>

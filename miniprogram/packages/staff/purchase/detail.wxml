@@ -1,45 +1,148 @@
-<wxs module="f" src="../../../utils/filters.wxs" />
-<theme-shell>
-<view class="container">
-  <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line btn-sm mt-sm" bindtap="load">重试</button></view>
-  <view wx:if="{{loading}}" class="small muted mb">加载中…</view>
-  <block wx:if="{{detail}}">
-    <view class="card"><view class="row"><text class="h3">{{detail.no}}</text><status-pill text="{{f.label(statusMap, detail.status)}}" tone="{{f.tone(statusMap, detail.status)}}" /></view><button wx:if="{{canManage && detail.status === 'pending_ship'}}" class="btn btn-soft btn-sm mt" bindtap="onEdit">编辑采购明细</button></view>
-    <section-card title="基本信息">
-      <view class="list-item"><text class="muted">供应商</text><text>{{detail.supplier || '无权限查看'}}</text></view>
-      <view class="list-item"><text class="muted">采购数量</text><text>{{detail.qty}} 台</text></view>
-      <view class="list-item"><text class="muted">含运费总额</text><text>{{detail.amount !== undefined ? '¥' + f.maskMoney(detail.amount, privacy) : '无权限查看'}}</text></view>
-      <view class="list-item"><text class="muted">运费</text><text>{{detail.freight !== undefined ? '¥' + f.maskMoney(detail.freight, privacy) : '无权限查看'}}</text></view>
-      <view class="list-item"><text class="muted">负责人</text><text>{{detail.owner}}</text></view><view class="list-item"><text class="muted">预计到货</text><text>{{detail.expectedAt}}</text></view><view wx:if="{{detail.remark}}" class="small muted mt">{{detail.remark}}</view>
-    </section-card>
-    <section-card title="采购明细">
-      <view wx:for="{{detail.lines}}" wx:key="id" class="mb">
-        <view class="h3">{{item.modelName}}</view><view class="small muted mt-sm">{{item.attributes.version || '版本不限'}} / {{item.attributes.storage || '容量不限'}}<text wx:if="{{item.attributes.ram}}"> / 运行内存 {{item.attributes.ram}}</text> / {{item.attributes.color || '颜色不限'}}</view>
-        <view class="small mt-sm">采购 {{item.quantity}} · 已收 {{item.received}} · 通过 {{item.accepted}} · 异常 {{item.rejected}} · 待验 {{item.remaining}}</view><view class="tiny muted mt-sm">单价 {{item.unitCost !== undefined ? '¥' + f.maskMoney(item.unitCost, privacy) : '无权限查看'}}</view>
+<wxs module="f" src="../../../utils/filters.wxs"/>
+<import src="./parcel.wxml"/>
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <view class="po-page details">
+    <view class="po-content" wx:if="{{hold && !sheet}}">
+      <view class="po-panel hold-confirm">
+        <image mode="aspectFit" src="./inspect.svg" aria-hidden="true"/>
+        <view class="heading">{{work.label}}待核对</view>
+        <view class="small muted">{{work.time}} 提交<view wx:if="{{detail.no}}" class="num">{{detail.no}}</view></view>
+        <view class="hold-text">尚未收到服务器的处理结果。先核对这次提交，再继续操作这张采购单。</view>
+        <button class="btn btn-primary btn-block" bindtap="onCheckWork" disabled="{{saving}}" loading="{{saving}}">核对原提交</button>
+        <view class="tiny muted mt-sm">只查询原操作，不会再次提交</view>
       </view>
-    </section-card>
-    <section-card title="采购运单">
-      <button wx:if="{{canManage && detail.status !== 'completed'}}" class="btn btn-soft btn-sm mb" bindtap="onAddShipment">＋ 绑定运单</button>
-      <view wx:if="{{shipmentEditor}}" class="card">
-        <picker range="{{carriers}}" range-key="label" value="{{carrierIndex}}" bindchange="onCarrier" disabled="{{saving}}"><view class="picker">{{carriers[carrierIndex].label}}</view></picker>
-        <input class="input mt-sm" placeholder="运单号" value="{{shipmentEditor.trackingNo}}" bindinput="onShipmentInput" maxlength="40" disabled="{{saving}}" />
-        <view class="row gap-sm mt"><button class="btn btn-line btn-sm" bindtap="onScanShipment" disabled="{{saving}}">扫运单</button><button class="btn btn-line btn-sm" bindtap="onCloseShipment" disabled="{{saving}}">取消</button><button class="btn btn-primary btn-sm" bindtap="onSaveShipment" loading="{{saving}}" disabled="{{saving}}">绑定</button></view>
+    </view>
+    <view class="po-content" wx:else>
+      <view wx:if="{{error || stale}}" class="po-alert row">
+        <text class="flex-1">{{error || historyError}}</text><button class="btn btn-sm btn-line" bindtap="onReload">刷新</button>
       </view>
-      <view wx:for="{{detail.shipments}}" wx:key="id" class="mb">
-        <view class="row"><text class="small">{{item.carrier}} · {{item.trackingNo}}</text><status-pill text="{{item.status === 'signed' ? '已签收' : '在途'}}" tone="{{item.status === 'signed' ? 'green' : 'orange'}}" /></view>
-        <view class="row-start gap-sm mt-sm"><button wx:if="{{item.status !== 'signed'}}" class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="onReceive" disabled="{{saving}}">已收货，登记签收</button></view>
+      <view wx:if="{{work && !sheet}}" class="po-callout row">
+        <view class="flex-1">{{work.error||work.label+'待核对'}}<view class="tiny" wx:if="{{work.time}}">{{work.time}} 提交</view></view>
+        <button wx:if="{{!work.error}}" class="btn btn-line btn-sm" disabled="{{saving||loading}}" bindtap="onCheckWork" loading="{{saving}}">核对原提交</button>
       </view>
-      <empty-state wx:if="{{!detail.shipments.length}}" text="请先绑定运单，实际签收后再验收" />
-    </section-card>
-    <section-card wx:if="{{detail.exceptions.length}}" title="验收异常">
-      <view wx:for="{{detail.exceptions}}" wx:key="id" class="mb">
-        <view class="row"><text class="h3">{{item.modelName}}</text><status-pill text="{{resolutions[item.resolution]}}" tone="{{item.resolution === 'none' || item.resolution === 'dispute' ? 'red' : 'gray'}}" /></view>
-        <view class="small mt-sm">{{f.code(item, true)}}</view><view class="small muted mt-sm">{{item.reason}}</view><view wx:if="{{item.observedModel}}" class="small muted mt-sm">实机型号说明：{{item.observedModel}}</view>
-        <view wx:if="{{canAccept && (item.resolution === 'none' || item.resolution === 'dispute')}}" class="row-start gap-sm mt"><button class="btn btn-line btn-sm" data-id="{{item.id}}" data-action="return" bindtap="onResolve" disabled="{{saving}}">登记退货</button><button class="btn btn-line btn-sm" data-id="{{item.id}}" data-action="dispute" bindtap="onResolve" disabled="{{saving}}">争议</button><button class="btn btn-soft btn-sm" data-id="{{item.id}}" bindtap="onReinspect" disabled="{{saving}}">复验入库</button></view>
+      <view wx:if="{{pending}}" class="po-callout row">
+        <text class="flex-1">{{pending.error||pending.label+'待核对'}}</text><button wx:if="{{!pending.error}}" class="btn btn-line btn-sm" disabled="{{saving}}" bindtap="onCheck">核对结果</button>
       </view>
-    </section-card>
-    <button wx:if="{{canRemove && user.role === 'boss'}}" class="btn btn-danger btn-block mb" bindtap="onRemove" disabled="{{loading || saving || shipmentEditor}}">删除采购单</button>
-    <view class="footer-space"></view><view wx:if="{{canAccept && (detail.status === 'arrived' || detail.status === 'accepting' || detail.status === 'exception')}}" class="footer-bar"><button class="btn btn-primary" bindtap="onAccept">逐台到货验收</button></view>
-  </block>
-</view>
+      <view wx:if="{{loading && !detail}}" class="po-end">正在读取采购单…</view>
+      <block wx:if="{{detail && !stale}}">
+        <view class="po-panel order-summary">
+          <view class="row">
+            <view class="row-start flex-1" bindtap="onCopy" aria-label="复制采购单号">
+              <text class="po-number ellipsis">{{detail.no}}</text><image class="copy" src="/assets/icons/ui-copy{{dark?'-light':''}}.svg"/>
+            </view>
+            <status-pill text="{{detail.meta.label}}" tone="{{detail.meta.tone}}"/>
+          </view>
+          <view class="row headline">
+            <view class="flex-1">
+              <view class="heading" bindtap="onSupplier">{{detail.supplier || '采购到货单'}}</view>
+              <view class="small muted">{{detail.owner}} · <text class="{{detail.late?'po-danger':''}}">预计 {{detail.expectedAt}} 到货</text></view>
+            </view>
+            <view class="po-touch" wx:if="{{detail.amount!==undefined}}" bindtap="togglePrivacy" aria-label="{{privacy?'显示金额':'遮挡金额'}}"><image class="ico" src="/assets/icons/ui-{{privacy?'hidden':'visible'}}{{dark?'-light':''}}.svg"/></view>
+          </view>
+          <view class="order-metrics">
+            <view bindtap="onTab" data-value="lines"><view class="metric num">{{detail.qty}}</view><text>采购总数</text></view>
+            <view bindtap="onTab" data-value="journal"><view class="metric num">{{detail.accepted}}</view><text>已入库</text></view>
+            <view bindtap="onTab" data-value="lines"><view class="metric num {{detail.remaining?'em':''}}">{{detail.remaining}}</view><text>还待验收</text></view>
+          </view>
+          <view class="issue-flag row" bindtap="onIssues" wx:if="{{detail.unresolved}}">
+            <text class="flex-1">{{detail.unresolved}} 台验收异常待处理</text>
+            <text>查看异常</text><image class="arrow" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/>
+          </view>
+          <view class="returned-row small muted" wx:if="{{detail.rejected>detail.unresolved}}" data-value="journal" bindtap="onTab">另有 {{detail.rejected-detail.unresolved}} 台已退回供应商</view>
+          <view class="row money-row" bindtap="onExpand">
+            <text wx:if="{{detail.amount!==undefined}}" class="small">含运费总额 <text class="num">{{f.currency(detail.amount,privacy)}}</text></text>
+            <text wx:else class="small muted">采购金额无权限查看</text>
+            <view class="row-start more">{{expanded?'收起':'单据信息'}}<image class="arrow {{expanded?'up':'down'}}" src="/assets/icons/ui-arrow{{dark?'-light':''}}.svg"/></view>
+          </view>
+          <view wx:if="{{expanded}}" class="more-info">
+            <view class="row"><text>开单时间</text><text class="value">{{detail.created}}</text></view>
+            <view class="row"><text>供应商</text><text class="value">{{detail.supplier||'无权限查看'}}</text></view>
+            <view class="row"><text>运费</text><text class="value">{{detail.freight!==undefined?f.currency(detail.freight,privacy):'无权限查看'}}</text></view>
+            <view class="row"><text>内部备注</text><text class="value">{{detail.remark===undefined?'无权限查看':detail.remark || '未填写'}}</text></view>
+            <view class="row" wx:if="{{canRemove || canEdit}}">
+              <text class="po-link" wx:if="{{canEdit}}" bindtap="onEdit">编辑采购单</text>
+              <text class="po-link po-danger" wx:if="{{canRemove}}" bindtap="onRemove">删除采购单</text>
+            </view>
+          </view>
+        </view>
+        <view class="po-tabs">
+          <view class="tab {{tab==='lines'?'current':''}}" data-value="lines" bindtap="onTab">明细 {{detail.lines.length}}</view>
+          <view class="tab {{tab==='shipments'?'current':''}}" data-value="shipments" bindtap="onTab">运单 {{detail.signedCount}}/{{detail.shipments.length}}</view>
+          <view class="tab {{tab==='journal'?'current':''}}" data-value="journal" bindtap="onTab">验收 {{detail.received}}</view>
+        </view>
+        <block wx:if="{{tab==='lines'}}">
+          <view wx:for="{{detail.lines}}" wx:key="id" class="po-panel">
+            <view class="row pair"><text class="rank">{{item.number}}</text><text class="h3 flex-1">{{item.modelName}}</text><text class="h3 num">{{item.quantity}} 台</text></view>
+            <view class="small muted mt-sm">{{item.spec||'未限定规格'}}{{item.unitCost!==undefined?' · '+f.currency(item.unitCost,privacy)+'/台':''}}</view>
+            <view class="po-meter"><view style="width:{{item.percent}}%"></view></view>
+            <view class="row">
+              <text class="small">已入库 {{item.accepted}}<text wx:if="{{item.rejected}}"> · 未入库 {{item.rejected}}</text> · 待验 {{item.remaining}}</text>
+              <view class="po-link" data-line="{{item.id}}" bindtap="onAccept" wx:if="{{canAccept && detail.ready && item.remaining}}">验收</view>
+            </view>
+          </view>
+          <view class="po-end" wx:if="{{!detail.signedCount}}">{{detail.shipments.length?'签收包裹后可逐台验收':'先绑定运单，实际收货后再签收'}}</view>
+        </block>
+        <block wx:elif="{{tab==='shipments'}}">
+          <view class="row shipping-caption" wx:if="{{detail.shipments.length}}"><text>已签收 {{detail.signedCount}} 件</text><text>还有 {{detail.shipments.length-detail.signedCount}} 件在途</text></view>
+          <view wx:for="{{detail.shipments}}" wx:key="id" class="po-panel parcel-card {{item.id===shipmentId?'found-parcel':''}}">
+            <view wx:if="{{item.id===shipmentId}}" class="found-caption">查单匹配的包裹</view>
+            <view class="row">
+              <view class="row-start pair"><image class="ico" src="/assets/icons/ui-box{{dark?'-light':''}}.svg"/><text class="h3">{{item.label}}</text></view>
+              <status-pill text="{{item.signed?'已签收':'在途'}}" tone="{{item.signed?'green':'blue'}}"/>
+            </view>
+            <view class="row parcel-no" bindtap="onCopy" data-id="{{item.id}}"><text class="flex-1 num">{{item.trackingNo}}</text><image class="ico" src="/assets/icons/ui-copy{{dark?'-light':''}}.svg"/></view>
+            <view class="row">
+              <view class="flex-1 small muted">绑定 {{item.sent}}<view wx:if="{{item.signed}}">签收 {{item.received}} · {{item.signer||'已确认'}}</view></view>
+              <button wx:if="{{!item.signed}}" class="btn btn-soft btn-sm" bindtap="onReceive" data-id="{{item.id}}" disabled="{{saving||loading}}">登记签收</button>
+              <image wx:elif="{{item.receipt}}" class="proof" mode="aspectFill" src="{{item.receipt.url}}" bindtap="onPreview" data-source="parcel" data-id="{{item.id}}"/>
+            </view>
+            <view wx:if="{{item.note}}" class="small mt-sm">{{item.note}}</view>
+          </view>
+          <empty-state wx:if="{{!detail.shipments.length}}" text="还没有绑定运单"/>
+        </block>
+        <block wx:else><include src="./journal.wxml"/></block>
+        <view class="footer-space" wx:if="{{action}}"></view>
+      </block>
+    </view>
+    <view class="footer-bar" wx:if="{{action && !stale && !hold}}">
+      <button class="btn btn-soft" wx:if="{{canEdit && action!=='edit'}}" disabled="{{saving||loading}}" bindtap="onEdit">编辑明细</button>
+      <button class="btn btn-soft" wx:elif="{{tab!=='shipments' && action==='accept' && detail.signedCount<detail.shipments.length}}" data-value="shipments" disabled="{{saving||loading}}" bindtap="onTab">查看运单</button>
+      <button class="btn btn-primary" wx:if="{{action==='add'}}" disabled="{{saving||loading}}" bindtap="onAddShipment">{{detail.shipments.length?'追加运单':'绑定运单'}}</button>
+      <button class="btn btn-primary" wx:elif="{{action==='accept'}}" disabled="{{saving||loading}}" bindtap="onAccept">开始验收 · {{detail.remaining}} 台</button>
+      <button class="btn btn-primary" wx:elif="{{action==='issues'}}" disabled="{{saving||loading}}" bindtap="onIssues">查看待处理异常</button>
+      <button class="btn btn-primary" wx:elif="{{action==='receive'}}" disabled="{{saving||loading}}" data-value="shipments" bindtap="onTab">查看待签收运单</button>
+      <button class="btn btn-primary" wx:elif="{{action==='review'}}" disabled="{{saving||loading}}" data-value="journal" bindtap="onTab">查看验收记录</button>
+      <button class="btn btn-primary" wx:elif="{{action==='edit'}}" disabled="{{saving||loading}}" bindtap="onEdit">编辑采购明细</button>
+    </view>
+    <block wx:if="{{sheet}}">
+      <view class="po-shade" bindtap="onClose"></view>
+      <block wx:if="{{sheet==='record'}}"><include src="./evidence.wxml"/></block>
+      <view class="po-sheet ship-sheet {{sheet==='receive'?'receive-sheet':''}}" wx:if="{{sheet!=='record'}}">
+        <view class="po-sheet-head row"><text class="po-section">{{parcel?'绑定运单':'登记签收'}}</text><view class="po-touch" bindtap="onClose" aria-label="关闭"><image class="ico" src="/assets/icons/ui-close{{dark?'-light':''}}.svg"/></view></view>
+        <scroll-view class="po-sheet-scroll" scroll-y="{{true}}">
+          <view class="po-sheet-main">
+            <block wx:if="{{parcel}}">
+              <template is="parcelFields" data="{{parcel,carriers,saving:saving||!!work,dark}}"/>
+              <view class="small muted mt">同一采购单可分包到货，每件包裹分别登记签收。</view>
+            </block>
+            <block wx:elif="{{receiving}}">
+              <view class="po-context">{{receiving.label}} · {{receiving.trackingNo}}</view>
+              <view class="field" wx:if="{{canReadNotes}}"><view class="field-label">签收备注</view><textarea class="textarea" placeholder="外包装、包裹件数等" value="{{note}}" bindinput="onNote" maxlength="500" cursor-spacing="100" disabled="{{saving||uploading||!!work}}"/></view>
+              <view class="field-label">签收凭证（内部，可选）</view>
+              <view wx:if="{{photo}}" class="row"><image src="{{photo.url}}" mode="aspectFill" class="proof" bindtap="onPreview" data-source="upload"/><text wx:if="{{!work}}" class="po-link po-danger" bindtap="onRemovePhoto">移除照片</text></view>
+              <button wx:else class="btn btn-soft btn-block" disabled="{{uploading||saving||!!work}}" bindtap="onPhoto" loading="{{uploading}}">上传包裹照片</button>
+              <view class="small muted mt-sm">签收只记录包裹到店，设备通过验收后才入库。</view>
+            </block>
+          </view>
+        </scroll-view>
+        <view class="po-alert" wx:if="{{issue}}">{{issue}}</view>
+        <view class="po-sheet-end">
+          <button class="btn btn-soft" disabled="{{saving||uploading}}" bindtap="onClose">{{work?'稍后核对':'取消'}}</button>
+          <button wx:if="{{work}}" class="btn btn-primary" disabled="{{saving||!!work.error}}" loading="{{saving}}" bindtap="onCheckWork">核对原提交</button>
+            <button wx:elif="{{conflict}}" class="btn btn-primary" disabled="{{saving}}" loading="{{saving}}" bindtap="onRefreshWork">刷新并保留</button>
+          <button wx:else class="btn btn-primary" disabled="{{saving||uploading}}" loading="{{saving}}" bindtap="onSaveShipment">{{parcel?'绑定运单':'确认签收'}}</button>
+        </view>
+      </view>
+    </block>
+  </view>
 </theme-shell>

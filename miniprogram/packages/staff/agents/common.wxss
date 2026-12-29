@@ -1,0 +1,64 @@
+/* 代理审核、订单、转账共用筛选栏与核对面板。 */
+.account-hero {
+  position: relative; overflow: hidden; border-radius: var(--radius-lg);
+  color: var(--hero-ink-2); font-size: 26rpx; background: var(--hero-bg);
+}
+.account-wave {
+  position: absolute; width: 480rpx; height: 280rpx; right: -66rpx; top: -54rpx;
+  opacity: .55; pointer-events: none;
+}
+.hero-body { position: relative; padding: 24rpx 32rpx 28rpx; }
+.visibility, .sheet-close { display: flex; align-items: center; justify-content: center; width: 74rpx; height: 64rpx; }
+.visibility image { width: 38rpx; height: 38rpx; }
+.hero-badge { border-radius: var(--radius-pill); background: var(--hero-chip); color: var(--hero-ink); padding: 8rpx 20rpx; font-size: 24rpx; }
+.hero-number { color: var(--hero-ink); font-size: 56rpx; line-height: 1.2; font-weight: 750; word-break: break-all; }
+.hero-number .currency { font-size: 36rpx; margin-right: 8rpx; }
+.hero-total { margin-top: 24rpx; font-size: 24rpx; }
+.hero-total .num { margin-top: 2rpx; color: var(--hero-ink); font-size: 30rpx; font-weight: 650; word-break: break-all; }
+.account-bar {
+  position: sticky; top: 0; z-index: 3; padding: 20rpx var(--gutter) 0;
+  margin: 0 calc(0rpx - var(--gutter)); background: var(--c-bg);
+}
+.account-search {
+  height: 80rpx; padding-left: 24rpx; border-radius: var(--radius);
+  background: var(--c-surface); box-shadow: var(--e1); gap: 14rpx;
+}
+.account-search input { height: 72rpx; line-height: 72rpx; font-size: 28rpx; }
+.search-icon, .sheet-close image { width: 36rpx; height: 36rpx; }
+.search-action { color: var(--c-accent); font-size: 27rpx; font-weight: 650; padding: 16rpx 26rpx; }
+.status-rail { font-size: 27rpx; border-bottom: 1rpx solid var(--c-line); }
+.rail-item { position: relative; color: var(--c-muted); padding: 24rpx 6rpx 18rpx; }
+.rail-item.current { color: var(--c-ink); font-weight: 700; }
+.rail-item.current::after {
+  content: ""; position: absolute; bottom: 0; left: 25%; right: 25%;
+  height: 6rpx; border-radius: var(--radius-pill); background: var(--c-accent);
+}
+.rail-count { font-size: 23rpx; margin-left: 6rpx; }
+.account-meta { font-size: 24rpx; color: var(--c-muted); min-height: 80rpx; }
+.account-link { padding: 14rpx 0; font-size: 26rpx; font-weight: 600; color: var(--c-accent); }
+.account-scope {
+  margin-top: 18rpx; padding: 16rpx 20rpx; border-radius: var(--radius-sm);
+  background: var(--c-accent-soft); color: var(--c-accent); font-size: 26rpx;
+}
+.account-more { text-align: center; padding: 38rpx 0; color: var(--c-muted); font-size: 26rpx; }
+.account-alert {
+  background: var(--c-red-soft); color: var(--c-red);
+  padding: 20rpx; margin-top: 16rpx; font-size: 26rpx; border-radius: var(--radius-sm);
+}
+.account-mask { position: fixed; z-index: 20; inset: 0; top: 0; bottom: 0; left: 0; right: 0; background: var(--c-mask); }
+.account-sheet {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 21;
+  display: flex; flex-direction: column; height: 89vh;
+  background: var(--c-sheet-bg); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+}
+.sheet-head { padding: 23rpx 18rpx 16rpx 32rpx; flex-shrink: 0; }
+.sheet-scroll { height: 0; min-height: 0; flex: 1; }
+.sheet-body { padding: 0 32rpx 32rpx; }
+.sheet-end { padding: 18rpx var(--gutter) calc(18rpx + env(safe-area-inset-bottom)); box-shadow: var(--e-tab); flex-shrink: 0; }
+.account-sheet.compact { height: 940rpx; max-height: 89vh; }
+@media (max-height: 440px) {
+  .account-sheet, .account-sheet.compact { height: 96vh; max-height: 96vh; }
+  .sheet-head { padding-top: 6rpx; padding-bottom: 6rpx; }
+  .account-bar { position: static; }
+  .sheet-end { padding-top: 10rpx; padding-bottom: calc(10rpx + env(safe-area-inset-bottom)); }
+}

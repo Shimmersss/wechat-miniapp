@@ -1,0 +1,72 @@
+<view class="pay-hero">
+  <view class="row">
+    <view class="caption">本单应收 · {{cart.length}} 台</view>
+    <view class="line-toggle" aria-role="button" bindtap="onLines">{{showLines?'收起明细':'逐台核对'}}</view>
+  </view>
+  <view class="pay-amount num {{total>=1000000?'large':''}}">{{quote?f.currency(total,privacy,2):'待核价'}}</view>
+  <block wx:if="{{quote.changeCount}}">
+    <view class="row caption price-summary"><text>原报价 · {{quote.changeCount}} 台改价</text><text class="num">{{f.currency(quote.baseTotal,privacy)}}</text></view>
+    <view wx:if="{{quote.discount}}" class="row caption"><text>优惠</text><text class="num">{{f.currency(quote.discount,privacy)}}</text></view>
+    <view wx:if="{{quote.surcharge}}" class="row caption"><text>加价</text><text class="num">{{f.currency(quote.surcharge,privacy)}}</text></view>
+  </block>
+  <view wx:if="{{quote.repriced}}" class="row pay-updates" bindtap="onShowUpdates" aria-role="button" aria-expanded="{{showUpdates}}">
+    <view class="flex-1">
+      <view>{{quote.repriced}} 台应收有变化</view>
+      <view wx:if="{{priorTotal !== null && !privacy}}" class="previous num">上次合计 {{f.currency(priorTotal,privacy,2)}}</view>
+    </view>
+    <text class="line-toggle">{{showUpdates?'收起变动':'只看变动'}}</text>
+  </view>
+  <view wx:if="{{showLines || (showUpdates && quote.repriced)}}" class="review-list">
+    <block wx:for="{{cart}}" wx:key="id">
+    <view wx:if="{{showLines || item.repriced}}" class="row gap-sm pay-row">
+      <view class="flex-1">
+        <view>{{index+1}}. {{item.name}}</view>
+        <view wx:if="{{item.spec}}" class="caption">{{item.spec}}</view>
+        <view class="caption">{{f.code(item)}} · 编号尾 {{item.tail}}</view>
+      </view>
+      <view class="review-price num">
+        <view wx:if="{{item.repriced && quote && !privacy}}" class="previous">上次 <text class="source-price">{{f.currency(item.previousPrice,privacy)}}</text></view>
+        <view wx:elif="{{item.changed && quote && !privacy}}" class="source-price">{{f.currency(item.base,privacy)}}</view>
+        {{quote?f.currency(item.quoted,privacy):'待核价'}}
+      </view>
+    </view>
+    </block>
+  </view>
+</view>
+<view class="till-card pay-section">
+  <view class="section-title">收款方式</view>
+  <view class="methods" role="radiogroup">
+    <view class="method {{index===payIndex?'current':''}}" wx:for="{{payMethods}}" wx:key="*this" bindtap="onPayChange" data-index="{{index}}" aria-role="radio" aria-checked="{{index===payIndex}}">
+      {{item}}<image wx:if="{{index===payIndex}}" src="/assets/icons/ui-check{{dark?'-ink':'-white'}}.svg"/>
+    </view>
+  </view>
+  <view class="caption payment-hint">按实际到账方式记账，不会向顾客发起扣款。</view>
+</view>
+<view class="till-card pay-section">
+  <view class="row section-title" aria-role="button" bindtap="onExtras">
+    <text>顾客与备注</text>
+    <view class="sub-entry">{{extras?'收起':(customer || phone || remark)?'已填写':'选填'}}
+      <image class="arrow {{extras?'opened':''}}" src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg"/>
+    </view>
+  </view>
+  <view wx:if="{{extras && !privacy}}" class="fields">
+    <view class="form-line"><view>顾客姓名</view><input value="{{customer}}" data-field="customer" bindinput="onInput" maxlength="100" disabled="{{saving}}" placeholder="姓名或称呼"/></view>
+    <view class="form-line"><view>联系电话</view><input value="{{phone}}" data-field="phone" bindinput="onInput" maxlength="30" disabled="{{saving}}" placeholder="便于售后联系"/></view>
+    <view class="form-line"><view>内部备注</view><textarea value="{{remark}}" data-field="remark" bindinput="onInput" maxlength="1000" disabled="{{saving}}" placeholder="仅供店内查看" auto-height="{{true}}" cursor-spacing="120"/></view>
+  </view>
+  <view wx:elif="{{extras}}" class="caption payment-hint">显示金额后可核对资料</view>
+</view>
+<view class="till-card pay-section">
+  <view class="row section-title">
+    <text>收款凭证</text>
+    <view wx:if="{{receipts.length<9 && !privacy && !offline}}" class="text-link" bindtap="onReceipts" aria-role="button">{{uploading?'上传中…':'添加图片'}}</view>
+    <view wx:else class="caption">{{receipts.length}} / 9</view>
+  </view>
+  <view class="proofs" wx:if="{{receipts.length && !privacy}}">
+    <view class="proof" wx:for="{{receipts}}" wx:key="fileId">
+      <image src="{{item.url}}" bindtap="onPreviewReceipt" data-index="{{index}}" mode="aspectFill" aria-label="预览凭证 {{index+1}}"/>
+      <view class="remove-proof" aria-role="button" bindtap="onRemoveReceipt" data-index="{{index}}">移除</view>
+    </view>
+  </view>
+  <view class="caption">最多 9 张，也可在销售单内补传。</view>
+</view>

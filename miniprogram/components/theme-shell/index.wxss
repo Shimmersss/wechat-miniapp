@@ -1,6 +1,25 @@
-/* 主题外壳只负责撑满并承接变量，不产生任何视觉。
+/* 主题外壳承接主题变量。离线提示放在内容之前，不覆盖导航与操作栏。
  * 具体配色由 styles/theme.wxss 里的 .theme-root / .theme-dark 提供。 */
 :host {
   display: block;
   min-height: 100%;
 }
+
+.offline-strip {
+  display: flex; align-items: center; gap: 16rpx; padding: 14rpx var(--gutter);
+  color: var(--c-orange); background: var(--c-orange-soft);
+}
+.offline-icon { width: 40rpx; height: 40rpx; flex: none; }
+.offline-info { flex: 1; min-width: 0; font-size: 24rpx; line-height: 1.45; }
+.offline-label { display: block; font-weight: 700; font-size: 27rpx; }
+.offline-action { flex: none; font-size: 26rpx; font-weight: 650; line-height: 76rpx; padding: 0 10rpx; }
+.offline-action:active { opacity: .68; }
+
+.session { display: flex; align-items: center; flex-direction: column; text-align: center; padding: 15vh var(--gutter) 48rpx; }
+.session-icon { display: flex; align-items: center; justify-content: center; width: 112rpx; height: 112rpx; border-radius: var(--radius-lg); background: var(--c-accent-soft); }
+.session-lock { width: 60rpx; height: 60rpx; }
+.session-title { margin-top: 30rpx; font-size: 36rpx; line-height: 50rpx; font-weight: 700; color: var(--c-ink); }
+.session-info { margin-top: 16rpx; font-size: 27rpx; line-height: 44rpx; color: var(--c-muted); }
+.session-retry-info { display: block; }
+.session-action { margin-top: 40rpx; line-height: 92rpx; padding: 0 54rpx; border-radius: var(--radius-pill); background: var(--c-action); color: var(--c-action-ink); font-size: 29rpx; font-weight: 670; }
+.session-action:active { opacity: .78; }

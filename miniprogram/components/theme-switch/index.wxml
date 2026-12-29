@@ -1,0 +1,3 @@
+<view class="target {{disabled ? 'disabled' : ''}}" aria-role="switch" aria-label="{{label}}" aria-checked="{{checked}}" aria-disabled="{{disabled}}" bindtap="onToggle">
+  <view class="track {{checked ? 'checked' : ''}}"><view class="thumb"></view></view>
+</view>

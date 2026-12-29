@@ -1,30 +1,14 @@
-/* 顾客端底栏：原生 tabBar 机制，只能全宽，不能做成悬浮胶囊
- * （胶囊需要额外占位，会和原生 tabBar 的预留空间打架）。
- * 用毛玻璃 + 去边框，尽量和员工端的悬浮底栏保持同一套语言。 */
-.tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0;
-  display: flex;
-  padding-bottom: env(safe-area-inset-bottom);
-  background: var(--c-glass-flat);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  box-shadow: 0 -8rpx 32rpx rgba(17, 18, 21, 0.05);
-}
-.tab {
-  flex: 1;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 4rpx; height: 104rpx;
-  color: var(--c-tab-idle, var(--c-muted));
-}
-.icon { width: 46rpx; height: 46rpx; }
-.text { font-size: 22rpx; line-height: 1.2; font-weight: 600; }
-.active { color: var(--c-tab-on, var(--c-ink)); }
+.tabbar-scope.theme-root { min-height: 0; background: transparent; }
+.tabbar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; padding-bottom: env(safe-area-inset-bottom); background: var(--c-glass-flat); box-shadow: var(--e-tab); }
+.tab { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6rpx; height: 104rpx; color: var(--c-tab-idle); }
+.icon { width: 45rpx; height: 45rpx; }
+.text { font-size: 22rpx; line-height: 1.25; font-weight: 550; }
+.active { color: var(--c-tab-on); }
+.active .text { font-weight: 720; }
+.active::before { content: ""; position: absolute; height: 5rpx; width: 44rpx; top: 0; background: var(--c-tab-on); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
 
-/* tabBar 外层的主题作用域只用来承接 CSS 变量，
- * 不能撑满全屏（.theme-root 自带 min-height:100vh），否则会盖住页面内容。
- * 用双类名提高特异性，避免和 .theme-root 打架。 */
-.tabbar-scope.theme-root {
-  min-height: 0;
-  background: transparent;
-  color: var(--c-ink);
+@media (min-width: 540px) and (orientation: landscape) {
+  .tab { height: 60rpx; flex-direction: row; gap: 9rpx; }
+  .icon { width: 30rpx; height: 30rpx; }
+  .text { font-size: 19rpx; }
 }

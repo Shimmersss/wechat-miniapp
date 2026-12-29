@@ -1,506 +1,231 @@
-/* 设计令牌 · 方案 G「雾白层叠」 · 双主题
- *
- * ┌─ 为什么要迁到 .theme-root ────────────────────────────────┐
- * │ 小程序的 <page> 是特殊根节点，无法动态加 class，          │
- * │ 所以 page{} 上的 CSS 变量没法在运行时切换。               │
- * │ 现在变量挂在 .theme-root / .theme-dark 两个类上，          │
- * │ 由 theme-shell 组件包住每个页面的内容，切换主题 = 换类名。│
- * └──────────────────────────────────────────────────────────┘
- *
- * 分层模型（两套主题一致，只是明暗反转）：
- *   L0   页面底   --c-bg        浅：冷灰 / 深：近黑
- *   L0.5 环境光   --c-aura-*    顶部柔光，给毛玻璃提供可虚化的素材
- *   L1   白卡     --c-surface   浅：纯白 / 深：抬高的灰黑
- *   L2   毛玻璃   --c-glass     半透明层 + backdrop-filter，每页唯一主块
- *   卡内 凹槽     --c-well      比卡片低一级（浅）/ 高一级（深）
- */
-
-/* ============ 浅色主题（默认） ============ */
+/* 界面基础色。正文、背景、主操作、成交金额与经营概览分别配色。
+ * 组件从 theme-shell 继承变量，原生导航栏同步见 utils/theme.js。 */
 .theme-root {
-  /* 中性色 */
-  --c-bg: #F2F3F5;
+  --c-bg: #F4F6F6;
   --c-surface: #FFFFFF;
-  --c-surface-soft: #F3F4F6;
-  --c-well: #F3F4F6;
-  --c-well-deep: #ECEDF0;
-
-  /* 文字四级灰 */
-  --c-ink: #111215;
-  --c-ink-2: #4B4F57;
-  --c-muted: #9599A1;
-  --c-ink-4: #BFC2C8;
-  --c-line: rgba(17, 18, 21, 0.07);
-
-  /* 「墨色底上的文字」：浅色主题墨底是深色 → 用白字；
-     深色主题墨底反过来是浅色 → 必须用深字，否则白底白字看不见。
-     所有 background: var(--c-ink) 的地方，文字一律用 --c-on-ink。 */
+  --c-surface-soft: #F0F3F4;
+  --c-well: #EFF3F3;
+  --c-well-deep: #E4EBEB;
+  --c-ink: #102328;
+  --c-ink-2: #40545A;
+  --c-muted: #607076;
+  --c-ink-4: #A9B6B9;
   --c-on-ink: #FFFFFF;
-
-  /* 主操作按钮：浅色用墨色实心（最重的视觉锚点）；
-     深色不能沿用墨色，否则会变成一大块白，改成品牌蓝紫实心。 */
-  --c-action: #111215;
+  --c-line: rgba(17,45,49,.10);
+  --c-accent: #006C60;
+  --c-accent-soft: #DFF5EE;
+  --c-action: #006C60;
   --c-action-ink: #FFFFFF;
-
-  /* 品牌与语义色（两套主题只有明度调整，色相不变） */
-  --c-gold: #111215;
-  --c-gold-light: #C8CBD2;
-  --c-gold-soft: #F3F4F6;
-  --c-navy: #111215;
-  --c-navy-2: #2A2D33;
-  --c-price: #E5484D;
-  --c-red: #E5484D;
-  --c-red-soft: #FFF0EF;
-  --c-green: #1F9D55;
-  --c-green-soft: #EDF9F1;
-  --c-orange: #B25000;
-  --c-orange-soft: #FFF6EA;
-  --c-blue: #2F6BEA;
-  --c-blue-soft: #EEF3FF;
-
-  /* 工作台主块：三套主题都是深底白字，只换色相 */
-  --hero-bg: linear-gradient(135deg, #2C3A63 0%, #161A2B 100%);
+  --c-selected: #103E3C;
+  --c-on-selected: #FFFFFF;
+  --c-price: #C34025;
+  --c-red: #BD3436;
+  --c-red-soft: #FFEEEB;
+  --c-green: #087448;
+  --c-green-soft: #E1F6EB;
+  --c-orange: #994C04;
+  --c-orange-soft: #FFF2DC;
+  --c-blue: #235CBA;
+  --c-blue-soft: #EAF1FF;
+  --c-inverse: #FFFFFF;
+  --c-inverse-soft: #D0E4E0;
+  --c-photo-label: rgba(255,255,255,.95);
+  --c-photo-text: #123C37;
+  --c-photo-overlay: rgba(14,23,26,.74);
+  --c-lime: #D3FA79;
+  --c-on-lime: #12352C;
+  --hero-bg: linear-gradient(117deg,#0A2D33 0%,#104342 62%,#17605A 100%);
   --hero-ink: #FFFFFF;
-  --hero-ink-2: rgba(255, 255, 255, 0.72);
-  --hero-chip: rgba(255, 255, 255, 0.16);
+  --hero-ink-2: #C8DEDC;
+  --hero-chip: rgba(244,255,253,.13);
+  /* 外观选择器始终预览实际配色，不随当前主题反转。 */
+  --preview-light: #EFF3F3;
+  --preview-light-ink: #006C60;
+  --preview-dark: #142126;
+  --preview-dark-ink: #80DFC8;
+  --preview-retail: #E4EEDC;
+  --preview-retail-ink: #276339;
+  --c-aura-1: #DBEFEB;
+  --c-aura-2: #E3F1EF;
+  --c-aura-3: #E9F0F1;
+  --c-aura-alpha: .5;
+  --c-poster-paper: #F9F2E8;
+  --c-poster-paper-light: #EFD5B0;
+  --c-poster-paper-ink: #302319;
+  --c-poster-paper-text: #5A4030;
+  --c-poster-paper-trim: #986839;
+  --c-poster-accent: #102F34;
+  --c-poster-accent-light: #16534E;
+  --c-poster-accent-ink: #F7FFE5;
+  --c-poster-accent-text: #DBECE8;
+  --c-poster-accent-trim: #BBE868;
 
-  /* 环境光 */
-  --c-aura-1: #C9DBFF;
-  --c-aura-2: #FFD6C2;
-  --c-aura-3: #E3D6FF;
-  --c-aura-alpha: 1;
+  /* 商品海报的印刷配色独立于浏览主题，夜间切换不会改变导出的底色。 */
+  --art-teal: #0C2A30;
+  --art-teal-end: #15544E;
+  --art-teal-title: #F7FFFD;
+  --art-teal-body: #CEEBE5;
+  --art-teal-accent: #D2FA80;
+  --art-sand: #FFF9EF;
+  --art-sand-end: #F3DDC3;
+  --art-sand-title: #32241B;
+  --art-sand-body: #654B3A;
+  --art-sand-accent: #9D4117;
+  --art-mist: #F9FCFF;
+  --art-mist-end: #DDE9F3;
+  --art-mist-title: #10243D;
+  --art-mist-body: #425671;
+  --art-mist-accent: #184FB3;
 
-  /* 圆角 */
-  --radius-sm: 20rpx;
-  --radius: 28rpx;
-  --radius-lg: 44rpx;
-  --radius-xl: 52rpx;
+  --radius-xs: 8rpx;
+  --radius-sm: 14rpx;
+  --radius: 22rpx;
+  --radius-lg: 30rpx;
+  --radius-xl: 40rpx;
   --radius-pill: 999rpx;
-
-  /* 三级投影：浅色靠「阴影」，深色靠「更黑的阴影」 */
-  --e1: 0 2rpx 4rpx rgba(17, 18, 21, 0.04), 0 12rpx 36rpx rgba(17, 18, 21, 0.05);
-  --e2: 0 2rpx 4rpx rgba(17, 18, 21, 0.05), 0 24rpx 64rpx rgba(17, 18, 21, 0.08);
-  --e3: 0 4rpx 12rpx rgba(17, 18, 21, 0.06), 0 44rpx 96rpx rgba(17, 18, 21, 0.14);
-  --e-ink: 0 12rpx 28rpx rgba(17, 18, 21, 0.24);
-  --shadow: var(--e1);
-
-  /* 毛玻璃 */
-  --c-glass: linear-gradient(160deg,
-      rgba(255, 255, 255, 0.82) 0%,
-      rgba(255, 255, 255, 0.50) 55%,
-      rgba(255, 255, 255, 0.62) 100%);
-  --c-glass-flat: rgba(255, 255, 255, 0.66);
-  --c-glass-edge: rgba(255, 255, 255, 0.85);
-  /* 导航条、底栏这类「贴边浮层」用的半透明底。
-     它和主块不同：主块是内容区的大色块，浮层只是为了压住下面的滚动内容。 */
-  --c-overlay: rgba(255, 255, 255, 0.82);
-  --c-hair: rgba(17, 18, 21, 0.07);
-
-  /* 主块（.glass）里的文字色：浅色主题主块是白玻璃 → 用墨色 */
-  --c-on-hero: #111215;
-  --c-on-hero-2: #4B4F57;
-  /* 主块内的语义色：浅色主块是白玻璃，用原色 */
-  --c-hero-red: #D63A2F;
-  --c-hero-green: #2E7D4F;
-
-  /* 底栏文字：未选中要看得清（不能只靠 opacity 压暗） */
-  --c-tab-idle: #6B7079;
-  --c-tab-on: #111215;
-
-  --c-selected: #111215;
-  --c-on-selected: #FFFFFF;
-
-  /* 底栏/浮层专用（深色下需要更高的不透明度才看得清） */
-  --c-bar-bg: rgba(255, 255, 255, 0.72);
-  --c-sheet-bg: #FFFFFF;
-  --c-mask: rgba(17, 18, 21, 0.42);
-
-  /* 间距 */
-  --gap: 24rpx;
   --gutter: 28rpx;
-
-  /* 演示分包沿用的别名 */
-  --frost-ink: var(--c-ink);
-  --frost-ink-2: var(--c-ink-2);
-  --frost-ink-3: var(--c-muted);
-  --frost-ink-4: var(--c-ink-4);
-  --frost-bg: var(--c-bg);
-  --frost-card: var(--c-surface);
-  --frost-well: var(--c-well);
-  --frost-red: var(--c-red);
-  --frost-red-soft: var(--c-red-soft);
-  --frost-green: var(--c-green);
-  --frost-aura-1: var(--c-aura-1);
-  --frost-aura-2: var(--c-aura-2);
-  --frost-aura-3: var(--c-aura-3);
-  --frost-skin-1: #F8DCC6;
-  --frost-skin-2: #E8BE9E;
-  --frost-glass: var(--c-glass);
-  --frost-glass-flat: var(--c-glass-flat);
-  --frost-glass-edge: var(--c-glass-edge);
-  --frost-hair: var(--c-hair);
-  --frost-e1: var(--e1);
-  --frost-e2: var(--e2);
-  --frost-e3: var(--e3);
-  --frost-ink-shadow: var(--e-ink);
-
-  /* 主题容器自身 */
+  --gap: 20rpx;
+  --e1: 0 1rpx 3rpx rgba(16,35,40,.04), 0 6rpx 22rpx rgba(16,35,40,.03);
+  --e2: 0 4rpx 10rpx rgba(16,35,40,.04), 0 16rpx 46rpx rgba(16,35,40,.065);
+  --e3: 0 6rpx 12rpx rgba(16,35,40,.045), 0 20rpx 66rpx rgba(16,35,40,.13);
+  --e-ink: 0 6rpx 16rpx rgba(7,87,74,.13);
+  --e-tab: 0 -1rpx 0 rgba(12,40,44,.08), 0 -6rpx 24rpx rgba(8,49,43,.035);
+  --c-glass: #FFFFFF;
+  --c-glass-flat: rgba(255,255,255,.97);
+  --c-glass-edge: rgba(18,51,54,.07);
+  --c-overlay: rgba(255,255,255,.92);
+  --c-on-hero: #102328;
+  --c-on-hero-2: #496168;
+  --c-hero-red: #BC3624;
+  --c-hero-green: #09724D;
+  --c-tab-idle: #5E6E73;
+  --c-tab-on: #00685C;
+  --c-bar-bg: rgba(255,255,255,.97);
+  --c-sheet-bg: #FFFFFF;
+  --c-mask: rgba(6,25,29,.48);
+  min-height: 100vh;
   background: var(--c-bg);
   color: var(--c-ink);
-  min-height: 100vh;
 }
 
-/* ============ 深色主题 ============
- * 关键：深色下「白卡」不能真的变白，否则刺眼。
- * 用比页面底更亮的灰黑来表达「抬高」，凹槽反而比卡片更亮一点点，
- * 靠投影 + 内高光边维持层次，和浅色版的物理直觉保持一致。 */
 .theme-dark {
-  --hero-bg: linear-gradient(135deg, #3B4288 0%, #1D1F3D 100%);
-  --c-bg: #0B0C0F;
-  --c-surface: #17191E;
-  /* 卡内次级底色：与卡片拉开 20 个色阶，否则筛选块、代码块
-     在白卡上都看不出边界（原来 #212429 只差 10）。 */
-  --c-surface-soft: #2B3038;
-  --c-well: #212429;
-  --c-well-deep: #282C33;
+  --c-bg: #0C1418;
+  --c-surface: #152126;
+  --c-surface-soft: #203037;
+  --c-well: #1F2D32;
+  --c-well-deep: #304046;
+  --c-ink: #F2F8F7;
+  --c-ink-2: #C1D0D4;
+  --c-muted: #A0B1B6;
+  --c-ink-4: #75858B;
+  --c-line: rgba(229,245,244,.12);
+  --c-on-ink: #0C1418;
+  --c-accent: #78E1C5;
+  --c-accent-soft: #1B403A;
+  --c-action: #85E5CB;
+  --c-action-ink: #0B2F28;
+  --c-selected: #85E5CB;
+  --c-on-selected: #092921;
+  --c-price: #FF977E;
+  --c-red: #FF9087;
+  --c-red-soft: #48282B;
+  --c-green: #77E3AF;
+  --c-green-soft: #163C2F;
+  --c-orange: #FFBD83;
+  --c-orange-soft: #422F20;
+  --c-blue: #94BAFF;
+  --c-blue-soft: #1F344E;
+  --c-aura-1: #1D333A;
+  --c-aura-2: #183438;
+  --c-aura-3: #15252C;
+  --c-poster-paper: #2D2620;
+  --c-poster-paper-light: #604830;
+  --c-poster-paper-ink: #FFF2DC;
+  --c-poster-paper-text: #E9DAC4;
+  --c-poster-paper-trim: #BA8B56;
+  --hero-bg: linear-gradient(120deg,#143036,#13453F 67%,#145E53);
+  --e1: 0 1rpx 3rpx rgba(0,0,0,.12);
+  --e2: 0 8rpx 32rpx rgba(0,0,0,.2);
+  --e3: 0 16rpx 60rpx rgba(0,0,0,.42);
+  --e-ink: 0 4rpx 16rpx rgba(0,0,0,.12);
+  --e-tab: 0 -1rpx 0 rgba(246,255,255,.09);
+  --c-glass: #1A2C32;
+  --c-glass-flat: rgba(21,33,38,.97);
+  --c-glass-edge: rgba(255,255,255,.10);
+  --c-overlay: rgba(21,33,38,.94);
+  --c-on-hero: #F2F8F7;
+  --c-on-hero-2: #C1D0D4;
+  --c-hero-red: #FF9A8E;
+  --c-hero-green: #87EDB8;
+  --c-tab-idle: #A0B1B6;
+  --c-tab-on: #85E5CB;
+  --c-bar-bg: rgba(21,33,38,.96);
+  --c-sheet-bg: #152126;
+  --c-mask: rgba(0,0,0,.65);
+}
 
-  --c-ink: #F5F6F8;
-  --c-ink-2: #C2C6CE;
-  --c-muted: #828792;
-  --c-ink-4: #5B606A;
-  --c-line: rgba(255, 255, 255, 0.08);
+.theme-retail {
+  --c-bg: #F3F6EE;
+  --c-surface-soft: #F0F4EA;
+  --c-well: #EDF2E8;
+  --c-well-deep: #DFE9D8;
+  --c-ink: #193523;
+  --c-ink-2: #3C5543;
+  --c-muted: #5B705F;
+  --c-ink-4: #A1B5A5;
+  --c-line: rgba(25,53,35,.105);
+  --c-accent: #276339;
+  --c-accent-soft: #E1F2D6;
+  --c-action: #225635;
+  --c-selected: #214F2F;
+  --c-price: #BD3A26;
+  --c-green: #276739;
+  --c-green-soft: #E1F3DB;
+  --c-lime: #E3F897;
+  --hero-bg: linear-gradient(115deg,#163923 0%,#2A5635 68%,#436A39);
+  --hero-ink-2: #D5E9D8;
+  --c-poster-paper: #F2F4EC;
+  --c-poster-paper-light: #D2DEC8;
+  --c-poster-paper-ink: #1C2B20;
+  --c-poster-paper-text: #395241;
+  --c-poster-paper-trim: #6A815E;
+  --c-poster-accent: #1C2B20;
+  --c-poster-accent-light: #4B583C;
+  --c-tab-on: #236236;
+  --c-tab-idle: #5B705F;
+  --e-ink: 0 6rpx 20rpx rgba(31,75,39,.16);
+}
 
-  --c-on-ink: #0B0C0F;
-
-  /* 深色下主按钮改用品牌蓝紫：墨色在深底上会变成刺眼的白块 */
-  --c-action: #6E7BFF;
-  --c-action-ink: #0B0C0F;
-
-  --c-gold: #F5F6F8;
-  --c-gold-light: #6B7079;
-  --c-gold-soft: #212429;
-  --c-navy: #F5F6F8;
-  --c-navy-2: #2E323A;
-  /* 深色下红色要提亮，否则在近黑底上发闷、对比不足 */
-  --c-price: #FF7A6E;
-  --c-red: #FF7A6E;
-  --c-red-soft: rgba(255, 122, 110, 0.14);
-  --c-green: #4ADE80;
-  --c-green-soft: rgba(74, 222, 128, 0.13);
-  --c-orange: #FFB07A;
-  --c-orange-soft: rgba(255, 176, 122, 0.14);
-  --c-blue: #6BA6FF;
-  --c-blue-soft: rgba(107, 166, 255, 0.14);
-
-  /* 环境光：深色底上要更饱和才看得出来 */
-  --c-aura-1: rgba(80, 130, 255, 0.42);
-  --c-aura-2: rgba(255, 120, 80, 0.32);
-  --c-aura-3: rgba(150, 110, 255, 0.36);
-
-  /* 深色下投影要更重，否则层次浮不起来 */
-  --e1: 0 2rpx 4rpx rgba(0, 0, 0, 0.34), 0 12rpx 36rpx rgba(0, 0, 0, 0.42);
-  --e2: 0 2rpx 4rpx rgba(0, 0, 0, 0.4), 0 24rpx 64rpx rgba(0, 0, 0, 0.5);
-  --e3: 0 4rpx 14rpx rgba(0, 0, 0, 0.5), 0 44rpx 96rpx rgba(0, 0, 0, 0.66);
-  --e-ink: 0 12rpx 28rpx rgba(0, 0, 0, 0.6);
-
-  /* 毛玻璃：必须比页面底（#0B0C0F）更亮，否则主块会「凹进」页面。
-     原来的 rgba(62,68,80,.78)→rgba(34,37,44,.72) 叠在近黑底上只剩 (11,12,14)，
-     比页面背景 (22,15,33) 还暗，卡片边界消失。
-     现在整体抬高约 20 个色阶，并保留由亮到暗的渐变方向。 */
-  --c-glass: linear-gradient(160deg,
-      rgba(86, 94, 110, 0.86) 0%,
-      rgba(52, 57, 68, 0.82) 55%,
-      rgba(64, 70, 82, 0.84) 100%);
-  --c-glass-flat: rgba(52, 57, 68, 0.9);
-  --c-glass-edge: rgba(255, 255, 255, 0.18);
-  --c-overlay: rgba(24, 26, 32, 0.86);
-  --c-hair: rgba(255, 255, 255, 0.07);
-
-  /* 深色主块是暗玻璃 → 文字反白 */
-  --c-on-hero: #F5F6F8;
-  --c-on-hero-2: #C2C6CE;
-  /* 深色主块是暗玻璃，红绿要提亮才看得清 */
-  --c-hero-red: #FF8A80;
-  --c-hero-green: #7BE0A0;
-
-  --c-tab-idle: #9AA0AB;
-  --c-tab-on: #F5F6F8;
-
-  /* 选中态（标签、分段、开关）：和浅色/零售绿一样用「墨色反色」，
-     而不是品牌蓝紫。深色下墨色反色就是近白，选中块是白的、文字是深的，
-     语义与另两个主题一致（选中 = 用最重的墨色标记）。
-     主按钮仍用 --c-action（品牌蓝紫），两者分开。 */
-  --c-selected: #F5F6F8;
-  --c-on-selected: #0B0C0F;
-
-  --c-bar-bg: rgba(20, 22, 27, 0.82);
-  --c-sheet-bg: #17191E;
-  --c-mask: rgba(0, 0, 0, 0.62);
-
-  background: var(--c-bg);
-  color: var(--c-ink);
-  /* demo 分包用的 --frost-* 别名：深色主题原本一个都没有，
-   * 导致 demo 页在深色下全部回落到浅色值（白底、黑字、看不清）。
-   * 这里把别名补齐，值都指向 --c-*，自然跟随深色令牌。 */
+/* 各主题共用的历史变量名，保留给员工和代理分包。 */
+.theme-root {
+  --shadow: var(--e1);
+  --c-gold: var(--c-ink);
+  --c-gold-light: var(--c-ink-4);
+  --c-gold-soft: var(--c-well);
+  --c-navy: var(--c-ink);
+  --c-navy-2: var(--c-ink-2);
+  --c-hair: var(--c-line);
+  --frost-bg: var(--c-bg);
+  --frost-card: var(--c-surface);
+  --frost-well: var(--c-well);
   --frost-ink: var(--c-ink);
   --frost-ink-2: var(--c-ink-2);
   --frost-ink-3: var(--c-muted);
   --frost-ink-4: var(--c-ink-4);
-  --frost-bg: var(--c-bg);
-  --frost-card: var(--c-surface);
-  --frost-well: var(--c-well);
+  --frost-hair: var(--c-line);
+  --frost-green: var(--c-green);
   --frost-red: var(--c-red);
   --frost-red-soft: var(--c-red-soft);
-  --frost-green: var(--c-green);
+  --frost-e1: var(--e1);
+  --frost-e2: var(--e2);
+  --frost-e3: var(--e3);
+  --frost-glass: var(--c-glass);
+  --frost-glass-edge: var(--c-glass-edge);
+  --frost-glass-flat: var(--c-glass-flat);
+  --frost-ink-shadow: var(--e-ink);
   --frost-aura-1: var(--c-aura-1);
   --frost-aura-2: var(--c-aura-2);
   --frost-aura-3: var(--c-aura-3);
   --frost-skin-1: #F8DCC6;
   --frost-skin-2: #E8BE9E;
-  --frost-glass: var(--c-glass);
-  --frost-glass-flat: var(--c-glass-flat);
-  --frost-glass-edge: var(--c-glass-edge);
-  --frost-hair: var(--c-hair);
-  --frost-e1: var(--e1);
-  --frost-e2: var(--e2);
-  --frost-e3: var(--e3);
-  --frost-ink-shadow: var(--e-ink);
-}
-
-/* 老安卓 / 低版本微信不支持 backdrop-filter：
- * 浅色退化成高不透明白卡；深色同理退化成高不透明灰黑卡。
- * 层次仍靠投影 + 内高光边成立，只是少了「虚化」这一档。 */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .theme-root {
-    --c-glass: linear-gradient(160deg,
-        rgba(255, 255, 255, 0.97) 0%,
-        rgba(255, 255, 255, 0.93) 55%,
-        rgba(255, 255, 255, 0.95) 100%);
-    --c-glass-flat: rgba(255, 255, 255, 0.95);
-  }
-  .theme-dark {
-    --c-glass: linear-gradient(160deg,
-        rgba(40, 44, 52, 0.98) 0%,
-        rgba(30, 33, 39, 0.97) 55%,
-        rgba(36, 39, 46, 0.98) 100%);
-    --c-glass-flat: rgba(30, 33, 39, 0.97);
-  }
-}
-
-/* page 元素兜底：page 的底色跟随主题，避免下拉回弹时露出白边。
- * 这里不能引用变量（page 上没有），由 app.js 用 wx.setBackgroundColor 同步。 */
-page {
-  background: #F2F3F5;
-}
-
-/* ============ 主题：零售绿（retail） ============
- * 在「雾白层叠」的分层体系内，把方案 A 的视觉特征搬回来：
- *   - 墨色 → 深绿 #1C2B20：品牌区、主按钮、选中态
- *   - 图标底从「凹槽」改成「白卡 + 投影」：这是方案 A 的标志性做法，
- *     彩色图标衬白底方卡，比凹槽更亮、更跳，和深绿形成对比
- *   - 页面底更白一点（#F7F8F7），让白卡靠投影而不是靠底色差区分
- * 层次逻辑不变：底 → 白卡 → 毛玻璃主块，只是色相换成绿。
- * 主块（.glass / dark 属性）在本主题里渲染成深绿实心，而不是半透明玻璃——
- * 这是方案 A 的做法，也是它比雾白版更「实」的原因。 */
-.theme-retail {
-  --c-bg: #F7F8F7;
-  --c-surface: #FFFFFF;
-  --c-surface-soft: #F2F4F2;
-  --c-well: #FFFFFF;          /* 图标底=白卡，靠投影浮起 */
-  --c-well-deep: #EDEFED;
-
-  --c-ink: #1C2B20;           /* 深绿充当墨色 */
-  --c-ink-2: #44514A;
-  --c-muted: #8A948E;
-  --c-ink-4: #B9C0BB;
-  --c-line: rgba(28, 43, 32, 0.08);
-
-  --c-on-ink: #FFFFFF;
-  --c-action: #1C2B20;
-  --c-action-ink: #FFFFFF;
-
-  --c-gold: #1C2B20;
-  --c-gold-light: #C6CDC8;
-  --c-gold-soft: #F2F4F2;
-  --c-navy: #1C2B20;
-  --c-navy-2: #2A3B2E;
-
-  --c-price: #D63A2F;         /* 方案 A 的红更暖 */
-  --c-red: #D63A2F;
-  --c-red-soft: #FFEDEA;
-  --c-green: #2E7D4F;
-  --c-green-soft: #E9F5EE;
-  --c-orange: #B25000;
-  --c-orange-soft: #FFF3E3;
-  --c-blue: #0066CC;
-  --c-blue-soft: #E8F1FB;
-
-  /* 环境光：绿调，比雾白版更淡（页面已经很白，光晕只做点缀） */
-  --hero-bg: linear-gradient(135deg, #35523F 0%, #1C2B20 100%);
-
-  --c-aura-1: #D6EAD9;
-  --c-aura-2: #EAF0E4;
-  --c-aura-3: #DFEDE4;
-
-  /* 白卡投影略重，因为底色更接近白，需要更强的浮起感 */
-  --e1: 0 2rpx 6rpx rgba(28, 43, 32, 0.05), 0 12rpx 32rpx rgba(28, 43, 32, 0.07);
-  --e2: 0 4rpx 8rpx rgba(28, 43, 32, 0.06), 0 24rpx 56rpx rgba(28, 43, 32, 0.1);
-  --e3: 0 8rpx 20rpx rgba(28, 43, 32, 0.1), 0 32rpx 72rpx rgba(28, 43, 32, 0.16);
-  --e-ink: 0 8rpx 20rpx rgba(28, 43, 32, 0.24);
-
-  /* 主块：深绿实心（不用毛玻璃），这是方案 A 的观感 */
-  --c-glass: linear-gradient(150deg, #2A3B2E 0%, #1C2B20 100%);
-  --c-glass-flat: #1C2B20;
-  /* 零售绿的主块是深绿实心，但导航条不能跟着变深绿——
-     顶部一整条深绿会让人以为是另一个页面。导航条用半透明白。 */
-  --c-overlay: rgba(247, 248, 247, 0.88);
-  --c-glass-edge: rgba(255, 255, 255, 0.08);
-  --c-hair: rgba(28, 43, 32, 0.06);
-
-  --c-bar-bg: rgba(255, 255, 255, 0.82);
-  --c-sheet-bg: #FFFFFF;
-  --c-mask: rgba(28, 43, 32, 0.4);
-
-  --gap: 24rpx;
-  --gutter: 28rpx;
-
-  --frost-ink: var(--c-ink);
-  --frost-ink-2: var(--c-ink-2);
-  --frost-ink-3: var(--c-muted);
-  --frost-ink-4: var(--c-ink-4);
-  --frost-bg: var(--c-bg);
-  --frost-card: var(--c-surface);
-  --frost-well: var(--c-well);
-  --frost-red: var(--c-red);
-  --frost-red-soft: var(--c-red-soft);
-  --frost-green: var(--c-green);
-  --frost-aura-1: var(--c-aura-1);
-  --frost-aura-2: var(--c-aura-2);
-  --frost-aura-3: var(--c-aura-3);
-  --frost-skin-1: #F8DCC6;
-  --frost-skin-2: #E8BE9E;
-  --frost-glass: var(--c-glass);
-  --frost-glass-flat: var(--c-glass-flat);
-  --frost-glass-edge: var(--c-glass-edge);
-  --frost-hair: var(--c-hair);
-  --frost-e1: var(--e1);
-  --frost-e2: var(--e2);
-  --frost-e3: var(--e3);
-  --frost-ink-shadow: var(--e-ink);
-
-  background: var(--c-bg);
-  color: var(--c-ink);
-  min-height: 100vh;
-}
-
-/* 零售绿的主块是深绿实心，主块内文字必须反白。
- * 用变量表达，组件里就不用为每个主题写一遍覆盖。 */
-.theme-retail {
-  --c-on-hero: #FFFFFF;
-  --c-on-hero-2: rgba(255, 255, 255, 0.66);
-  /* 零售绿主块是深绿实心，红绿同样要提亮 */
-  --c-hero-red: #FF8A80;
-  --c-hero-green: #7BE0A0;
-
-  --c-tab-idle: rgba(255, 255, 255, 0.78);
-  --c-tab-on: #FFFFFF;
-
-  --c-selected: #1C2B20;
-  --c-on-selected: #FFFFFF;
-
-  /* 品牌头变成深绿卡片（方案 A 的顶部大色块） */
-  --brand-bg: var(--c-navy);
-  --brand-pad: 32rpx 30rpx;
-  --brand-radius: var(--radius-xl);
-  --brand-mb: var(--gap);
-  --brand-shadow: var(--e3);
-  --brand-logo-bg: rgba(255, 255, 255, 0.14);
-  --brand-logo-ink: #FFFFFF;
-  --brand-logo-shadow: none;
-  --brand-name: #FFFFFF;
-  --brand-slogan: rgba(255, 255, 255, 0.6);
-}
-
-/* 零售绿的图标底：白卡 + 投影（方案 A 的标志性做法）。
- * .well 在本主题里需要浮起来而不是凹进去，所以这里单独覆盖内阴影为外投影。 */
-.theme-retail {
-  /* 图标底浮起而不是凹进：方案 A 的彩色图标衬白卡 */
-  --well-shadow: 0 2rpx 6rpx rgba(28, 43, 32, 0.06), 0 8rpx 20rpx rgba(28, 43, 32, 0.08);
-}
-.theme-retail .well,
-.theme-retail .tile .ico,
-.theme-retail .quick-icon,
-.theme-retail .action-icon,
-.theme-retail .biz-item .bi {
-  background: #FFFFFF;
-  box-shadow: 0 2rpx 6rpx rgba(28, 43, 32, 0.06), 0 8rpx 20rpx rgba(28, 43, 32, 0.08);
-}
-/* 卡内元素（数据格、输入框）：白卡上的白底会失去边界，
- * 统一退回浅灰底 + 细边。方案 A 的输入框也是浅灰的。 */
-.theme-retail.theme-retail .card .well,
-.theme-retail.theme-retail .input,
-.theme-retail.theme-retail .textarea,
-.theme-retail.theme-retail .picker {
-  background: var(--c-surface-soft);
-  box-shadow: inset 0 2rpx 4rpx var(--c-hair), inset 0 0 0 1rpx var(--c-line);
-}
-
-/* 次要按钮（.btn-line / .btn-soft）：零售绿下 --c-surface 是纯白，
- * 落在白卡上等于没有按钮，只剩文字。改成浅灰底 + 细描边。 */
-/* 双重类名提高特异性：theme.wxss 在 app.wxss 之前加载，
- * 单类选择器会被 app.wxss 的 button.btn-line 覆盖掉。 */
-.theme-retail.theme-retail button.btn-line,
-.theme-retail.theme-retail button.btn-soft {
-  background: var(--c-surface-soft);
-  color: var(--c-ink);
-  box-shadow: inset 0 0 0 1rpx var(--c-line);
-}
-/* 白卡上的 .well（数据格）同理 */
-.theme-retail .card button.btn-line,
-.theme-retail .card button.btn-soft {
-  background: var(--c-surface-soft);
-}
-
-/* 白卡上的「格子」（型号 / 规格 / 选项）：零售绿的 --c-well 是纯白，
- * 落在白卡上等于没有底，只剩字。统一退回浅灰 + 细边。 */
-.theme-retail.theme-retail .model,
-.theme-retail.theme-retail .spec,
-.theme-retail.theme-retail .option,
-.theme-retail.theme-retail .cell,
-.theme-retail.theme-retail .quick-ico,
-.theme-retail.theme-retail .quick-icon {
-  background: var(--c-surface-soft);
-  box-shadow: inset 0 0 0 1rpx var(--c-line);
-}
-
-/* ============ 深色主题下的图标提亮 ============
- * 图标是 <image> 引用的 SVG，吃不到 CSS 变量。深色底上原本的饱和彩色
- * 会显得发闷（暗色细节糊在一起），这里用滤镜统一提亮 + 提饱和，
- * 不需要为 55 个图标各生成一套深色变体，包体积也不翻倍。 */
-/* 只给「图标」提亮，不能给照片加滤镜。
-   原来写的是 `.theme-dark image`，把商品实拍图也提亮 25%，
-   白色机身的图直接过曝成一片白。改成白名单：
-   图标都是有固定小尺寸的 <image>，挂在带 icon / ico / quick-img
-   这类类名的容器里；商品图、详情图、凭证照片一律不加。 */
-.theme-dark .action-icon,
-.theme-dark .entry-icon,
-.theme-dark .tag-icon,
-.theme-dark .quick-img,
-.theme-dark .ico-img,
-.theme-dark .search-icon,
-.theme-dark .eye-icon,
-.theme-dark .icon-action image,
-.theme-dark .tab-icon,
-.theme-dark .quick-icon image,
-.theme-dark .ico image,
-.theme-dark .staff-tabbar .icon,
-.theme-dark .nav-icon,
-.theme-dark .metric-icon {
-  filter: brightness(1.25) saturate(1.3);
-}
-/* 底栏图标已经换成了 -light 描边版本（见 custom-tab-bar / staff-tabbar），
- * 不要再叠加滤镜，否则会过曝成一片白。
- * 不用属性选择器（WXSS 对 [src$=] 支持不可靠），走类名。 */
-.theme-dark .tabbar .icon,
-.theme-dark .icon-light {
-  filter: none;
 }

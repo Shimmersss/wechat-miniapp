@@ -1,0 +1,39 @@
+<view class="block-card">
+  <view class="line-title"><text>展示与分享</text><text class="cap">{{itemCount}} 件</text></view>
+  <view wx:for="{{channels}}" wx:key="key" class="channel-line">
+    <view class="expand">{{item.audience}}</view>
+    <text class="channel-price num">{{privacy ? '••••' : form[item.key] !== '' ? '¥' + form[item.key] : '待定价'}}</text>
+    <theme-switch label="{{item.audience}}" checked="{{form.flags[item.flag]}}" bindchange="onFlagChange" data-flag="{{item.flag}}" disabled="{{submitting}}" />
+  </view>
+</view>
+<view class="block-card">
+  <view class="line-title"><text>公开实拍</text><text class="cap num">{{form.publicImages.length}} / 9</text></view>
+  <view class="explain">首张照片用作封面。{{batch ? '整批共用相同实拍，' : ''}}请避开完整串码、运单和内部凭证。</view>
+  <view wx:for="{{form.publicImages}}" wx:key="fileId" class="photo-row">
+    <view class="photo" bindtap="onMediaAction" data-action="preview" data-index="{{index}}" aria-role="button" aria-label="预览实拍">
+      <image class="thumb" wx:if="{{item.thumbUrl || item.posterUrl || (item.mediaType !== 'video' && item.url)}}" src="{{item.thumbUrl || item.posterUrl || item.url}}" mode="aspectFill" />
+      <image class="video-mark" wx:if="{{item.mediaType === 'video'}}" src="/assets/icons/ui-play-white.svg" />
+    </view>
+    <button class="link-btn" data-action="cover" data-index="{{index}}" bindtap="onMediaAction" disabled="{{item.mediaType === 'video' || item.cover}}">{{item.mediaType === 'video' ? '视频' : item.cover ? '封面' : '设封面'}}</button>
+    <button class="link-btn" data-action="-1" data-index="{{index}}" bindtap="onMediaAction" disabled="{{!index}}">前移</button>
+    <button class="link-btn" data-action="1" data-index="{{index}}" bindtap="onMediaAction" disabled="{{index === form.publicImages.length - 1}}">后移</button>
+    <button class="link-btn minor" data-action="delete" data-index="{{index}}" bindtap="onMediaAction">删除</button>
+  </view>
+  <button wx:if="{{form.publicImages.length < 9}}" class="media-add" bindtap="onChooseMedia" disabled="{{uploading || fieldUploads > 0 || submitting}}" loading="{{uploading}}">
+    <image src="/assets/icons/ui-plus{{dark ? '-light' : ''}}.svg"/>添加照片或视频
+  </button>
+</view>
+<view wx:if="{{imageFields.length}}" class="block-card">
+  <view class="line-title">模板附件</view>
+  <template-fields fields="{{imageFields}}" values="{{attributes}}" error="{{parameterError}}" bindchange="onAttributeChange" bindbusy="onFieldBusy" disabled="{{submitting || uploading}}" />
+</view>
+<view class="block-card">
+  <view class="line-title">销售描述</view>
+  <view wx:for="{{['customer','peer','internal']}}" wx:key="*this" wx:for-item="group" class="description">
+    <view class="switch-line">{{group === 'customer' ? '顾客描述' : group === 'peer' ? '同行描述' : '内部备注'}}<text wx:if="{{group === 'internal'}}" class="cap">仅内部可见</text></view>
+    <scroll-view wx:if="{{descriptionPresets[group].length}}" class="presets" scroll-x="{{true}}">
+      <button class="choice" wx:for="{{descriptionPresets[group]}}" wx:key="*this" data-channel="{{group}}" data-index="{{index}}" bindtap="onQuickDescription">{{item}}</button>
+    </scroll-view>
+    <textarea class="desc-field" maxlength="4000" placeholder="选填" data-field="{{group === 'internal' ? 'internalNote' : group + 'Desc'}}" value="{{form[group === 'internal' ? 'internalNote' : group + 'Desc']}}" bindinput="onDescription" disabled="{{submitting}}" cursor-spacing="100"/>
+  </view>
+</view>

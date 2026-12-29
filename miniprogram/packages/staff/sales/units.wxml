@@ -1,0 +1,4 @@
+<wxs module="f" src="../../../utils/filters.wxs" />
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+  <include src="./register.wxml" />
+</theme-shell>

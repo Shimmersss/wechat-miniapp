@@ -6,6 +6,7 @@
  */
 const config = require('../config/index');
 const channel = require('./channel');
+const network = require('./network');
 const events = require('./events');
 
 const { storageKeys } = config;
@@ -30,9 +31,9 @@ function buildHeaders(extra) {
 }
 
 function handleError(err, showError, authorization) {
-  if (err.code === 401 && authorization === `Bearer ${wx.getStorageSync(storageKeys.token)}`) {
-    wx.removeStorageSync(storageKeys.token);
-    events.emit('auth:expired');
+  if (authorization && authorization === `Bearer ${wx.getStorageSync(storageKeys.token)}`) {
+    if (err.code === 401) events.emit('auth:expired');
+    if (err.code === 403) events.emit('auth:verify');
   }
   if (showError) {
     wx.showToast({ title: err.message || '网络异常，请稍后重试', icon: 'none' });
@@ -72,15 +73,15 @@ function request(options) {
     authorization = headers.Authorization;
     try {
       const result = await send(headers);
-      if (headers.Authorization && method !== 'GET' && !/^\/(auth|visits)(\/|$)/.test(url)) {
+      if (headers.Authorization && method !== 'GET' && !/^\/(?:sales-orders\/[0-9a-f-]+\/(?:match|refund\/preview)|staff\/(?:changes\/preview|dashboard\/lookup)|repair-orders\/(?:intake|[0-9a-f-]+\/preview)|stocktake-sessions\/preview|shipments\/preview|purchase-orders\/(?:preview|[0-9a-f-]+\/verify)|inbound\/(?:identify-model|verify|check-imei|check-serial)|pricing\/suggest|agent\/units\/[^/]+\/quote|admin\/agent-earnings\/(?:preview|check))$/.test(url) && !/^\/(auth|visits|shop\/favorites|sales\/(?:candidates|quote|scan|checkout)|units\/labels\/preview|label-template\/preview|shop-(?:home|sort)\/preview|loans\/(?:candidates|verify)|units\/labels\/export|units\/share-flags\/check)(\/|$)/.test(url)) {
         events.emit('business:changed');
       }
       return result;
     } catch (err) {
-      const invalidSession = err.code === 401;
-      const sessionUnavailable = err.code === 503 && err.message === '会话服务暂不可用';
-      if (!optionalSession || !headers.Authorization || (!invalidSession && !sessionUnavailable)) throw err;
-      if (invalidSession) handleError(err, false, authorization);
+      // 仅当前会话已失效的公开读取允许重试。短时故障不能把同行切换到零售报价。
+      if (!optionalSession || method !== 'GET' || err.code !== 401 || !authorization ||
+          authorization !== `Bearer ${wx.getStorageSync(storageKeys.token)}`) throw err;
+      handleError(err, false, authorization);
       authorization = undefined;
       const { Authorization, ...guestHeaders } = headers;
       return send(guestHeaders);
@@ -97,7 +98,7 @@ const CLOUD_FUNCTIONS = {
   catalog: 'staff-stock', models: 'staff-stock', templates: 'staff-stock',
   suppliers: 'staff-stock', 'purchase-orders': 'staff-stock', shipments: 'staff-stock',
   acceptances: 'staff-stock', inbound: 'staff-stock', pricing: 'staff-stock',
-  units: 'staff-stock', 'label-template': 'staff-stock', 'shop-sort': 'staff-stock', stocktakes: 'staff-stock', 'stocktake-sessions': 'staff-stock',
+  units: 'staff-stock', 'label-template': 'staff-stock', 'shop-sort': 'staff-stock', 'shop-home': 'staff-stock', stocktakes: 'staff-stock', 'stocktake-sessions': 'staff-stock',
   sales: 'staff-sales', 'sales-orders': 'staff-sales', files: 'files', loans: 'staff-loans', 'repair-orders': 'staff-repair', 'repair-parts': 'staff-repair'
 };
 
@@ -112,21 +113,18 @@ function responseError(res) {
   if (typeof body?.code === 'number' && body.code !== 0 && typeof body.message === 'string' && body.message) {
     return new ApiError(res.statusCode, body.message, body.data);
   }
-  if (res.statusCode >= 500) console.warn('[request] HTTP', res.statusCode, body?.message || '');
+  if (res.statusCode >= 500) console.warn('[request] HTTP', Number(res.statusCode));
   return new ApiError(res.statusCode, httpErrorMessage(res.statusCode));
 }
 
 async function transportError(err) {
   const detail = String(err?.errMsg || err?.message || err || '');
-  console.warn('[request]', detail);
+  // 原生错误可能包含请求地址、文件签名或输入内容，不能原样写入日志。
   if (/-505005|FUNCTIONS_NOT_FOUND/i.test(detail)) return new ApiError(-1, '后端接口未部署');
   if (/domain list|合法域名/i.test(detail)) return new ApiError(-1, config.backendLabel + '未加入小程序的 request 合法域名');
   if (err?.statusCode >= 500) return new ApiError(err.statusCode, httpErrorMessage(err.statusCode));
-  const network = await new Promise(resolve => {
-    if (typeof wx.getNetworkType !== 'function') return resolve();
-    wx.getNetworkType({ success: resolve, fail: () => resolve() });
-  });
-  if (network?.networkType === 'none') return new ApiError(-1, '当前没有网络');
+  await network.check();
+  if (network.offline()) return new ApiError(-1, '当前没有网络');
   if (/timeout|timed out/i.test(detail)) return new ApiError(-1, '连接服务器超时，请稍后重试');
   return new ApiError(-1, '网络不稳定，请检查网络后重试');
 }
@@ -152,12 +150,14 @@ function callGateway({ url, method, data, headers }) {
     if (!name) return Promise.reject(new ApiError(501, '请求的服务暂不可用'));
     target = { url: base + '/xiamu-' + name, method: 'POST', data: { path, method, data: params } };
   }
+  const epoch = network.epoch();
   return new Promise((resolve, reject) => {
     wx.request({
       ...target,
       header: headers,
       timeout: config.timeout,
       success: (res) => {
+        if (res.data?.code === 0) network.received(epoch);
         if (res.statusCode >= 400 && res.data?.code === undefined)
           return reject(responseError(res));
         try {
@@ -194,7 +194,7 @@ function clean(data) {
 function unwrap(body) {
   if (!body || typeof body !== 'object') throw new ApiError(-1, '响应格式错误');
   if (body.code === -505005 || /FUNCTIONS_NOT_FOUND/.test(body.message || '')) {
-    console.warn('[request]', body.message || String(body.code));
+    console.warn('[request] 服务未部署');
     throw new ApiError(body.code, '后端接口未部署');
   }
   if (body.code !== 0) throw new ApiError(body.code, body.message, body.data);
@@ -210,7 +210,7 @@ async function upload(options) {
     return await uploadToGateway(options);
   } catch (err) {
     if (err.code === 401) throw err;
-    console.warn('[upload]', err.errMsg || err.message);
+    console.warn('[upload] 上传未完成');
     throw new ApiError(err.code, '上传未完成，请重试');
   }
 }

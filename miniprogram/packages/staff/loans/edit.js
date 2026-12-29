@@ -1,193 +1,195 @@
 const { createPage } = require('../../../utils/page');
-const api = require('../../../api/index');
-const { ROUTES } = require('../../../utils/router');
+const { ROUTES, redirect } = require('../../../utils/router');
 const { PERM } = require('../../../constants/roles');
-const { isPhone, isImei, normalizeSerial, serialError, firstError, showFieldError } = require('../../../utils/validate');
-const media = require('../../../utils/media');
-const { scan, scanSerial, unitCode } = require('../../../utils/scan');
+const { can } = require('../../../utils/permission');
+const { isPhone } = require('../../../utils/validate');
+const { scan } = require('../../../utils/scan');
+const api = require('../../../api/index');
 const events = require('../../../utils/events');
-const { supportsRam } = require('../../../utils/template');
-let sequence = 0;
-// 型号所属分类决定登记方式：手机 IMEI；非手机登记序列号（借入必须有，用于归还核对）
-const blankDevice = () => ({ key: 'd' + Date.now() + '_' + ++sequence, model: null, identifierMode: 'imei', imei1: '', imei2: '', serialNo: '', ram: '', ramOptions: [], condition: '', description: '' });
+const { base, common, codeOf, device } = require('./common');
+const { incoming } = require('./editor');
+const { photos, references } = require('./photos');
 
-/**
- * 新建借还单：出借 = 本店在库自有设备 → 出借中（不计销售）；借入 = 外部货权登记为借入在库，不可售。
- * 首期不收押金、逾期费和损坏赔偿（框架文档 十三.3）。提交结果未知时锁定原内容，用同一 requestKey 重试防重复。
- */
+const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+const presets = day => [0,1,3,7,14,30].map(n => ({
+  label:n === 0 ? '今天' : n === 1 ? '明天' : n + ' 天后',
+  day:new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10)
+}));
+
 createPage({
-  requireStaff: true,
-  permission: PERM.LOAN_MANAGE,
+  requireStaff: true, permission: PERM.LOAN_MANAGE,
   data: {
-    form: { type: 'loan_out', counterparty: '', phone: '', dueAt: '', reason: '', remark: '', photos: [] },
-    units: [], devices: [blankDevice()], code: '', today: '',
-    loading: false, uploading: false, saving: false, pending: null, result: null, error: ''
+    ...base(), step:0, steps:['设备','交接','核对'], type:'loan_out', outgoing:true, forbidden:false,
+    items:[], editor:null, code:'', manual:false, index:-1, photos:[],
+    form:{counterparty:'',phone:'',dueAt:'',reason:'',remark:''}, today:'', days:[], reasons:[], review:null
   },
-
+  ...common, ...incoming, ...photos,
   onLoad(query = {}) {
-    this.setData({ today: new Date(Date.now() + 28800000).toISOString().slice(0, 10), 'form.type': query.type === 'borrow_in' ? 'borrow_in' : 'loan_out' });
-    // 库存详情“出借给同行”带入设备
-    if (query.unitId && query.type !== 'borrow_in') this.addUnits([query.unitId]);
-    this.offUnits = events.on('loan:units-selected', (ids) => { if (this.picking) { this.picking = false; this.addUnits(ids); } });
-    this.offModel = events.on('loan:model-selected', (model) => this.selectModel(model));
-  },
-  async selectModel(model) {
-    const index = this.modelRow;
-    if (index === undefined || !this.data.devices[index]) return;
-    this.modelRow = undefined;
-    const prefix = `devices[${index}]`;
-    this.setData({
-      [prefix + '.model']: { id: model.id, name: model.name },
-      [prefix + '.identifierMode']: model.identifierMode || 'imei',
-      [prefix + '.ram']: '',
-      [prefix + '.ramOptions']: [],
-      error: '',
+    const outgoing = query.type !== 'borrow_in';
+    const type = outgoing ? 'loan_out' : 'borrow_in';
+    const forbidden = outgoing && !can(this.data.user,PERM.INVENTORY_VIEW);
+    this.devices = [];
+    this.setData({type,outgoing,forbidden,today:today(),days:presets(today()),
+      reasons:outgoing ? ['同行调货','顾客试用','送展样机','临时备用'] : ['临时调货','展示样机','维修备用','借用测试']});
+    wx.setNavigationBarTitle?.({title:outgoing?'出借设备':'登记借入'});
+    if (query.unitId && outgoing) this.pickedIds = [query.unitId];
+    const parent = () => {
+      const pages = getCurrentPages();
+      return this.__authOk && pages[pages.length-2] === this;
+    };
+    this.offUnits = events.on('loan:units-selected',ids => {
+      if (parent() && this.picking && outgoing && !this.data.saving) this.pickedIds = ids;
     });
-    if (!supportsRam(model.category)) return;
-    this.setData({ loading: true });
-    try {
-      const template = await api.template.modelForm(model.id);
-      if (this.destroyed) return;
-      const field = template.fields.find(f => f.key === 'ram');
-      if (field?.options?.length) this.setData({ [prefix + '.ramOptions']: ['未填写', ...field.options] });
-    } catch (e) { if (!this.destroyed) this.setData({ error: e.message }); }
-    finally { if (!this.destroyed) this.setData({ loading: false }); }
+    this.offModel = events.on('loan:model-selected',model => {
+      if (parent() && this.picking && !outgoing && !this.data.saving) this.pickedModel = model;
+    });
   },
-  onUnload() { this.destroyed = true; if (this.offUnits) this.offUnits(); if (this.offModel) this.offModel(); },
-  locked() { return this.data.loading || this.data.uploading || this.data.saving || !!this.data.pending || !!this.data.result; },
-
-  onRamPick(e) {
-    if (this.locked()) return;
+  onShow() {
+    this.resume();
+    if (this.savedReceipt) return this.showReceipt(this.savedReceipt);
+    if (this.unwritten) {
+      this.unwritten = null;
+      return this.afterAbsent();
+    }
+    if (!this.idle() || this.data.forbidden) return;
+    const ids = this.pickedIds, model = this.pickedModel;
+    this.pickedIds = this.pickedModel = null;
+    this.picking = false;
+    if (ids?.length) return this.addUnits({unitIds:ids});
+    if (model) return this.chooseModel(model);
+  },
+  onUnload() {
+    this.disposed = true;
+    this.devices = [];
+    this.offUnits?.();
+    this.offModel?.();
+  },
+  top() { wx.pageScrollTo({scrollTop:0,duration:0}); },
+  protect() {
+    if (!this.alive()) return;
+    const { items, editor, form, photos:files, pending } = this.data;
+    this.$warnOnLeave(!pending && (items.length || editor || files.length || Object.values(form).some(Boolean)) ? '尚有未提交的交接信息，离开后不再保留。' : '');
+  },
+  warn(error) {
+    const message = error?.message || '暂时无法核对，请重试';
+    this.setData({error:message});
+    this.$toast(message);
+  },
+  inventoryExclusions() { return this.data.items.map(x=>x.unitId); },
+  onPickUnits() {
+    if (!this.idle() || !this.data.outgoing || this.data.items.length >= 50) return;
+    this.picking = true;
+    this.$go(ROUTES.INVENTORY,{pick:'loan'});
+  },
+  onCode(e) { if (this.idle()) this.setData({code:e.detail.value,error:''}); },
+  onManual() { if (this.idle()) this.setData({manual:!this.data.manual}); },
+  onAddCode() {
+    if (!this.idle()) return;
+    const codes = this.data.code.split(/[\n\r,，;；]+/).map(codeOf).filter(Boolean);
+    if (!codes.length) return this.$toast('请输入完整串码或标签');
+    return this.addUnits({codes});
+  },
+  async onScanUnit() {
+    if (!this.idle()) return;
+    this.setData({scanning:true});
+    try {
+      const code = codeOf(await scan());
+      if (!this.__authOk || this.disposed) return;
+      this.setData({scanning:false});
+      if (code) return this.addUnits({codes:[code]});
+      this.$toast('未识别设备标签');
+    } catch (error) {
+      if (this.alive() && !String(error.errMsg).includes('cancel')) this.$toast('无法扫码，可输入完整串码');
+    } finally { if (this.__authOk && !this.disposed) this.setData({scanning:false}); }
+  },
+  async addUnits(spec) {
+    if (!this.idle() || !this.data.outgoing) return;
+    const existing = this.inventoryExclusions();
+    if (existing.length + (spec.codes || spec.unitIds).length > 50) return this.warn(Error('每单最多 50 台设备'));
+    this.setData({busy:true,error:''});
+    try {
+      const {list} = await api.loan.verify({type:'loan_out',...spec});
+      if (!this.alive()) return;
+      if (list.some(x=>existing.includes(x.unitId))) throw Error('清单已有这台设备，请先移除重复项');
+      this.setData({items:this.data.items.concat(list.map(device)),code:'',manual:false});
+      this.protect();
+      this.$toast('已加入 ' + list.length + ' 台','success');
+    } catch (error) { if (this.alive()) this.warn(error); }
+    finally { if (this.__authOk && !this.disposed) this.setData({busy:false}); }
+  },
+  onRemove(e) {
+    if (!this.idle() || this.data.step !== 0) return;
     const index = Number(e.currentTarget.dataset.index);
-    const ram = Number(e.detail.value) ? this.data.devices[index].ramOptions[Number(e.detail.value)] : '';
-    this.setData({ [`devices[${index}].ram`]: ram });
+    if (!this.data.outgoing) this.devices.splice(index,1);
+    this.setData({items:this.data.items.filter((_,i)=>i!==index),error:'',review:null});
+    this.protect();
   },
-  onType(e) { if (!this.locked()) this.setData({ 'form.type': e.currentTarget.dataset.type, error: '' }); },
-  onInput(e) { if (!this.locked()) this.setData({ ['form.' + e.currentTarget.dataset.field]: e.detail.value }); },
-  onCode(e) { if (!this.locked()) this.setData({ code: e.detail.value }); },
-
-  /** 出借：从库存多选，或扫码 / 输入设备编号、完整 IMEI */
-  onPickUnits() { if (this.locked()) return; this.picking = true; this.$go(ROUTES.INVENTORY, { pick: 'loan' }); },
-  async onScanUnit() { if (this.locked()) return; try { this.setData({ code: unitCode(await scan()) }); return this.onAddCode(); } catch (_) {} },
-  async onAddCode() {
-    const code = this.data.code.trim();
-    if (this.locked() || !code) return code ? undefined : this.$toast('请扫码或输入设备编号 / 完整 IMEI');
-    this.setData({ loading: true, error: '' });
+  onInput(e) {
+    if (!this.idle() || this.data.step !== 1) return;
+    const { key, value } = e.currentTarget.dataset;
+    this.setData({['form.' + key]:value || e.detail.value, error:'', review:null});
+    this.protect();
+  },
+  plan() {
+    return this.data.outgoing ? {type:'loan_out',unitIds:this.inventoryExclusions()} : {type:'borrow_in',devices:this.devices};
+  },
+  onPrevious() {
+    if (!this.idle()) return;
+    this.setData({step:Math.max(0,this.data.step-1),error:'',review:null});
+    this.top();
+  },
+  async onNext() {
+    if (!this.idle()) return;
+    if (!this.data.items.length) return this.warn(Error('请先添加交接设备'));
+    if (this.data.step === 0) {
+      this.setData({step:1,error:''});
+      this.top();
+      return;
+    }
+    if (this.data.step !== 1) return;
+    const form = this.data.form;
+    this.setData({busy:true,error:''});
     try {
-      const res = await api.inventory.list({ keyword: code, status: 'in_stock', page: 1, pageSize: 2 });
-      if (res.list.length !== 1) throw new Error('未找到唯一的在库可售设备，请核对编号');
-      this.setData({ code: '' });
-      this.merge([res.list[0]], []);
-    } catch (e) { this.setData({ error: e.message }); }
-    finally { if (!this.destroyed) this.setData({ loading: false }); }
+      if (!form.counterparty.trim()) throw Error('请填写对方姓名或商户名');
+      if (!isPhone(form.phone)) throw Error('请填写有效的 11 位联系电话');
+      if (!form.dueAt) throw Error('请选择预计归还日');
+      if (!form.reason.trim()) throw Error('请选择用途或填写交接说明');
+      const preview = await api.loan.verify(this.plan());
+      if (!this.alive()) return;
+      this.setData({today:preview.today,days:presets(preview.today)});
+      if (form.dueAt < preview.today) throw Error('预计归还日不能早于今天');
+      this.setData({items:preview.list.map(device),step:2,review:{
+        version:preview.handoverVersion,phone:form.phone.slice(0,3)+' **** '+form.phone.slice(-4)
+      }});
+      this.top();
+    } catch (error) { if (this.alive()) this.warn(error); }
+    finally { if (this.__authOk && !this.disposed) this.setData({busy:false}); }
   },
-  async addUnits(ids) {
-    if (this.locked() || !ids || !ids.length) return;
-    this.setData({ loading: true, error: '' });
-    const found = [], failed = [];
-    for (const id of ids) {
-      try { found.push(await api.inventory.detail(id)); } catch (e) { failed.push(id + '：' + e.message); }
-    }
-    if (this.destroyed) return;
-    this.setData({ loading: false });
-    this.merge(found, failed);
-  },
-  merge(found, failed) {
-    const units = this.data.units.slice(), errors = failed.slice();
-    for (const u of found) {
-      if (u.status !== 'in_stock' || u.ownership === 'borrowed') { errors.push(u.name + '：仅在库自有设备可出借'); continue; }
-      if (!units.some((x) => x.id === u.id)) units.push({ id: u.id, name: u.name, storage: u.storage, ram: u.ram, color: u.color, imeiMasked: u.imeiMasked });
-    }
-    if (units.length > 50) { errors.push('每单最多 50 台'); units.length = 50; }
-    this.setData({ units, error: errors.join('；') });
-  },
-  onRemoveUnit(e) { if (!this.locked()) this.setData({ units: this.data.units.filter((u) => u.id !== e.currentTarget.dataset.id) }); },
-
-  /** 借入：逐台登记外部设备（型号必须来自型号库，IMEI1 必填） */
-  onAddDevice() { if (!this.locked() && this.data.devices.length < 50) this.setData({ devices: this.data.devices.concat(blankDevice()) }); },
-  onRemoveDevice(e) { if (!this.locked() && this.data.devices.length > 1) this.setData({ devices: this.data.devices.filter((d, i) => i !== Number(e.currentTarget.dataset.index)) }); },
-  onDeviceInput(e) { if (!this.locked()) { const { index, field } = e.currentTarget.dataset; this.setData({ [`devices[${index}].${field}`]: e.detail.value }); } },
-  onChooseModel(e) { if (this.locked()) return; this.modelRow = Number(e.currentTarget.dataset.index); this.$go(ROUTES.TEMPLATES, { select: '1', from: 'loan' }); },
-  async onScanImei(e) {
-    if (this.locked()) return;
-    const index = Number(e.currentTarget.dataset.index);
-    const serial = e.currentTarget.dataset.field === 'serialNo';
-    try { this.setData({ [`devices[${index}].${serial ? 'serialNo' : 'imei1'}`]: serial ? (await scanSerial()).serialNo : unitCode(await scan()) }); } catch (_) {}
-  },
-
-  async onPhotos() {
-    if (this.locked() || this.data.form.photos.length >= 9) return;
-    this.setData({ uploading: true, error: '' });
-    try {
-      const files = await media.pickAndUpload({ count: 9 - this.data.form.photos.length, scope: 'internal', purpose: 'loan_handover' });
-      if (!this.destroyed) this.setData({ 'form.photos': this.data.form.photos.concat(files) });
-    } catch (e) { if (!/cancel/.test(e.errMsg || '')) this.setData({ error: e.message || e.errMsg || '照片未完成上传' }); }
-    finally { if (!this.destroyed) this.setData({ uploading: false }); }
-  },
-  onRemovePhoto(e) { if (!this.locked()) this.setData({ 'form.photos': this.data.form.photos.filter((p, i) => i !== Number(e.currentTarget.dataset.index)) }); },
-
-  check() {
-    const f = this.data.form;
-    const error = firstError([
-      ['counterparty', value => !value.trim() && '请填写对方（同行 / 门店）'],
-      ['phone', value => !isPhone(value) && '请填写 11 位联系电话'],
-      ['dueAt', value => !value && '请选择应归还日期'],
-      ['reason', value => !value.trim() && '请填写交接说明'],
-    ], f);
-    if (error) return error;
-    if (f.type === 'loan_out') return this.data.units.length ? null : { field: 'units', message: '请选择要出借的设备' };
-    const seen = new Set();
-    for (const [i, d] of this.data.devices.entries()) {
-      const error = (field, message) => ({ field: 'device-' + i + '-' + field, message });
-      if (!d.model) return error('model', '请选择型号');
-      if (d.identifierMode !== 'imei') {
-        const message = serialError(d.serialNo);
-        if (message) return error('serialNo', d.serialNo.trim() ? message : '请填写序列号');
-        const key = 'SN:' + d.model.id + ':' + normalizeSerial(d.serialNo);
-        if (seen.has(key)) return error('serialNo', '序列号重复');
-        seen.add(key);
-        continue;
-      }
-      if (!isImei(d.imei1.trim())) return error('imei1', 'IMEI1 须为 15 位有效串码');
-      if (d.imei2.trim() && !isImei(d.imei2.trim())) return error('imei2', 'IMEI2 无效');
-      for (const field of ['imei1', 'imei2']) {
-        const code = d[field].trim();
-        if (!code) continue;
-        if (seen.has(code)) return error(field, '串码重复');
-        seen.add(code);
-      }
-    }
-    return null;
+  onEditItems() {
+    if (!this.idle()) return;
+    this.setData({step:0,review:null,error:''});
+    this.top();
   },
   onSubmit() {
-    if (this.locked()) return;
-    if (showFieldError(this, this.check())) return;
-    const f = this.data.form;
-    const body = {
-      requestKey: 'loan_' + Date.now() + '_' + ++sequence + '_' + Math.random().toString(36).slice(2),
-      type: f.type, counterparty: f.counterparty.trim(), phone: f.phone.trim(), dueAt: f.dueAt, reason: f.reason.trim(),
-      ...(f.remark.trim() ? { remark: f.remark.trim() } : {}),
-      photos: f.photos.map((p) => ({ fileId: p.fileId })),
-      ...(f.type === 'loan_out'
-        ? { unitIds: this.data.units.map((u) => u.id) }
-        : { devices: this.data.devices.map((d) => ({ modelId: d.model.id, ...(d.identifierMode !== 'imei' ? { serialNo: normalizeSerial(d.serialNo) } : { imei1: d.imei1.trim(), ...(d.imei2.trim() ? { imei2: d.imei2.trim() } : {}) }), ...(d.ram ? { ram: d.ram } : {}), ...(d.condition.trim() ? { condition: d.condition.trim() } : {}), ...(d.description.trim() ? { description: d.description.trim() } : {}) })) })
-    };
-    this.setData({ pending: body });
-    return this.onRetry();
+    if (!this.idle() || this.data.step !== 2 || !this.data.review) return;
+    const payload = {...this.plan(),...this.data.form,photos:references(this.data.photos),handoverVersion:this.data.review.version};
+    return this.persist('create','',request=>api.loan.create({...payload,...request}));
   },
-  async onRetry() {
-    if (this.data.saving || !this.data.pending) return;
-    this.setData({ saving: true, error: '' });
-    try {
-      const result = await api.loan.create(this.data.pending);
-      if (this.destroyed) return;
-      this.setData({ result, pending: null });
-      events.emit('inventory:changed', { loanId: result.id });
-    } catch (e) {
-      if (this.destroyed) return;
-      if (Number(e.code) >= 400 && Number(e.code) < 500) this.setData({ pending: null });
-      this.setData({ error: e.message });
-    } finally { if (!this.destroyed) this.setData({ saving: false }); }
+  onWriteError(error) {
+    if ([400,409].includes(Number(error.code))) {
+      this.setData({review:null,step:1});
+      this.top();
+    }
+    this.protect();
   },
-  onDetail() { if (this.data.result) this.$go(ROUTES.LOAN_DETAIL, { id: this.data.result.id }); }
+  afterAbsent() {
+    this.setData({step:this.data.items.length ? 1 : 0,review:null});
+    this.protect();
+  },
+  afterReceipt(receipt) {
+    this.$warnOnLeave();
+    this.devices = [];
+    if (receipt.deleted) return redirect(ROUTES.LOANS);
+    return redirect(ROUTES.LOAN_DETAIL,{id:receipt.id});
+  }
 });

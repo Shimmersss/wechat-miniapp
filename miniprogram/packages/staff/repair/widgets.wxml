@@ -1,0 +1,22 @@
+<template name="repair-receipt">
+  <view class="rp-notice" wx:if="{{pending || pendingIssue}}">
+    <view class="row gap-sm" wx:if="{{pending}}">
+      <view class="flex-1">
+        <view class="rp-bold">{{pending.label}}结果待核对</view>
+        <view class="tiny">{{pending.time}} 提交，仅查询原操作。</view>
+      </view>
+      <button class="btn btn-sm btn-line" bindtap="onResolve" disabled="{{saving}}" loading="{{saving}}">核对结果</button>
+    </view>
+    <view wx:if="{{pendingIssue}}" class="tiny">{{pendingIssue}}</view>
+  </view>
+</template>
+<template name="repair-previous">
+  <view wx:if="{{previous}}" class="rp-previous" bindtap="onPrevious">
+    <view class="row">
+      <text class="rp-bold">上次维修 · {{previous.date}}</text>
+      <text class="rp-link">查看原单</text>
+    </view>
+    <view class="rp-small mt-sm">{{previous.model}}</view>
+    <view class="rp-small">{{previous.term}}</view>
+  </view>
+</template>

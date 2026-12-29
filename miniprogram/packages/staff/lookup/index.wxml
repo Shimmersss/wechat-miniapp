@@ -1,0 +1,83 @@
+<wxs module="f" src="../../../utils/filters.wxs" />
+<theme-shell wx:if="{{!accessBlocked}}" session-state="{{sessionState}}" bind:verify="onVerifySession">
+<view class="container lookup">
+  <view class="top">
+    <view class="switcher row">
+      <view class="row-start pair">
+        <view class="mode {{!tail?'on':''}}" bindtap="onMode" data-mode="exact" aria-role="button" aria-selected="{{!tail}}">完整编号</view>
+        <view class="mode {{tail?'on':''}}" bindtap="onMode" data-mode="tail" aria-role="button" aria-selected="{{tail}}">单号尾号</view>
+      </view>
+      <view wx:if="{{searched}}" class="scan-again row-start" bindtap="onScan" aria-role="button" hover-class="pressed">
+        <image src="/assets/icons/ui-scan{{dark?'-light':'-ink'}}.svg" />{{scanning?'扫码中':'继续扫码'}}
+      </view>
+    </view>
+    <view class="search row-start">
+      <image class="lens" src="/assets/icons/ui-search{{dark?'-light':''}}.svg" />
+      <input value="{{input}}" disabled="{{scanning}}" bindinput="onType" bindconfirm="onSearch" confirm-type="search" maxlength="128"
+        aria-label="{{tail?'单号末尾 6 至 10 位':'输入完整编号'}}" placeholder="{{tail?'最后 6 至 10 位字母或数字':'输入或粘贴完整编号'}}" placeholder-class="muted" />
+      <view class="clear" wx:if="{{input}}" bindtap="onClear" aria-role="button" aria-label="清空输入">
+        <image src="/assets/icons/ui-close{{dark?'-light':''}}.svg" />
+      </view>
+      <button bindtap="onSearch" class="btn btn-primary find" disabled="{{scanning}}">查找</button>
+    </view>
+    <view wx:if="{{issue}}" class="hint error">{{issue}}</view>
+    <view wx:elif="{{tail}}" class="hint">只查业务单号和设备编号。运单、串码请用完整编号。</view>
+    <scroll-view wx:if="{{tabs.length}}" class="tabs" scroll-x="{{true}}" show-scrollbar="{{false}}">
+      <view wx:for="{{tabs}}" wx:key="kind" class="tab {{item.kind===kind?'on':''}}" data-kind="{{item.kind}}" aria-role="button" aria-selected="{{item.kind===kind}}" bindtap="onFilter">{{item.text}} {{item.n}}</view>
+    </scroll-view>
+  </view>
+
+  <block wx:if="{{!searched}}">
+    <view class="scanner" bindtap="onScan" aria-role="button" aria-label="扫码查找" hover-class="pressed">
+      <image class="tag" src="./tag.svg" mode="aspectFit" aria-hidden="{{true}}" />
+      <view class="intro">对准条码</view>
+      <view class="sub">唯一匹配时直达原记录</view>
+      <view class="start row-start"><image src="/assets/icons/ui-scan-ink.svg" />{{scanning?'扫码中':'开始扫码'}}</view>
+    </view>
+    <view class="heading row"><text class="h3">可查范围</text><text class="tiny muted">按当前岗位显示</text></view>
+    <view class="scope">
+      <view class="scope-row row-start" wx:for="{{sections}}" wx:key="icon">
+        <image class="tool" src="../dashboard/tools/{{item.icon}}.svg" />
+        <text class="scope-title">{{item.text}}</text><text class="flex-1 desc">{{item.note}}</text>
+      </view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="heading row">
+      <text class="h3">{{scanned?'扫码结果':tail?'尾号匹配':'编号匹配'}}{{page?' · '+total+' 条':''}}</text>
+      <view class="reset" bindtap="onClear" aria-role="button">清空结果</view>
+    </view>
+    <view wx:if="{{total>1}}" class="check-note">有多条匹配，请核对{{kind==='shipment' || (list[0] && list[0].kind==='shipment')?'承运商、':''}}编号和时间</view>
+    <view wx:for="{{list}}" wx:key="key" class="entry" hover-class="pressed" bindtap="onOpen" data-key="{{item.key}}" aria-role="button">
+      <view class="row">
+        <view class="row-start line"><image class="tool" src="../dashboard/tools/{{item.icon}}.svg" />
+          <text>{{item.text}}</text><text wx:if="{{item.number}}" class="number num">尾号 {{item.number}}</text>
+        </view>
+        <status-pill wx:if="{{item.status}}" text="{{item.status}}" tone="{{item.tone}}" />
+      </view>
+      <view class="name">{{item.title}}</view>
+      <view class="spec" wx:if="{{item.caption || item.imeiMasked || item.serialMasked}}">
+        <text wx:if="{{item.caption}}">{{item.caption}}</text>
+        <text wx:if="{{item.imeiMasked || item.serialMasked}}">{{f.code(item)}}</text>
+      </view>
+      <view class="bottom row"><text>{{item.timeLabel}} {{item.at}}</text>
+        <view class="row-start next">{{item.detail}}<image src="/assets/icons/ui-chevron{{dark?'-light':''}}.svg" /></view>
+      </view>
+    </view>
+    <view wx:if="{{error}}" class="notice-error">
+      <view>{{error}}</view><button class="btn btn-soft btn-sm" bindtap="onRetry">重新查询</button>
+    </view>
+    <view wx:elif="{{loading}}" class="loading">正在匹配记录</view>
+    <view wx:elif="{{more}}" class="load-more" aria-role="button" bindtap="onMore">继续查看其余 {{total-list.length}} 条</view>
+    <view wx:elif="{{!list.length}}" class="nothing">
+      <image src="../dashboard/tools/lookup.svg" />
+      <view class="h2">未找到可查看的记录</view>
+      <view class="small muted">{{tail?'检查单号末尾，或切换到完整编号查找':'请核对完整编号和当前登录岗位'}}</view>
+      <button class="btn btn-soft btn-sm" bindtap="onScan" disabled="{{scanning}}">重新扫码</button>
+    </view>
+  </block>
+  <view class="private row-start">
+    <image src="/assets/icons/ui-lock{{dark?'-light':''}}.svg" />本机不留查单历史，扫码仅供查询
+  </view>
+</view>
+</theme-shell>

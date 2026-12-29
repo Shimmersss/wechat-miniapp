@@ -1,6 +1,8 @@
 // Code 128 symbol patterns from JsBarcode 3.12.3 (Johan Lindell, MIT).
-// See LICENSE-jsbarcode.txt.
-module.exports = [
+// 编译器会过滤 .txt 文件，在分发的 JS 中一并保留 MIT 许可。
+module.exports = {
+  license: "Copyright (c) 2016 Johan Lindell (johan@lindell.me)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+  patterns: [
 	11011001100, 11001101100, 11001100110, 10010011000, 10010001100,
 	10001001100, 10011001000, 10011000100, 10001100100, 11001001000,
 	11001000100, 11000100100, 10110011100, 10011011100, 10011001110,
@@ -23,4 +25,5 @@ module.exports = [
 	10111101000, 10111100010, 11110101000, 11110100010, 10111011110,
 	10111101110, 11101011110, 11110101110, 11010000100, 11010010000,
 	11010011100, 1100011101011
-];
+  ]
+};

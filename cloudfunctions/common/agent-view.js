@@ -3,8 +3,8 @@ const { withBrand } = require("./brand");
 const finance = (u) =>
   u?.permissions?.some((p) => ["agent:review", "agent:settle"].includes(p));
 const maskName = (n) =>
-  n ? n.slice(0, 1) + "*".repeat(Math.max(1, n.length - 1)) : "";
-const maskPhone = (n) => (n ? n.slice(0, 3) + "****" + n.slice(-4) : "");
+  n ? Array.from(n)[0] + "*".repeat(Math.min(3, Math.max(1, Array.from(n).length - 1))) : "";
+const maskPhone = (n) => (/^1\d{10}$/.test(n) ? n.slice(0, 3) + "****" + n.slice(-4) : "");
 const me = (r) =>
   !r
     ? { status: "none" }
@@ -19,6 +19,7 @@ const me = (r) =>
           : {}),
         ...(r.status === "rejected" ? { reviewRemark: r.review_remark } : {}),
         ...(r.inviter_name ? { inviterName: r.inviter_name } : {}),
+        ...(r.status === "rejected" && r.inviter_code ? { inviterCode: r.inviter_code } : {}),
       };
 const admin = (r) => ({
   id: r.user_id,
@@ -44,33 +45,48 @@ function unit(r) {
     ram: v.ram,
     color: v.color,
     grade: v.grade,
+    battery: v.battery,
     cover: v.cover,
     retail: Number(r.retail),
     markup: Number(r.markup),
     markupMin: 0,
     markupMax: Number(r.markupMax),
-    sharePrice: Number(r.price),
-    aboveRetail: Number(r.price) > Number(r.retail),
+    blocked: Number(r.markup) > Number(r.markupMax),
+    sharePrice: Number(r.markup) > Number(r.markupMax) ? null : Number(r.price),
+    aboveRetail: Number(r.markup) <= Number(r.markupMax) && Number(r.price) > Number(r.retail),
     priceVersion: r.price_version,
   };
 }
+function releaseReason(r) {
+  if (r.lock_status !== "released") return "";
+  if (r.release_reason === "下单锁定到期自动释放") return "超过保留时间";
+  if (r.release_reason === "顾客取消代理订单") return "顾客已取消";
+  if (r.request_status === "closed") return "门店已关闭订单";
+  return "设备已释放";
+}
 function order(r, internal, u) {
+  const contacts = !!(internal && u?.staffNo && u.permissions.includes("consult:manage"));
+  const amounts = !internal || finance(u);
+  const snapshot = r.unit_snapshot ? publicView(r.unit_snapshot, "agent") : {};
   const v = {
     id: r.request_id,
     unitId: r.unit_id,
     name: r.unit_snapshot?.name || "",
-    storage:
-      r.unit_snapshot?.attributes?.storage || r.unit_snapshot?.storage || "",
-    ram: r.unit_snapshot ? publicView(r.unit_snapshot, "agent").ram : undefined,
+    storage: snapshot.storage || "",
+    ram: snapshot.ram,
     status: r.lock_status,
     requestStatus: r.request_status,
     sharePrice: Number(r.share_price),
-    ...(!internal || finance(u) ? { markup: Number(r.markup) } : {}),
+    ...(amounts ? { markup: Number(r.markup) } : {}),
     lockExpiresAt: r.lock_expires_at,
-    releaseReason: r.release_reason || "",
+    releaseReason: releaseReason(r),
+    ...(amounts && r.lock_status === "sold"
+      ? { earningStatus: r.earning_status || null, reversalStatus: r.reversal_status || null }
+      : {}),
     createdAt: r.created_at,
-    customerName: internal ? r.customer_name : maskName(r.customer_name),
-    customerPhone: internal ? r.customer_phone : maskPhone(r.customer_phone),
+    ...(!internal
+      ? { customerName: maskName(r.customer_name), customerPhone: maskPhone(r.customer_phone) }
+      : contacts ? { customerName: r.customer_name, customerPhone: r.customer_phone } : {}),
   };
   return {
     ...v,
@@ -79,7 +95,8 @@ function order(r, internal, u) {
           agentId: r.agent_id,
           agentName: r.agent_name || null,
           saleOrderId: r.sale_order_id,
-          ...(finance(u) ? { agentBase: Number(r.agent_base) } : {}),
+          ...(amounts && ["boss", "manager", "purchaser"].includes(u.role) && r.agent_base != null
+            ? { agentBase: Number(r.agent_base) } : {}),
         }
       : {}),
   };
@@ -96,6 +113,8 @@ const earning = (r, internal) => ({
         agentId: r.agent_id,
         agentName: r.agent_name,
         settleReason: r.settle_reason,
+        settledName: r.settled_name || null,
+        settlementNo: r.settlement_ref?.slice(-10).toUpperCase() || null,
       }
     : {}),
   name: r.unit_snapshot?.name || "",
@@ -116,11 +135,11 @@ function share(r) {
         : "/packages/shop/collection/index") +
       "?s=" +
       r.link.id,
-    title: one
-      ? [first.name, first.storage, first.ram && "运行内存 " + first.ram, "¥" + first.price].filter(Boolean).join(" ")
-      : withBrand(units.length + "台精选设备"),
+    // 微信卡片会出现在尚未授权的会话中，也可能在改价或撤销后继续展示。
+    title: r.link.channel === "peer" ? withBrand("同行选机 · 授权后查看")
+      : one ? [first.name, first.storage, first.color].filter(Boolean).join(" ") : withBrand(units.length + " 台精选设备"),
     ...(one ? { price: first.price } : {}),
-    imageUrl: first.cover,
+    imageUrl: r.link.channel === "peer" ? "" : first.cover,
     expireAt: r.link.expires_at,
     units,
   };
@@ -129,15 +148,15 @@ function view(a, r, u, d) {
   if (["me", "apply"].includes(a)) return me(r);
   if (["admin.review", "admin.update"].includes(a)) return admin(r);
   if (a === "markup") return unit(r);
-  if (a === "invite")
+  if (a === "invite") {
+    const list = r.members.map((m) => ({ name: maskName(m.name), status: m.status, appliedAt: m.applied_at }));
     return {
-      inviteCode: r.inviteCode,
-      members: r.members.map((m) => ({
-        name: maskName(m.name),
-        status: m.status,
-        appliedAt: m.applied_at,
-      })),
+      inviteCode: r.inviteCode, shareId: r.shareId, active: Number(r.active), total: Number(r.total),
+      list, page: d.page, pageSize: d.pageSize,
+      // 兼容未传分页参数的旧版邀请页。
+      members: list,
     };
+  }
   if (a.startsWith("share.") && a !== "share.revoke") return share(r);
   if (a === "order.create" || a === "request.get" || a === "admin.request.get")
     return request(r, u, a.startsWith("admin."));
@@ -161,7 +180,9 @@ function view(a, r, u, d) {
           : a.includes("earnings") || a === "commissions"
             ? earning(x, a.startsWith("admin."))
             : a.includes("applications") || a === "admin.agents.list"
-              ? admin(x)
+              ? u?.permissions?.includes("agent:review")
+                ? admin(x)
+                : { id: x.user_id, name: x.name, status: x.status, phoneTail: x.phone_tail }
               : a.includes("requests")
                 ? request(x, u, a.startsWith("admin."))
                 : order(x, a.startsWith("admin."), u),

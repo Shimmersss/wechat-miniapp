@@ -1,18 +1,13 @@
-/** 商品卡片（顾客端双列）。unit 为 /shop/units 返回的公开视图 */
-const PLACEHOLDER = '/assets/images/device-placeholder.png';
-
+/** 仅展示当前渠道已裁剪的商品，长型号允许换行，规格只展示一次。 */
 Component({
   properties: {
-    unit: { type: Object, value: {} }
-  },
-  data: { placeholder: PLACEHOLDER, imageFailed: false, batteryLabel: '' },
-  observers: {
-    unit(unit) { this.setData({ placeholder: PLACEHOLDER, imageFailed: false, batteryLabel: unit?.battery !== undefined && unit?.battery !== null && unit?.battery !== '' ? String(unit.battery).replace(/%$/, '') + '%' : '' }); }
+    unit: { type: Object, value: {} }, actions: { type: Boolean, value: false },
+    pair: { type: Boolean, value: false },
+    comparing: { type: Boolean, value: false }, dark: { type: Boolean, value: false }
   },
   methods: {
-    onImageError() { this.setData({ imageFailed: true }); },
-    onTap() {
-      this.triggerEvent('select', { id: this.data.unit.id });
-    }
+    onFavorite() { this.triggerEvent('favorite', { id: this.data.unit.id }); },
+    onCompare() { this.triggerEvent('compare', { id: this.data.unit.id }); },
+    onTap() { this.triggerEvent('select', { id: this.data.unit.id }); }
   }
 });

@@ -8,10 +8,19 @@
   "scripts": {
     "build": "node src/build.js",
     "start": "node --env-file-if-exists=.env src/index.js",
+    "doctor": "node --env-file-if-exists=.env src/doctor.js",
+    "migrate:status": "node --env-file-if-exists=.env.migration src/migrate.js --status",
     "migrate": "node --env-file-if-exists=.env.migration src/migrate.js",
     "bootstrap": "node --env-file-if-exists=.env.migration src/bootstrap.js",
+    "backup": "node --env-file-if-exists=.env.backup src/backup/cli.js create",
+    "backup:verify": "node --env-file-if-exists=.env.backup src/backup/cli.js verify",
+    "restore:test": "node --env-file-if-exists=.env.restore src/backup/cli.js restore-test",
+    "upgrade:test": "node --env-file-if-exists=.env.restore src/backup/cli.js upgrade-test",
     "maintenance": "node --env-file-if-exists=.env src/maintenance.js",
-    "test": "node --env-file-if-exists=.env --env-file-if-exists=.env.migration --test test/*.test.js",
+    "test:recovery": "npm run build && node --test test/recovery.js",
+    "test": "node --test test/*.test.js",
+    "test:local": "node test/local.js",
+    "test:performance": "node test/performance.js",
     "import:tac": "node --env-file-if-exists=.env.migration src/import-tac.js"
   },
   "dependencies": {

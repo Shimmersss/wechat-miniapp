@@ -1,9 +1,66 @@
+<wxs src="../../../utils/filters.wxs" module="f" />
 <theme-shell>
-<view class="container">
- <brand-header />
- <view wx:if="{{loading}}" class="notice">正在核验分享…</view>
- <view wx:if="{{error}}" class="notice">{{error}}<button class="btn btn-line mt" bindtap="load">重试</button></view>
- <view wx:if="{{share}}"><view class="card collection-head"><view class="h2">{{share.title}}</view><view class="tiny muted mt-sm">{{share.channel === 'peer' ? '同行授权库存' : '顾客精选库存'}} · 价格与可售状态实时核验</view></view><view class="grid-2"><product-card wx:for="{{share.units}}" wx:key="id" unit="{{item}}" bind:select="onSelect" /></view><button class="btn btn-primary mt" open-type="share">转发此合集</button></view>
- <button class="btn btn-line mt" bindtap="onBrowseShop">浏览店铺全部现货</button>
+<view class="container collection">
+  <view wx:if="{{error}}" class="error">
+    <image src="/assets/icons/ui-box{{dark ? '-light' : ''}}.svg" />
+    <view class="h2">{{canLogin ? '核对同行身份' : '暂时无法查看这个合集'}}</view>
+    <view class="hint">{{error}}</view>
+    <button wx:if="{{canLogin}}" class="btn btn-primary btn-block mt" bindtap="onLogin" loading="{{loggingIn}}" disabled="{{loggingIn}}">微信登录</button>
+    <button wx:elif="{{retry}}" class="btn btn-primary btn-block mt" bindtap="load">重新核验</button>
+    <button class="btn btn-soft btn-block mt" bindtap="onBrowseShop">浏览店铺现货</button>
+  </view>
+  <view wx:elif="{{loading && !share}}" class="hint end">正在核对合集里的设备…</view>
+  <block wx:elif="{{share}}">
+    <view class="hero">
+      <image class="wave" src="/assets/account/wave.svg" />
+      <view class="row">
+        <view class="brand flex-1"><image src="/assets/icons/store-mark.svg" /><text class="ellipsis">{{brand.name}}</text></view>
+        <text class="badge">{{loading ? '更新中' : priceLabel}}</text>
+      </view>
+      <view class="headline">{{title}}<text class="num">{{share.units.length}}</text>台</view>
+      <view class="expiry">有效至 {{expires}} · 北京时间</view>
+    </view>
+    <view class="sticky">
+      <view wx:if="{{share.units.length > 4 || keyword}}" class="lookup">
+        <image src="/assets/icons/ui-search{{dark ? '-light' : ''}}.svg" />
+        <input class="flex-1" placeholder="在合集中搜型号、颜色或容量" placeholder-class="placeholder" value="{{keyword}}" bindinput="onKeyword" confirm-type="search" maxlength="60"/>
+        <view class="clear" wx:if="{{keyword}}" bindtap="onClear" aria-role="button" aria-label="清空搜索"><image src="/assets/icons/ui-close{{dark ? '-light' : ''}}.svg" /></view>
+      </view>
+      <view class="row tools">
+        <view class="sort {{!sort ? 'on' : ''}}" data-sort="0" bindtap="onSort" aria-role="button">推荐顺序</view>
+        <view class="sort {{sort === 1 ? 'on' : ''}}" data-sort="1" bindtap="onSort" aria-role="button">价格从低到高</view>
+        <view class="sort {{sort === -1 ? 'on' : ''}}" data-sort="-1" bindtap="onSort" aria-role="button">从高到低</view>
+        <view class="switch" aria-role="button" aria-label="{{dense ? '双列显示' : '列表显示'}}" bindtap="onView">
+          <image src="/assets/icons/ui-{{dense ? 'grid' : 'rows'}}{{dark ? '-light' : ''}}.svg"/>
+        </view>
+      </view>
+    </view>
+    <empty-state wx:if="{{!list.length}}" text="合集中没有匹配的设备" action-text="清空搜索" bind:action="onClear" />
+    <view wx:elif="{{!dense}}" class="grid-2 products">
+      <product-card wx:for="{{list}}" wx:key="id" unit="{{item}}" dark="{{dark}}" bind:select="onSelect" />
+    </view>
+    <block wx:else>
+    <view wx:for="{{list}}" wx:key="id" class="compact" data-id="{{item.id}}" bindtap="onSelect" aria-role="button">
+      <offer-cover class="photo" size="tile" unit-id="{{item.id}}" src="{{item.thumbUrl || item.cover || ''}}" kind="{{item.mediaKind || ''}}" />
+      <view class="flex-1">
+        <view class="model ellipsis">{{item.name}}</view>
+        <view class="hint ellipsis">{{item.storage}} {{item.ram ? ' · ' + item.ram : ''}} {{item.color}} {{item.grade ? ' · ' + item.grade : ''}}</view>
+        <view class="row bottom">
+          <price-tag value="{{item.price}}" size="sm" />
+          <text class="hint ellipsis">{{f.code(item)}}</text>
+        </view>
+      </view>
+      <image class="arrow" src="/assets/icons/ui-chevron{{dark ? '-light' : ''}}.svg" />
+    </view>
+    </block>
+    <view class="footer-space"/>
+  </block>
+</view>
+<view class="footer-bar" wx:if="{{share}}">
+  <view class="store" bindtap="onBrowseShop" aria-role="button">
+    <image src="/assets/icons/ui-home{{dark ? '-light' : ''}}.svg" />进店
+  </view>
+  <button class="btn btn-soft" disabled="{{loading}}" bindtap="onPoster">海报与文案</button>
+  <button class="btn btn-primary" disabled="{{loading}}" open-type="share">转发合集</button>
 </view>
 </theme-shell>

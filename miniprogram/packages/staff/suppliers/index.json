@@ -1,4 +1,5 @@
 {
   "navigationBarTitleText": "供应商",
+  "usingComponents": { "theme-switch": "/components/theme-switch/index" },
   "enablePullDownRefresh": true
 }

@@ -1,0 +1,13 @@
+<block wx:if="{{rows.length}}">
+  <view class="space {{placement}}"></view>
+  <view class="tray {{placement}}">
+    <view class="open" bindtap="onView" aria-role="button" aria-label="查看对比，已选 {{rows.length}} 台">
+      <view class="stack">
+        <offer-cover wx:for="{{rows}}" wx:key="id" size="mini" class="thumb" unit-id="{{item.id}}" src="{{item.cover || ''}}" />
+      </view>
+      <view class="count">已选 {{rows.length}} / 3</view>
+    </view>
+    <view class="clear" bindtap="onClear" aria-role="button" aria-label="清空对比">清空</view>
+    <view class="start" bindtap="onView" aria-role="button">{{rows.length > 1 ? '开始对比' : '查看已选'}}<image class="arrow" src="/assets/icons/ui-chevron-ink.svg" /></view>
+  </view>
+</block>

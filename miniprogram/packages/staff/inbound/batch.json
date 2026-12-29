@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "批量入库",
   "usingComponents": {
+    "theme-switch": "/components/theme-switch/index",
     "template-fields": "/components/template-fields/index"
   }
 }

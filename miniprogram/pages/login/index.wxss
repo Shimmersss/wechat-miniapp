@@ -1,0 +1,18 @@
+.login { padding-top: 38rpx; }
+.login-head { position: relative; display: flex; align-items: center; justify-content: space-between; overflow: hidden; min-height: 302rpx; background: var(--hero-bg); color: var(--hero-ink); border-radius: var(--radius-xl); margin-bottom: 24rpx; box-shadow: var(--e2); }
+.login-brand { min-width: 0; flex: 1; padding: 38rpx 0 42rpx 42rpx; }
+.brand-row { display: flex; align-items: center; gap: 14rpx; font-weight: 630; font-size: 28rpx; }
+.brand-row image { width: 46rpx; height: 46rpx; flex-shrink: 0; border-radius: var(--radius-sm); border: 1rpx solid var(--hero-chip); }
+.login-title { margin-top: 42rpx; font-size: 53rpx; line-height: 1.25; font-weight: 760; }
+.login-sub { font-size: 27rpx; margin-top: 10rpx; color: var(--hero-ink-2); }
+.badge { margin-right: 18rpx; width: 306rpx; height: 280rpx; align-self: flex-start; }
+.credentials { padding: 36rpx 34rpx; }
+.intro { color: var(--c-ink-2); margin: 15rpx 0 38rpx; font-size: 28rpx; line-height: 1.75; }
+.security { display: flex; align-items: center; justify-content: center; gap: 12rpx; color: var(--c-muted); font-size: 23rpx; margin-top: 29rpx; }
+.security image { flex-shrink: 0; width: 36rpx; height: 36rpx; }
+.problem { color: var(--c-red); background: var(--c-red-soft); font-size: 26rpx; padding: 24rpx; margin-bottom: 28rpx; border-radius: var(--radius); line-height: 1.65; overflow-wrap: anywhere; }
+.issue-title { font-size: 28rpx; font-weight: 700; margin-bottom: 8rpx; }
+.binding-id { display: flex; gap: 24rpx; align-items: center; margin-top: 16rpx; padding: 18rpx; border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-ink); }
+.code { flex: 1; font-size: 24rpx; line-height: 1.4; word-break: break-all; font-variant-numeric: tabular-nums; }
+.copy { font-weight: 670; color: var(--c-accent); }
+.back { color: var(--c-accent); font-size: 28rpx; font-weight: 600; padding: 28rpx; text-align: center; }
