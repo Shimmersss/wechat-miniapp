@@ -131,7 +131,8 @@ module.exports = async function stocktakeFlow(t, context) {
   await t.test('结盘期间补扫或移出需要再次确认，结果快照区分未盘和变动，差异历史并发只接受一个版本', async () => {
     const s = await open(fixture, warehouse);
     const late = await add('STOCK-DURING-A');
-    const input = await scan(s, [ids[0], late, 'NEW-PART-300'], warehouse);
+    // 盘点检索同时匹配设备 UUID。尾号带 Q，避免随机设备编号也命中这个测试样本。
+    const input = await scan(s, [ids[0], late, 'NEW-PART-Q30'], warehouse);
     assert.equal(input.list[1].result, 'out_of_scope');
     assert.equal(input.list[1].message, '开盘后才进入范围');
     const before = await review(s);
@@ -157,8 +158,8 @@ module.exports = async function stocktakeFlow(t, context) {
     assert.deepEqual(await post(url(s, 'close'), payload), result);
     await reverse(s, input.list[0].scanId, boss, 409);
     await get(url(s, 'review'), {}, boss, 409);
-    assert.equal((await get(resultUrl(result, 'extra'), { target: '1' })).code, 'NEW-PART-300');
-    assert.equal((await get(url(s, 'extra'), { target: input.list[2].scanId })).code, 'NEW-PART-300');
+    assert.equal((await get(resultUrl(result, 'extra'), { target: '1' })).code, 'NEW-PART-Q30');
+    assert.equal((await get(url(s, 'extra'), { target: input.list[2].scanId })).code, 'NEW-PART-Q30');
     await get(resultUrl(result, 'extra'), { target: '2' }, boss, 404);
     const pending = await items(result, { state: 'todo' });
     assert.equal(pending.total, counts.missingCount + 2);
@@ -166,7 +167,7 @@ module.exports = async function stocktakeFlow(t, context) {
     assert.equal((await items(result, { state: 'scanned' })).total, 2);
     assert.equal((await items(result, { state: 'extra' })).total, 2);
     assert.equal((await items(result, { state: 'changed' })).list[0].to, 'withdrawn');
-    assert.doesNotMatch(JSON.stringify(pending), /2307\.89|内部验收|TEST-BOARD|NEW-PART-300|supplier|wholesale|agentBase|unitCost/);
+    assert.doesNotMatch(JSON.stringify(pending), /2307\.89|内部验收|TEST-BOARD|NEW-PART-Q30|supplier|wholesale|agentBase|unitCost/);
     const target = pending.list[0].target;
     const historyUrl = resultUrl(result, 'resolutions');
     const historyQuery = { type: 'unit', target };
@@ -218,9 +219,15 @@ module.exports = async function stocktakeFlow(t, context) {
       await get(resultUrl(result, 'extra'), { target: '1' }, warehouse, 403);
       await get(url(s, 'extra'), { target: input.list[2].scanId }, warehouse, 403);
       const view = await items(result, { state: 'extra' }, warehouse);
-      assert.doesNotMatch(JSON.stringify([legacy, prior, view, history]), /配件柜中层|现场记录|移交到店|NEW-PART-300|STOCK-DURING|TEST-BOARD|2307\.89/);
-      assert.equal((await items(result, { state: 'extra', keyword: 'NEW-PART-300' }, warehouse)).total, 0);
-      assert.equal((await items(result, { state: 'extra', keyword: '300' }, warehouse)).total, 1);
+      assert.doesNotMatch(JSON.stringify([legacy, prior, view, history]), /配件柜中层|现场记录|移交到店|NEW-PART-Q30|STOCK-DURING|TEST-BOARD|2307\.89/);
+      assert.equal((await items(result, { state: 'extra', keyword: 'NEW-PART-Q30' }, warehouse)).total, 0);
+      const byTail = await items(result, { state: 'extra', keyword: 'Q30' }, warehouse);
+      assert.equal(byTail.total, 1);
+      assert.equal(byTail.list[0].target, '1');
+      assert.equal(byTail.list[0].code, 'NE****Q30');
+      const byDevice = await items(result, { state: 'extra', keyword: late.slice(0, 8) }, warehouse);
+      assert.equal(byDevice.total, 1);
+      assert.equal(byDevice.list[0].unitId, late);
       await owner.query("UPDATE roles SET permissions='[\"stocktake:do\"]' WHERE role_key='warehouse'");
       await board({}, warehouse, 403);
       await items(result, {}, warehouse, 403);
